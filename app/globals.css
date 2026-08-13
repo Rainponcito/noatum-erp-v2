@@ -1,0 +1,497 @@
+@import "tailwindcss";
+
+/* El toggle de tema de la app (AppShell.jsx) aplica la clase theme-dark /
+   theme-light sobre el contenedor raíz y la persiste en localStorage —
+   pero sin esta línea, el variante `dark:` de Tailwind v4 ignora esa
+   clase y sigue únicamente la preferencia del sistema operativo
+   (prefers-color-scheme), por lo que el botón de modo oscuro/claro no
+   tenía ningún efecto visual en toda la app. Esto hace que `dark:` seleccione
+   por la clase real que la app ya gestiona. */
+@custom-variant dark (&:where(.theme-dark, .theme-dark *));
+
+/* Cambio de tema instantáneo: con un DOM tan grande (tablas, tarjetas,
+   varias capas con backdrop-blur) cualquier animación de color a la vez
+   en cientos de elementos se sentía trabada sin importar la duración —
+   el costo real está en repintar/recomponer tantos nodos por frame, no
+   en cuánto dure la transición. La solución no es apagar las
+   transiciones para siempre (eso también mataría los hover de botones y
+   tarjetas, que no tienen nada que ver con el tema): toggleTheme en
+   app/page.js agrega esta clase al <html> justo antes de cambiar el
+   tema y la saca dos frames después, así que las transiciones normales
+   quedan intactas siempre — solo se apagan durante el instante exacto
+   del cambio de color/fondo/borde. */
+.no-theme-transition, .no-theme-transition * {
+  transition: none !important;
+}
+
+.tab-transition-panel {
+  animation: noatum-tab-panel-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top center;
+}
+
+@keyframes noatum-tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-transition-panel {
+    animation: none;
+  }
+}
+
+@theme {
+  --color-slate-900: #131314;
+  --color-slate-950: #0E0E0F;
+
+  /* Tonos intermedios de slate/blue usados en toda la app (badges, textos
+     secundarios, bordes hover) que no existen en la escala estándar de
+     Tailwind. Sin esto, esas clases (p.ej. text-slate-450, bg-slate-850)
+     no generan ninguna regla CSS y quedan sin efecto visual. */
+  --color-slate-150: #eaeef4;
+  --color-slate-250: #d6dee8;
+  --color-slate-305: #c8d2df;
+  --color-slate-350: #b0bccc;
+  --color-slate-450: #7c8ca2;
+  --color-slate-455: #7a899f;
+  --color-slate-550: #56647a;
+  --color-slate-555: #546378;
+  --color-slate-650: #3d4b5f;
+  --color-slate-750: #283548;
+  --color-slate-850: #181e28;
+  --color-blue-650: #2158e2;
+
+  --shadow-premium-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.2), 0 1px 2px -1px rgba(0, 0, 0, 0.2);
+  --shadow-premium: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
+  --shadow-premium-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.35), 0 10px 10px -5px rgba(0, 0, 0, 0.25);
+  --shadow-premium-xl: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* Estilo uniforme para códigos Noatum y TAGs en todo el sistema */
+td.font-mono,
+.font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.025em !important;
+}
+
+/* Alinear celdas de estado al centro */
+.status-cell {
+  text-align: center !important;
+}
+
+/* Scrollbar premium personalizado para el ERP en modo oscuro */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: #0E0E0F;
+  border-radius: 9999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #27272A;
+  border-radius: 9999px;
+  border: 1px solid #18181B;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #3F3F46;
+}
+
+/* Custom 3D loader for Spline scenes */
+.noatum-spline-loader {
+  width: 42px;
+  height: 42px;
+  border: 3px solid rgb(255 255 255 / 0.16);
+  border-top-color: #69b7e8;
+  border-radius: 9999px;
+  animation: noatum-spline-spin 0.75s linear infinite;
+}
+
+@keyframes noatum-spline-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Ocultar logotipo / marca de agua de Spline en el visor */
+a[href*="spline.design"],
+a[href*="spline"],
+[class*="spline-watermark"],
+[id*="logo"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Soporte nativo para muescas (Notch) y Safe Area en iPhones y Android */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
+body {
+  padding-top: var(--sat);
+  padding-bottom: var(--sab);
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+}
+
+/* Sensación táctil tipo app nativa en TODA la superficie tocable, no
+   solo en algunos componentes puntuales:
+   - Sin flash gris/azul por defecto de iOS/Android al tocar (el
+     feedback propio va con :active, ver Button/Card/etc).
+   - Sin el menú de copiar/compartir que iOS muestra al mantener
+     presionado un botón/link/tarjeta — eso es lo que hacía que
+     mantener presionado se sintiera "de página web" incluso fuera de
+     las filas con swipe.
+   - Sin selección de texto accidental al tocar o arrastrar el dedo.
+   - touch-action: manipulation saca el delay de ~300ms que el
+     navegador espera por si el toque es el primero de un doble-tap
+     para hacer zoom, y evita que un doble-tap en un botón haga zoom
+     por accidente. */
+button,
+a,
+[role="button"],
+.tap-target {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Safari en iOS solo aplica :active a un elemento si en algún ancestro
+   hay un listener de touchstart — sin esto, ningún :active de la app
+   respondería al tocar con el dedo (sí con el mouse). El listener real
+   se agrega una sola vez en AppShell; esta declaración documenta por
+   qué existe. */
+
+/* overscroll-behavior en vez de "position: fixed + overflow hidden"
+   (el truco viejo, más frágil): cuando una lista adentro de un modal o
+   panel llega a su tope/final y se lo sigue arrastrando, esto evita que
+   el "rebote" se lo pase a la página de atrás — sin esto, deslizar
+   dentro de un modal en el borde a veces mueve el fondo, algo que
+   ninguna app nativa hace. */
+html, body {
+  overscroll-behavior-y: contain;
+  /* El tema real (oscuro/claro) se pinta en el div .app-shell, no acá —
+     esto es solo lo que se alcanza a ver un instante al hacer "rebote"
+     tirando de más arriba/abajo del final de la página en iOS. Sin
+     esto, ese instante es blanco aunque la app esté en modo oscuro (el
+     modo por defecto), un flash muy notorio que delata que es una
+     página web. */
+  background-color: #0E0E0F;
+}
+
+/* Evitar solapamiento con la barra inferior de navegación en dispositivos táctiles */
+@media (max-width: 767px) {
+  .app-shell {
+    padding-bottom: calc(96px + var(--sab)) !important;
+  }
+  
+  /* Incrementar tamaño mínimo de botones interactivos y inputs en móvil para cumplir con target táctil de 44px */
+  button, input, select, textarea {
+    min-height: 44px;
+  }
+  
+  /* Restaurar min-height para inputs de tipo checkbox y radio */
+  input[type="checkbox"], input[type="radio"] {
+    min-height: auto !important;
+  }
+}
+
+.pb-safe {
+  padding-bottom: calc(1rem + var(--sab)) !important;
+}
+.pt-safe {
+  padding-top: calc(1rem + var(--sat)) !important;
+}
+
+/* Clases exclusivas para el rediseño premium del Dashboard */
+.dashboard-card-premium {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+.theme-dark .dashboard-card-premium {
+  border: 1px solid rgba(38, 38, 41, 0.7);
+  background: rgba(19, 19, 20, 0.6);
+  backdrop-filter: blur(10px);
+}
+.dashboard-card-premium:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-premium-sm);
+  border-color: #3b82f6;
+}
+.theme-dark .dashboard-card-premium:hover {
+  border-color: #2563eb;
+  box-shadow: 0 4px 20px -2px rgba(37, 99, 235, 0.15);
+}
+
+.dashboard-quickaction-tile {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+.theme-dark .dashboard-quickaction-tile {
+  border: 1px solid rgba(38, 38, 41, 0.7);
+  background: rgba(24, 24, 27, 0.5);
+}
+.dashboard-quickaction-tile:hover {
+  transform: translateY(-1px);
+  background-color: rgba(241, 245, 249, 0.9);
+  border-color: rgba(148, 163, 184, 0.5);
+}
+.theme-dark .dashboard-quickaction-tile:hover {
+  background-color: rgba(39, 39, 42, 0.6);
+  border-color: rgba(63, 63, 70, 0.8);
+}
+
+.dashboard-chart-tooltip-glass {
+  background: rgba(255, 255, 255, 0.9) !important;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--shadow-premium-sm) !important;
+}
+.theme-dark .dashboard-chart-tooltip-glass {
+  background: rgba(15, 15, 16, 0.85) !important;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(63, 63, 70, 0.4) !important;
+  box-shadow: var(--shadow-premium) !important;
+}
+
+/* Sparkline de KpiCard: se "dibuja" al montar la tarjeta en vez de
+   aparecer de golpe — el atributo SVG pathLength="1" (puesto en el
+   <path>, no acá) normaliza el largo a 1 sin importar la curva real, así
+   el mismo keyframe sirve para las 5 curvas distintas. */
+.kpi-sparkline-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: kpi-sparkline-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes kpi-sparkline-in {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Permitir que el contenedor del Dashboard de la pantalla de inicio sea más ancho */
+main:has(.dashboard-container-root) div.mx-auto {
+  max-width: 95% !important;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  transition: max-width 0.2s ease-in-out;
+}
+@media (min-width: 1536px) {
+  main:has(.dashboard-container-root) div.mx-auto {
+    max-width: 92% !important;
+  }
+}
+
+/* Override de fondo oscuro premium al estilo Vercel/Power BI en modo oscuro */
+.theme-dark:has(.dashboard-container-root),
+.theme-dark .dashboard-container-root {
+  background-color: #0b1122 !important;
+}
+
+.dashboard-card-premium {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* Colores de Tarjetas KPI Premium con Glow */
+.theme-dark .kpi-card-blue {
+  background: linear-gradient(135deg, rgba(23, 37, 84, 0.35) 0%, rgba(8, 12, 30, 0.65) 100%) !important;
+  border: 1px solid rgba(59, 130, 246, 0.15) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 15px rgba(59, 130, 246, 0.04) !important;
+}
+.theme-dark .kpi-card-blue:hover {
+  border-color: rgba(59, 130, 246, 0.45) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), 0 0 25px rgba(59, 130, 246, 0.15) !important;
+  transform: translateY(-2px) scale(1.015);
+}
+
+.theme-dark .kpi-card-emerald {
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.25) 0%, rgba(8, 12, 30, 0.65) 100%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.15) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 15px rgba(16, 185, 129, 0.04) !important;
+}
+.theme-dark .kpi-card-emerald:hover {
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), 0 0 25px rgba(16, 185, 129, 0.15) !important;
+  transform: translateY(-2px) scale(1.015);
+}
+
+.theme-dark .kpi-card-purple {
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.22) 0%, rgba(8, 12, 30, 0.65) 100%) !important;
+  border: 1px solid rgba(139, 92, 246, 0.15) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 15px rgba(139, 92, 246, 0.04) !important;
+}
+.theme-dark .kpi-card-purple:hover {
+  border-color: rgba(139, 92, 246, 0.45) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), 0 0 25px rgba(139, 92, 246, 0.15) !important;
+  transform: translateY(-2px) scale(1.015);
+}
+
+.theme-dark .kpi-card-amber {
+  background: linear-gradient(135deg, rgba(146, 64, 14, 0.22) 0%, rgba(8, 12, 30, 0.65) 100%) !important;
+  border: 1px solid rgba(245, 158, 11, 0.15) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 15px rgba(245, 158, 11, 0.04) !important;
+}
+.theme-dark .kpi-card-amber:hover {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), 0 0 25px rgba(245, 158, 11, 0.15) !important;
+  transform: translateY(-2px) scale(1.015);
+}
+
+.theme-dark .kpi-card-rose {
+  background: linear-gradient(135deg, rgba(159, 18, 57, 0.25) 0%, rgba(8, 12, 30, 0.65) 100%) !important;
+  border: 1px solid rgba(244, 63, 94, 0.15) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 15px rgba(244, 63, 94, 0.04) !important;
+}
+.theme-dark .kpi-card-rose:hover {
+  border-color: rgba(244, 63, 94, 0.45) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), 0 0 25px rgba(244, 63, 94, 0.15) !important;
+  transform: translateY(-2px) scale(1.015);
+}
+.erp-stat-card {
+  padding: 1.25rem !important;
+  border-radius: 12px !important;
+  background: white;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04) !important;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.theme-dark .erp-stat-card {
+  background: linear-gradient(135deg, rgba(23, 37, 84, 0.25) 0%, rgba(8, 12, 30, 0.65) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25) !important;
+}
+.erp-stat-card:hover {
+  transform: translateY(-2px) scale(1.005);
+}
+.theme-dark .erp-stat-card:hover {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35) !important;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* animate-fade-in / animate-scale-in: usadas en ~26 componentes (todos
+   los modales, popovers y paneles desplegables de la app) pero nunca
+   estuvieron definidas — no hacían nada, por eso todo aparecía de golpe
+   en vez de con una transición. Se definen acá una sola vez y se
+   corrige en toda la app de una. animate-scale-in se comporta distinto
+   en mobile a propósito: un modal que "sube desde abajo" (hoja nativa,
+   como en iOS) se siente mucho más a la app que uno que aparece
+   agrandándose desde el centro — eso queda para pantallas más anchas,
+   donde sí hay espacio alrededor para que se note el efecto. */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-fade-in {
+  animation: fade-in 0.18s ease-out forwards;
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.animate-scale-in {
+  animation: sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+@media (min-width: 640px) {
+  .animate-scale-in {
+    animation: scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+/* Verificación de login por WhatsApp (components/auth/OtpStep.tsx) — el
+   borde de cada casillero se "dibuja" al completarse, en vez de solo
+   cambiar de color de golpe. pathLength="100" en el <rect> del SVG deja
+   usar 0-100 acá sin tener que calcular el perímetro real del recuadro. */
+@keyframes otp-trace-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+.otp-trace {
+  stroke-dasharray: 100;
+  animation: otp-trace-draw 0.45s ease forwards;
+}
+
+/* Color de identificación personalizado (Personalización del Perfil).
+   Los 5 presets con nombre (Azul operativo, etc.) usan utilidades Tailwind
+   fijas — pero un color elegido libremente por la persona (picker nativo o
+   paleta extendida) no puede resolverse a una clase Tailwind en build time.
+   Estas clases leen `var(--accent)` (inyectada inline por
+   getAccentStyleVars en el elemento contenedor) y usan color-mix() para
+   generar el mismo look "tinte suave" que ya tienen los presets, para
+   cualquier hex. */
+.accent-avatar-solid {
+  background-color: color-mix(in srgb, var(--accent) 16%, white);
+  color: color-mix(in srgb, var(--accent) 75%, black 15%);
+}
+.theme-dark .accent-avatar-solid {
+  background-color: color-mix(in srgb, var(--accent) 32%, black 55%);
+  color: color-mix(in srgb, var(--accent) 55%, white 40%);
+}
+.accent-avatar-gradient {
+  background-image: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, white 40%));
+  color: white;
+}
+.accent-card {
+  border-color: color-mix(in srgb, var(--accent) 35%, white 15%);
+  background-color: color-mix(in srgb, var(--accent) 8%, white);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.theme-dark .accent-card {
+  border-color: color-mix(in srgb, var(--accent) 45%, black 25%);
+  background-color: color-mix(in srgb, var(--accent) 18%, black 78%);
+}
+.accent-ring {
+  border-color: color-mix(in srgb, var(--accent) 35%, white 15%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.theme-dark .accent-ring {
+  border-color: color-mix(in srgb, var(--accent) 50%, black 20%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.accent-chevron {
+  color: color-mix(in srgb, var(--accent) 78%, black 10%);
+}
+.theme-dark .accent-chevron {
+  color: color-mix(in srgb, var(--accent) 60%, white 25%);
+}
+.accent-banner {
+  background-image: linear-gradient(120deg, var(--accent), color-mix(in srgb, var(--accent) 45%, white 35%));
+}
+

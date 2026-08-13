@@ -1,0 +1,1672 @@
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { displayNoatumCode, timeAgo } from '@/lib/helpers';
+import {
+  Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
+  ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw,
+} from 'lucide-react';
+import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
+import WhatsAppConfigPanel from './WhatsAppConfigPanel';
+import TextInput from '@/components/ui/TextInput';
+import SearchInput from '@/components/ui/SearchInput';
+import Button from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
+import ColumnSelector from '@/components/ui/ColumnSelector';
+import Table, { THead, TBody } from '@/components/ui/Table';
+import Card from '@/components/ui/Card';
+import HeaderFilter from '@/components/ui/HeaderFilter';
+import ItemEditModal from './ItemEditModal';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import Modal from '@/components/ui/Modal';
+import Field from '@/components/ui/Field';
+import { DEFAULT_HEADERS } from '@/lib/constants';
+import { formatDisplay } from '@/lib/helpers';
+import { ASSIGNABLE_ROLES } from '@/lib/permissions';
+import { focusFirstError } from '@/lib/formFocus';
+
+const ROLE_BADGE_STYLES = {
+  admin: 'bg-red-500/10 text-red-500 border-red-500/20',
+  operador: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
+  preservacion: 'bg-violet-500/10 text-violet-500 border-violet-500/20',
+};
+
+// Icono + color por rol, usado en las tarjetas de resumen de la pestaña
+// Usuarios (mismo criterio de color que ROLE_BADGE_STYLES, un nivel más
+// arriba en intensidad porque acá van sobre fondo blanco/oscuro plano).
+const ROLE_STAT_STYLES = {
+  admin: { icon: ShieldAlert, ring: 'bg-red-500/10 text-red-500' },
+  operador: { icon: UserCog, ring: 'bg-blue-500/10 text-blue-500' },
+  preservacion: { icon: Wrench, ring: 'bg-violet-500/10 text-violet-500' },
+};
+
+// Color de avatar determinístico por username: como acá se muestran OTRAS
+// cuentas (no la propia), no existe una preferencia de color guardada
+// para ellas — este hash da variedad visual estable sin depender de nada
+// que solo viva en el localStorage de cada usuario.
+const AVATAR_HUES = [
+  { bg: 'bg-blue-100 dark:bg-blue-900/50', text: 'text-blue-700 dark:text-blue-300' },
+  { bg: 'bg-emerald-100 dark:bg-emerald-900/50', text: 'text-emerald-700 dark:text-emerald-300' },
+  { bg: 'bg-violet-100 dark:bg-violet-900/50', text: 'text-violet-700 dark:text-violet-300' },
+  { bg: 'bg-amber-100 dark:bg-amber-900/50', text: 'text-amber-700 dark:text-amber-300' },
+  { bg: 'bg-rose-100 dark:bg-rose-900/50', text: 'text-rose-700 dark:text-rose-300' },
+  { bg: 'bg-cyan-100 dark:bg-cyan-900/50', text: 'text-cyan-700 dark:text-cyan-300' },
+];
+
+function avatarPaletteFor(username) {
+  const str = String(username || '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  return AVATAR_HUES[hash % AVATAR_HUES.length];
+}
+
+function RoleBadge({ role }) {
+  const label = ASSIGNABLE_ROLES.find((r) => r.value === role)?.label || role;
+  return (
+    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${ROLE_BADGE_STYLES[role] || 'bg-slate-500/10 text-slate-500 border-slate-500/20'}`}>
+      {label}
+    </span>
+  );
+}
+
+const AVATAR_SIZES = {
+  sm: { dim: 'h-8 w-8', text: 'text-xs' },
+  md: { dim: 'h-10 w-10', text: 'text-sm' },
+  lg: { dim: 'h-12 w-12', text: 'text-base' },
+};
+
+function UserAvatar({ u, size = 'sm' }) {
+  const { dim, text } = AVATAR_SIZES[size] || AVATAR_SIZES.sm;
+  if (u.avatar) {
+    return <img src={u.avatar} alt={u.name} className={`${dim} shrink-0 rounded-full object-cover border border-slate-300 dark:border-slate-700`} />;
+  }
+  const palette = avatarPaletteFor(u.username);
+  return (
+    <div className={`flex ${dim} shrink-0 items-center justify-center rounded-full ${palette.bg} font-black ${text} ${palette.text} font-mono`}>
+      {String(u.name || 'U').slice(0, 1).toUpperCase()}
+    </div>
+  );
+}
+
+function AdminView({
+  statuses = [], 
+  catalogos, 
+  onEditItem, 
+  onDeleteItem,
+  onDeleteItemsBulk,
+  deletingId,
+  onAddCatalogo,
+  onDeleteCatalogo,
+  user,
+  customHeaders = {},
+  onOpenHeadersConfig,
+  exportToExcel,
+  showToast
+}) {
+  const [activeTab, setActiveTab] = useState('materiales'); // 'materiales' | 'validaciones' | 'catalogos' | 'usuarios'
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('proveedores');
+  const [newCategoryValue, setNewCategoryValue] = useState('');
+  const [newCategoryCodigo, setNewCategoryCodigo] = useState('');
+  const [columnFilters, setColumnFilters] = useState({});
+  const [sortKey, setSortKey] = useState('id');
+  const [sortDir, setSortDir] = useState('asc');
+  const [searchDraft, setSearchDraft] = useState('');
+  const [query, setQuery] = useState('');
+  const [isPending, startTransition] = React.useTransition();
+  
+  const [rules, setRules] = useState([]);
+  const [editingItem, setEditingItem] = useState(null);
+  const [deleteItemTarget, setDeleteItemTarget] = useState(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  const bulkDeleteCodes = useMemo(() => selectedIds.map(id => {
+    const found = statuses.find(s => s.item.id === id);
+    return displayNoatumCode(found?.item);
+  }).filter(Boolean), [selectedIds, statuses]);
+
+  const handleBulkDelete = () => setBulkDeleteOpen(true);
+
+  const confirmBulkDelete = async () => {
+    if (bulkDeleting || !onDeleteItemsBulk) return;
+    setBulkDeleting(true);
+    try {
+      await onDeleteItemsBulk(selectedIds);
+      setSelectedIds([]);
+      setBulkDeleteOpen(false);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const [showAddUserModal, setShowAddUserModal] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [userForm, setUserForm] = useState({
+    username: '',
+    name: '',
+    role: 'operador',
+    password: '',
+    email: ''
+  });
+  const [usersList, setUsersList] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState('all');
+
+  const fetchUsers = async () => {
+    setUsersLoading(true);
+    try {
+      const res = await fetch('/api/auth/users');
+      if (res.ok) {
+        const data = await res.json();
+        setUsersList(data || []);
+      }
+    } catch (err) {
+      console.error("Error fetching users:", err);
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+
+  const userRoleCounts = useMemo(() => {
+    const counts = {};
+    for (const r of ASSIGNABLE_ROLES) counts[r.value] = 0;
+    for (const u of usersList) counts[u.role] = (counts[u.role] || 0) + 1;
+    return counts;
+  }, [usersList]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return usersList.filter((u) => {
+      if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false;
+      if (!q) return true;
+      return (
+        String(u.username || '').toLowerCase().includes(q) ||
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q)
+      );
+    });
+  }, [usersList, userSearch, userRoleFilter]);
+
+  const handleExportUsers = () => {
+    const headers = ['Usuario', 'Nombre Completo', 'Correo', 'Rol'];
+    const data = filteredUsers.map((u) => [
+      u.username,
+      u.name,
+      u.email || '',
+      ASSIGNABLE_ROLES.find((r) => r.value === u.role)?.label || u.role,
+    ]);
+    exportToExcel(data, 'noatum_usuarios_export.xls', headers);
+  };
+
+  // Sesiones activas de un usuario cualquiera, vistas desde Administración
+  // (endpoint /api/auth/users/[username]/sessions, exclusivo de admin).
+  const [sessionsModalUser, setSessionsModalUser] = useState(null);
+  const [userSessions, setUserSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [revokingSessionId, setRevokingSessionId] = useState(null);
+  const [revokingAllSessions, setRevokingAllSessions] = useState(false);
+
+  const loadUserSessions = useCallback(async (username) => {
+    setSessionsLoading(true);
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(username)}/sessions`);
+      const data = await res.json();
+      if (res.ok) setUserSessions(data.sessions || []);
+    } catch (err) {
+      console.error('Error fetching user sessions:', err);
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
+  const handleOpenSessions = (u) => {
+    setSessionsModalUser(u);
+    setUserSessions([]);
+    loadUserSessions(u.username);
+  };
+
+  const handleRevokeUserSession = async (id) => {
+    if (!sessionsModalUser) return;
+    setRevokingSessionId(id);
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(sessionsModalUser.username)}/sessions?id=${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo cerrar esa sesión.');
+      setUserSessions((prev) => prev.filter((s) => s.id !== id));
+      showToast?.('Sesión cerrada.');
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setRevokingSessionId(null);
+    }
+  };
+
+  const handleRevokeAllUserSessions = async () => {
+    if (!sessionsModalUser) return;
+    setRevokingAllSessions(true);
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(sessionsModalUser.username)}/sessions`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudieron cerrar las sesiones.');
+      setUserSessions([]);
+      showToast?.(`Se cerraron todas las sesiones de @${sessionsModalUser.username}.`);
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setRevokingAllSessions(false);
+    }
+  };
+
+  const [showAddRuleModal, setShowAddRuleModal] = useState(false);
+  const [newRuleForm, setNewRuleForm] = useState({
+    id: '',
+    nombre: '',
+    modulo: '',
+    tipo: 'boolean',
+    valor: 'true',
+    activo: 1,
+    descripcion: ''
+  });
+
+  const handleSearchChange = (e) => {
+    const val = e.target.value;
+    setSearchDraft(val);
+    startTransition(() => {
+      setQuery(val);
+    });
+  };
+
+  const fetchRules = async () => {
+    try {
+      const res = await fetch('/api/validaciones');
+      if (res.ok) {
+        const data = await res.json();
+        setRules(data || []);
+      }
+    } catch (err) {
+      console.error("Error fetching rules:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'validaciones') {
+      fetchRules();
+    } else if (activeTab === 'usuarios') {
+      fetchUsers();
+    }
+  }, [activeTab]);
+
+  const handleOpenAddUser = () => {
+    setUserForm({ username: '', name: '', role: 'operador', password: '', email: '' });
+    setUserErrors({});
+    setShowAddUserModal(true);
+  };
+
+  const handleOpenEditUser = (u) => {
+    setEditingUser(u);
+    setUserForm({ username: u.username, name: u.name, role: u.role, password: '', email: u.email || '' });
+    setUserErrors({});
+  };
+
+  const [userErrors, setUserErrors] = useState({});
+  const [savingUser, setSavingUser] = useState(false);
+
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const validateUserForm = (isEdit) => {
+    const e = {};
+    if (!userForm.username.trim()) e.username = 'El nombre de usuario es obligatorio';
+    if (!userForm.name.trim()) e.name = 'El nombre completo es obligatorio';
+    if (!isEdit && !userForm.password) e.password = 'La contraseña es obligatoria';
+    else if (userForm.password && userForm.password.length < 6) e.password = 'Mínimo 6 caracteres';
+    if (!isEdit && !userForm.email.trim()) e.email = 'El correo electrónico es obligatorio para poder restablecer la contraseña';
+    else if (userForm.email.trim() && !EMAIL_REGEX.test(userForm.email.trim())) e.email = 'Ingresá un correo electrónico válido';
+    return e;
+  };
+
+  const handleSaveUser = async (e) => {
+    e.preventDefault();
+    if (savingUser) return;
+    const isEdit = !!editingUser;
+    const errs = validateUserForm(isEdit);
+    setUserErrors(errs);
+    if (Object.keys(errs).length) {
+      focusFirstError(errs);
+      return;
+    }
+
+    const url = '/api/auth/users';
+    const method = isEdit ? 'PUT' : 'POST';
+
+    setSavingUser(true);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: userForm.username,
+          name: userForm.name,
+          role: userForm.role,
+          password: userForm.password || undefined,
+          email: userForm.email.trim() || undefined
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        showToast?.(data.error || 'Ocurrió un error al guardar el usuario.', 'error');
+        return;
+      }
+
+      showToast?.(isEdit ? 'Usuario actualizado con éxito.' : 'Usuario creado con éxito.');
+      setShowAddUserModal(false);
+      setEditingUser(null);
+      fetchUsers();
+    } catch (err) {
+      console.error(err);
+      showToast?.('No fue posible guardar el usuario. Revisa tu conexión e intenta nuevamente.', 'error');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const [deleteUserTarget, setDeleteUserTarget] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
+  const handleDeleteUser = (targetUsername) => {
+    if (targetUsername.toLowerCase() === user?.username?.toLowerCase()) {
+      showToast?.('No puedes eliminar tu propio usuario actual.', 'warning');
+      return;
+    }
+    setDeleteUserTarget(targetUsername);
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!deleteUserTarget || deletingUser) return;
+    setDeletingUser(true);
+    try {
+      const res = await fetch(`/api/auth/users?username=${deleteUserTarget}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast?.(data.error || 'Error al eliminar el usuario.', 'error');
+        return;
+      }
+      showToast?.('Usuario eliminado.');
+      setDeleteUserTarget(null);
+      fetchUsers();
+    } catch (err) {
+      console.error(err);
+      showToast?.('No fue posible eliminar el usuario. Revisa tu conexión e intenta nuevamente.', 'error');
+    } finally {
+      setDeletingUser(false);
+    }
+  };
+
+  const handleToggleRule = async (rule, nextActive, nextValue = null) => {
+    const finalVal = nextValue !== null ? String(nextValue) : rule.valor;
+    try {
+      const res = await fetch('/api/validaciones', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: rule.id, valor: finalVal, activo: nextActive })
+      });
+      if (res.ok) {
+        setRules(prev => prev.map(r => r.id === rule.id ? { ...r, valor: finalVal, activo: nextActive ? 1 : 0 } : r));
+      } else {
+        showToast?.("Error al actualizar la regla de validación", 'error');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleValueChange = (rule, newVal) => {
+    setRules(prev => prev.map(r => r.id === rule.id ? { ...r, valor: newVal } : r));
+  };
+
+  const [savingRule, setSavingRule] = useState(false);
+
+  const handleAddRule = async (e) => {
+    e.preventDefault();
+    if (savingRule) return;
+    if (!newRuleForm.id.trim() || !newRuleForm.nombre.trim() || !newRuleForm.modulo.trim()) {
+      showToast?.("Por favor completa los campos obligatorios.", 'warning');
+      return;
+    }
+    const cleanId = newRuleForm.id.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+    setSavingRule(true);
+    try {
+      const res = await fetch('/api/validaciones', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...newRuleForm, id: cleanId })
+      });
+      if (res.ok) {
+        fetchRules();
+        setShowAddRuleModal(false);
+        setNewRuleForm({
+          id: '',
+          nombre: '',
+          modulo: '',
+          tipo: 'boolean',
+          valor: 'true',
+          activo: 1,
+          descripcion: ''
+        });
+      } else {
+        const err = await res.json();
+        showToast?.(err.error || "Error al crear la regla", 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast?.("No fue posible conectar con el servidor. Revisa tu conexión e intenta nuevamente.", 'error');
+    } finally {
+      setSavingRule(false);
+    }
+  };
+
+  const [deleteRuleTarget, setDeleteRuleTarget] = useState(null);
+  const [deletingRule, setDeletingRule] = useState(false);
+
+  const handleDeleteRule = (id) => setDeleteRuleTarget(id);
+
+  const confirmDeleteRule = async () => {
+    if (!deleteRuleTarget || deletingRule) return;
+    setDeletingRule(true);
+    try {
+      const res = await fetch(`/api/validaciones?id=${encodeURIComponent(deleteRuleTarget)}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        setRules(prev => prev.filter(r => r.id !== deleteRuleTarget));
+        setDeleteRuleTarget(null);
+      } else {
+        showToast?.("No se pudo eliminar la regla.", 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast?.("No fue posible eliminar la regla. Revisa tu conexión e intenta nuevamente.", 'error');
+    } finally {
+      setDeletingRule(false);
+    }
+  };
+
+  const allColumns = [
+    { key: 'id', label: customHeaders.id || DEFAULT_HEADERS.id },
+    { key: 'descripcion', label: customHeaders.descripcion || DEFAULT_HEADERS.descripcion },
+    { key: 'proveedor', label: customHeaders.proveedor || DEFAULT_HEADERS.proveedor },
+    { key: 'tag', label: customHeaders.tag || DEFAULT_HEADERS.tag },
+    { key: 'itemCode', label: customHeaders.itemCode || DEFAULT_HEADERS.itemCode },
+    { key: 'unidad', label: customHeaders.unidad || DEFAULT_HEADERS.unidad },
+    { key: 'ubicacion', label: customHeaders.ubicacion || DEFAULT_HEADERS.ubicacion },
+    { key: 'custodia', label: customHeaders.custodia || DEFAULT_HEADERS.custodia },
+    { key: 'estado', label: customHeaders.estado || DEFAULT_HEADERS.estado },
+    { key: 'tipoResguardo', label: customHeaders.tipoResguardo || DEFAULT_HEADERS.tipoResguardo },
+    { key: 'frecuencia', label: customHeaders.frecuencia || DEFAULT_HEADERS.frecuencia }
+  ];
+
+  const [visibleColumns, setVisibleColumns] = useState(['id', 'descripcion', 'proveedor', 'tag', 'ubicacion', 'estado', 'frecuencia']);
+
+  useEffect(() => {
+    setMounted(true);
+    const stored = localStorage.getItem('noatum_visible_cols_admin');
+    if (stored) {
+      try { setVisibleColumns(JSON.parse(stored)); } catch (err) {}
+    }
+  }, []);
+
+  useEffect(() => {
+    if (mounted) {
+      localStorage.setItem('noatum_visible_cols_admin', JSON.stringify(visibleColumns));
+    }
+  }, [visibleColumns, mounted]);
+
+  const uniqueValuesForCol = useMemo(() => {
+    const keys = allColumns.map(c => c.key);
+    const map = {};
+    for (const key of keys) {
+      const set = new Set();
+      for (const s of statuses) {
+        let cellVal = '';
+        if (key === 'id') cellVal = String(displayNoatumCode(s.item));
+        else cellVal = String(s.item[key] || '');
+        set.add(cellVal);
+      }
+      map[key] = Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    }
+    return map;
+  }, [statuses]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return statuses.filter((s) => {
+      // Apply column-specific checklist filters
+      for (const [key, selectedList] of Object.entries(columnFilters)) {
+        if (!selectedList || selectedList.length === 0) continue;
+        let cellVal = '';
+        if (key === 'id') cellVal = String(displayNoatumCode(s.item));
+        else cellVal = String(s.item[key] || '');
+
+        if (!selectedList.includes(cellVal)) return false;
+      }
+
+      if (!q) return true;
+      return (
+        String(s.item.descripcion || '').toLowerCase().includes(q) ||
+        String(displayNoatumCode(s.item)).toLowerCase().includes(q) ||
+        String(s.item.tag || '').toLowerCase().includes(q) ||
+        String(s.item.proveedor || '').toLowerCase().includes(q)
+      );
+    });
+  }, [statuses, query, columnFilters]);
+
+  // Ordenación interactiva de materiales en Administración
+  const ordenados = useMemo(() => {
+    let list = [...filtered];
+    if (!sortKey) return list;
+    const dir = sortDir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      if (sortKey === 'id') {
+        const valA = a.item.codigoNoatum || '';
+        const valB = b.item.codigoNoatum || '';
+        return valA.localeCompare(valB, undefined, { numeric: true }) * dir;
+      }
+      if (sortKey === 'descripcion') {
+        return (a.item.descripcion || '').localeCompare(b.item.descripcion || '') * dir;
+      }
+      if (sortKey === 'proveedor') {
+        return (a.item.proveedor || '').localeCompare(b.item.proveedor || '') * dir;
+      }
+      if (sortKey === 'tag') {
+        return (a.item.tag || '').localeCompare(b.item.tag || '') * dir;
+      }
+      if (sortKey === 'itemCode') {
+        return (a.item.itemCode || '').localeCompare(b.item.itemCode || '') * dir;
+      }
+      if (sortKey === 'unidad') {
+        return (a.item.unidad || '').localeCompare(b.item.unidad || '') * dir;
+      }
+      if (sortKey === 'ubicacion') {
+        return (a.item.ubicacion || '').localeCompare(b.item.ubicacion || '') * dir;
+      }
+      if (sortKey === 'custodia') {
+        return (a.item.custodia || '').localeCompare(b.item.custodia || '') * dir;
+      }
+      if (sortKey === 'estado') {
+        return (a.item.estado || '').localeCompare(b.item.estado || '') * dir;
+      }
+      if (sortKey === 'tipoResguardo') {
+        return (a.item.tipoResguardo || '').localeCompare(b.item.tipoResguardo || '') * dir;
+      }
+      if (sortKey === 'frecuencia') {
+        return (a.item.frecuencia || '').localeCompare(b.item.frecuencia || '') * dir;
+      }
+      return 0;
+    });
+    return list;
+  }, [filtered, sortKey, sortDir]);
+
+  const toggleSort = (key) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
+
+  const handleExport = () => {
+    const activeCols = allColumns.filter(c => visibleColumns.includes(c.key));
+    const headers = activeCols.map(c => c.label);
+    const data = ordenados.map(f => activeCols.map(c => f.item[c.key] || ''));
+    exportToExcel(data, "noatum_admin_export.xls", headers);
+  };
+
+  return (
+    <div className="space-y-5 font-sans animate-fade-in">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2 select-none">
+            <Settings2 size={20} className="text-amber-500" /> 
+            <span>Panel de Administración</span>
+          </h2>
+          <p className="text-xs text-slate-455 dark:text-slate-500 font-sans mt-0.5 select-none">Configura reglas corporativas y gestiona la base de datos.</p>
+        </div>
+
+        {/* Tab Switcher */}
+        <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-855 border border-slate-200 dark:border-slate-800/80 shrink-0 shadow-sm">
+          {[
+            { key: 'materiales', label: 'Materiales', icon: Boxes, count: statuses.length },
+            { key: 'validaciones', label: 'Reglas', icon: ShieldCheck, count: rules.length },
+            { key: 'catalogos', label: 'Catálogos', icon: FolderKanban },
+            { key: 'usuarios', label: 'Usuarios', icon: Users, count: usersList.length },
+            { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold transition-all rounded-md cursor-pointer ${
+                  active
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                <Icon size={14} strokeWidth={2.5} />
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && tab.count > 0 && (
+                  <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none ${active ? 'bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {activeTab === 'whatsapp' && (
+        <div className="tab-transition-panel">
+          <WhatsAppConfigPanel showToast={showToast} />
+        </div>
+      )}
+
+      {activeTab === 'materiales' && (
+        <div className="tab-transition-panel space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {selectedIds.length > 0 ? (
+              <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/20 px-3 py-1.5 rounded-xl animate-fade-in select-none">
+                <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                  {selectedIds.length} seleccionado(s)
+                </span>
+                <Button 
+                  variant="danger" 
+                  size="sm" 
+                  icon={Trash2} 
+                  onClick={handleBulkDelete}
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-extrabold"
+                >
+                  Eliminar seleccionados ({selectedIds.length})
+                </Button>
+              </div>
+            ) : (
+              <div />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <ColumnSelector columns={allColumns} visibleColumns={visibleColumns} onChange={setVisibleColumns} />
+
+              <Button variant="secondary" size="md" icon={Pencil} onClick={onOpenHeadersConfig} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
+                Encabezados
+              </Button>
+
+              <Button variant="secondary" size="md" icon={ArrowDownToLine} onClick={handleExport} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
+                Exportar a Excel
+              </Button>
+            </div>
+          </div>
+
+          <Table maxH="650px" className="min-w-[1600px] table-fixed">
+            <THead>
+              <tr>
+                {allColumns.filter(c => visibleColumns.includes(c.key)).map((col, idx, arr) => {
+                  const colWidths = {
+                    id: 'w-32',
+                    descripcion: 'w-96',
+                    proveedor: 'w-44',
+                    tag: 'w-44',
+                    itemCode: 'w-44',
+                    unidad: 'w-24',
+                    ubicacion: 'w-36',
+                    custodia: 'w-44',
+                    estado: 'w-32',
+                    tipoResguardo: 'w-48',
+                    frecuencia: 'w-36',
+                  };
+                  const align = idx === 0 ? 'left' : (idx >= arr.length - 2) ? 'right' : 'center';
+                  return (
+                    <th
+                      key={col.key}
+                      className={`px-3.5 py-3 border-r border-slate-200 dark:border-slate-800 select-none font-sans ${colWidths[col.key] || 'w-32'}`}
+                    >
+                      <HeaderFilter 
+                        label={col.label}
+                        uniqueValues={uniqueValuesForCol[col.key]}
+                        selectedValues={columnFilters[col.key] || []}
+                        onChange={(selected) => setColumnFilters(prev => ({ ...prev, [col.key]: selected }))}
+                        align={align}
+                        onSort={(dir) => {
+                          setSortKey(col.key);
+                          setSortDir(dir);
+                        }}
+                        sortDir={sortKey === col.key ? sortDir : null}
+                      >
+                        {col.label}
+                      </HeaderFilter>
+                    </th>
+                  );
+                })}
+                <th className="px-3.5 py-3 text-center w-36 select-none font-sans border-l border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-center gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Acciones</span>
+                    <input 
+                      type="checkbox"
+                      checked={ordenados.length > 0 && ordenados.every(s => selectedIds.includes(s.item.id))}
+                      onChange={() => {
+                        const visibleIds = ordenados.map(s => s.item.id);
+                        const allSelected = visibleIds.every(id => selectedIds.includes(id));
+                        if (allSelected) {
+                          setSelectedIds(prev => prev.filter(id => !visibleIds.includes(id)));
+                        } else {
+                          setSelectedIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+                        }
+                      }}
+                      className="w-4 h-4 rounded border-slate-355 dark:border-slate-700 text-blue-600 focus:ring-0 cursor-pointer"
+                    />
+                  </div>
+                </th>
+              </tr>
+            </THead>
+            <TBody>
+              {ordenados.map((s) => (
+                <tr key={s.item.id} className="hover:bg-primary-500/5 dark:hover:bg-primary-500/5 transition-colors">
+                  {visibleColumns.includes('id') && (
+                    <td className="px-3.5 py-3.5 border-r border-slate-150 dark:border-slate-800 font-mono font-bold text-slate-500 select-all truncate">{displayNoatumCode(s.item)}</td>
+                  )}
+                  {visibleColumns.includes('descripcion') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-800 dark:text-slate-205 font-bold font-sans truncate">
+                      {s.item.descripcion}
+                    </td>
+                  )}
+                  {visibleColumns.includes('proveedor') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-sans truncate">
+                      {s.item.proveedor || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('tag') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-605 dark:text-slate-400 font-mono truncate">
+                      {s.item.tag || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('itemCode') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-605 dark:text-slate-400 font-mono truncate">
+                      {s.item.itemCode || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('unidad') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-center text-slate-500 dark:text-slate-400 font-mono font-semibold">
+                      {s.item.unidad || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('ubicacion') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-605 dark:text-slate-400 font-sans truncate">
+                      {s.item.ubicacion || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('custodia') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-606 dark:text-slate-400 font-sans truncate">
+                      {s.item.custodia || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('estado') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-center">
+                      <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                        s.item.estado === 'Activo' 
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20' 
+                          : 'bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 border border-slate-205 dark:border-slate-800'
+                      }`}>
+                        {s.item.estado}
+                      </span>
+                    </td>
+                  )}
+                  {visibleColumns.includes('tipoResguardo') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-605 dark:text-slate-400 font-sans truncate" title={s.item.tipoResguardo || ''}>
+                      {s.item.tipoResguardo || '—'}
+                    </td>
+                  )}
+                  {visibleColumns.includes('frecuencia') && (
+                    <td className="px-3.5 py-3 border-r border-slate-150 dark:border-slate-800 text-center text-slate-600 dark:text-slate-400 font-mono font-semibold">
+                      {s.item.frecuencia || '—'}
+                    </td>
+                  )}
+                  <td className="px-3.5 py-3 text-center w-36 border-l border-slate-150 dark:border-slate-800">
+                    <div className="flex items-center justify-center gap-2.5 h-full">
+                      {user?.role === 'admin' ? (
+                        <>
+                          <button 
+                            onClick={() => setEditingItem(s.item)} 
+                            className="p-1.5 rounded-lg text-slate-400 dark:text-slate-550 hover:bg-blue-500/10 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer" 
+                            title="Editar ítem"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            onClick={() => setDeleteItemTarget(s.item)}
+                            className="p-1.5 rounded-lg text-slate-400 dark:text-slate-550 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                            title="Eliminar ítem"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                          <input 
+                            type="checkbox"
+                            checked={selectedIds.includes(s.item.id)}
+                            onChange={() => {
+                              setSelectedIds(prev =>
+                                prev.includes(s.item.id) 
+                                  ? prev.filter(id => id !== s.item.id) 
+                                  : [...prev, s.item.id]
+                              );
+                            }}
+                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-800 text-blue-600 focus:ring-0 cursor-pointer"
+                          />
+                        </>
+                      ) : (
+                        <span className="text-slate-400 dark:text-slate-650 font-mono font-bold select-none">—</span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate-455 dark:text-slate-500 bg-slate-50/50 dark:bg-slate-900/10 font-medium font-sans select-none">
+                    Sin resultados en la cuadrícula de administración
+                  </td>
+                </tr>
+              )}
+            </TBody>
+          </Table>
+        </div>
+      )}
+
+      {activeTab === 'validaciones' && (
+        <div className="tab-transition-panel space-y-4 max-w-5xl">
+          <div className="flex justify-between items-center bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-150 dark:border-slate-800">
+            <div>
+              <h2 className="text-sm font-bold text-slate-800 dark:text-white font-sans uppercase tracking-wider">Configuración de Validaciones</h2>
+              <p className="text-xs text-slate-500 font-sans mt-0.5">Controla y personaliza las restricciones de stock, evidencias y checks del sistema.</p>
+            </div>
+            <Button onClick={() => setShowAddRuleModal(true)} variant="secondary" className="flex items-center gap-1.5 text-xs h-9">
+              <Plus size={14} /> Nueva Regla
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {rules.map((rule) => {
+              const isChecked = rule.activo === 1;
+              const isBoolean = rule.tipo === 'boolean';
+              return (
+                <Card
+                  key={rule.id}
+                  padding="p-4.5"
+                  className="flex flex-col justify-between hover:border-slate-350 dark:hover:border-slate-700/80 hover:shadow-premium-lg transition-all relative group"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-400 uppercase tracking-wider font-mono bg-slate-50 dark:bg-slate-950 px-2 py-0.5 rounded-lg border border-slate-150 dark:border-slate-855">
+                        {rule.modulo}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <button 
+                          onClick={() => handleDeleteRule(rule.id)}
+                          className="cursor-pointer text-slate-400 hover:text-red-500 transition-colors p-1"
+                          title="Eliminar validación"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                        <button 
+                          onClick={() => handleToggleRule(rule, !isChecked)}
+                          className="cursor-pointer text-slate-505 hover:text-primary-500 transition-colors"
+                          title={isChecked ? "Desactivar validación" : "Activar validación"}
+                        >
+                          {isChecked ? (
+                            <ToggleRight className="text-primary-500" size={32} />
+                          ) : (
+                            <ToggleLeft size={32} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-205 mt-2 font-sans">{rule.nombre}</h3>
+                    <p className="text-xs text-slate-500 leading-relaxed font-sans">{rule.descripcion}</p>
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-1 select-all">ID: {rule.id}</p>
+                  </div>
+
+                  <div className="mt-4 border-t border-slate-100 dark:border-slate-800/80 pt-3 flex items-center justify-between gap-3 font-sans">
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500 font-semibold">
+                      Estado: <strong className={isChecked ? "text-emerald-705 dark:text-emerald-450" : "text-slate-455"}>{isChecked ? "ACTIVO" : "INACTIVO"}</strong>
+                    </span>
+                    
+                    {!isBoolean && (
+                      <div className="flex items-center gap-1.5 max-w-[120px]">
+                        <TextInput 
+                          type="number"
+                          value={rule.valor}
+                          onChange={(e) => handleValueChange(rule, e.target.value)}
+                          className="h-8 text-center text-xs py-1"
+                        />
+                        <button 
+                          onClick={() => handleToggleRule(rule, isChecked, rule.valor)}
+                          className="p-2 rounded-lg bg-primary-500/10 text-primary-500 hover:bg-primary-500/20 transition-colors cursor-pointer"
+                          title="Guardar valor"
+                        >
+                          <Check size={14} />
+                        </button>
+                      </div>
+                    )}
+
+                    {isBoolean && (
+                      <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-150 dark:border-slate-800 font-mono">
+                        <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                          VALOR: {rule.valor === 'true' ? 'VERDADERO' : 'FALSO'}
+                        </span>
+                        <button 
+                          onClick={() => handleToggleRule(rule, isChecked, rule.valor === 'true' ? 'false' : 'true')}
+                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer ml-1 text-slate-400 hover:text-slate-650"
+                          title="Invertir valor booleano"
+                        >
+                          <Pencil size={11} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {showAddRuleModal && (
+        <Modal 
+          open={showAddRuleModal} 
+          onClose={() => setShowAddRuleModal(false)}
+          title="Crear Regla de Validación"
+          subtitle="Agrega una nueva regla de validación de datos o configuración al sistema."
+        >
+          <form onSubmit={handleAddRule} className="space-y-4 font-sans text-slate-850 dark:text-slate-200">
+            <Field label="Identificador Único (ID)" required hint="Minúsculas, números y guiones bajos (ej: fmr_required)">
+              <TextInput 
+                value={newRuleForm.id} 
+                onChange={(e) => setNewRuleForm(prev => ({ ...prev, id: e.target.value }))}
+                placeholder="ej: stock_minimo_bodega"
+                required
+              />
+            </Field>
+
+            <Field label="Nombre descriptivo de la regla" required>
+              <TextInput 
+                value={newRuleForm.nombre} 
+                onChange={(e) => setNewRuleForm(prev => ({ ...prev, nombre: e.target.value }))}
+                placeholder="ej: Validar stock mínimo de alerta"
+                required
+              />
+            </Field>
+
+            <Field label="Módulo / Categoría" required>
+              <TextInput 
+                value={newRuleForm.modulo} 
+                onChange={(e) => setNewRuleForm(prev => ({ ...prev, modulo: e.target.value }))}
+                placeholder="ej: stock, recepciones, preservacion..."
+                required
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Tipo de Valor" required>
+                <select
+                  value={newRuleForm.tipo}
+                  onChange={(e) => {
+                    const t = e.target.value;
+                    setNewRuleForm(prev => ({ ...prev, tipo: t, valor: t === 'boolean' ? 'true' : '0' }));
+                  }}
+                  className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-semibold outline-none text-slate-900 dark:text-slate-100"
+                >
+                  <option value="boolean">Booleano (Verdadero / Falso)</option>
+                  <option value="number">Numérico (Entero)</option>
+                </select>
+              </Field>
+
+              <Field label="Valor Inicial" required>
+                {newRuleForm.tipo === 'boolean' ? (
+                  <select
+                    value={newRuleForm.valor}
+                    onChange={(e) => setNewRuleForm(prev => ({ ...prev, valor: e.target.value }))}
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-semibold outline-none text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="true">Verdadero</option>
+                    <option value="false">Falso</option>
+                  </select>
+                ) : (
+                  <TextInput 
+                    type="number"
+                    value={newRuleForm.valor}
+                    onChange={(e) => setNewRuleForm(prev => ({ ...prev, valor: e.target.value }))}
+                    required
+                  />
+                )}
+              </Field>
+            </div>
+
+            <Field label="Descripción / Explicación">
+              <textarea
+                value={newRuleForm.descripcion}
+                onChange={(e) => setNewRuleForm(prev => ({ ...prev, descripcion: e.target.value }))}
+                placeholder="Explica qué hace esta validación o regla en el sistema..."
+                rows={3}
+                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-semibold outline-none text-slate-900 dark:text-slate-100 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/30"
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setShowAddRuleModal(false)} disabled={savingRule}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={savingRule} disabled={savingRule}>
+                {savingRule ? 'Guardando…' : 'Crear Regla'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {activeTab === 'catalogos' && (
+        <div className="tab-transition-panel space-y-4 max-w-5xl text-slate-800 dark:text-slate-200">
+          <div className="bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-150 dark:border-slate-800">
+            <h2 className="text-sm font-bold text-slate-800 dark:text-white font-sans uppercase tracking-wider">Gestión de Catálogos (Listas Desplegables)</h2>
+            <p className="text-xs text-slate-500 font-sans mt-0.5">Agrega y elimina elementos que aparecen en los menús desplegables del ERP.</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {/* Sidebar list of categories */}
+            <div className="md:col-span-1 flex flex-col gap-1">
+              {[
+                { key: 'proveedores', label: 'Proveedores' },
+                { key: 'unidades', label: 'Unidades de Medida' },
+                { key: 'ubicaciones', label: 'Ubicaciones en Bodega' },
+                { key: 'custodios', label: 'Custodia / Dueños' },
+                { key: 'tiposResguardo', label: 'Protocolos de Resguardo' },
+                { key: 'responsables', label: 'Responsables' }
+              ].map(cat => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat.key);
+                    setNewCategoryValue('');
+                    setNewCategoryCodigo('');
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer ${
+                    selectedCategory === cat.key
+                      ? 'bg-primary-500 text-white shadow-sm'
+                      : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-650 dark:text-slate-400'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+
+              <div className="mt-3 mb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-550 select-none">
+                Protocolo de Preservación
+              </div>
+              {[
+                { key: 'trabajosRealizados', label: 'Nomenclatura Trabajos Realizados' },
+                { key: 'frecuenciasMantenimiento', label: 'Frecuencias de Mantención' },
+                { key: 'tiposMantenimiento', label: 'Tipos de Mantención' },
+                { key: 'estadosBodega', label: 'Estados de Bodega' },
+                { key: 'tiposAlmacenamiento', label: 'Categorías de Almacenamiento' }
+              ].map(cat => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat.key);
+                    setNewCategoryValue('');
+                    setNewCategoryCodigo('');
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer ${
+                    selectedCategory === cat.key
+                      ? 'bg-primary-500 text-white shadow-sm'
+                      : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-650 dark:text-slate-400'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('instrumentos');
+                  setNewCategoryValue('');
+                  setNewCategoryCodigo('');
+                }}
+                className={`w-full flex items-center gap-1.5 text-left px-3 py-2 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer ${
+                  selectedCategory === 'instrumentos'
+                    ? 'bg-primary-500 text-white shadow-sm'
+                    : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-650 dark:text-slate-400'
+                }`}
+              >
+                <Gauge size={13} /> Instrumentos
+              </button>
+            </div>
+
+            {/* List and add form */}
+            {selectedCategory === 'instrumentos' ? (
+              <div className="md:col-span-3">
+                <InstrumentosCatalogoManager showToast={showToast} />
+              </div>
+            ) : (
+              <div className="md:col-span-3 bg-white dark:bg-[#0E0E0F] p-4.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-premium">
+                {/* Form to add */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const val = newCategoryValue.trim().toUpperCase();
+                    if (!val) return;
+                    if (selectedCategory === 'trabajosRealizados' && !newCategoryCodigo.trim()) {
+                      showToast?.('El código (ej. "L") es obligatorio para la nomenclatura de trabajos realizados.', 'error');
+                      return;
+                    }
+                    if (onAddCatalogo) {
+                      const codigo = selectedCategory === 'trabajosRealizados' ? newCategoryCodigo.trim().toUpperCase() : undefined;
+                      await onAddCatalogo(selectedCategory, val, codigo);
+                      setNewCategoryValue('');
+                      setNewCategoryCodigo('');
+                    }
+                  }}
+                  className="flex gap-2"
+                >
+                  {selectedCategory === 'trabajosRealizados' && (
+                    <TextInput
+                      value={newCategoryCodigo}
+                      onChange={(e) => setNewCategoryCodigo(e.target.value)}
+                      placeholder="Código (L, G, C...)"
+                      className="w-36"
+                      maxLength={4}
+                    />
+                  )}
+                  <TextInput
+                    value={newCategoryValue}
+                    onChange={(e) => setNewCategoryValue(e.target.value)}
+                    placeholder={`Nueva opción para ${selectedCategory}...`}
+                    className="flex-1"
+                  />
+                  <Button type="submit" className="text-xs h-[38px]">Agregar</Button>
+                </form>
+
+                {/* Options list */}
+                <div className="border border-slate-150 dark:border-slate-800 rounded-lg overflow-hidden">
+                  <div className="bg-slate-50 dark:bg-slate-900/80 px-3 py-2 border-b border-slate-150 dark:border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                    Elementos registrados ({catalogos[selectedCategory]?.length || 0})
+                  </div>
+
+                  {(!catalogos[selectedCategory] || catalogos[selectedCategory].length === 0) ? (
+                    <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-500 font-medium">
+                      Sin elementos registrados en este catálogo.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-150 dark:divide-slate-800 max-h-[400px] overflow-y-auto scrollbar-thin">
+                      {catalogos[selectedCategory].map((val) => {
+                        const codigo = catalogos.__withCodes?.[selectedCategory]?.find((c) => c.valor === val)?.codigo;
+                        return (
+                          <div key={val} className="flex justify-between items-center px-4 py-2.5 hover:bg-slate-50/50 dark:hover:bg-slate-900/10 transition-colors">
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 select-all font-mono">
+                              {codigo ? `${codigo} — ${val}` : val}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteCatalogo && onDeleteCatalogo(selectedCategory, val)}
+                              className="text-slate-400 hover:text-red-500 transition-colors p-1 cursor-pointer"
+                              title={`Eliminar "${val}"`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'usuarios' && (
+        <div className="tab-transition-panel space-y-5 font-sans">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                Gestión de Usuarios
+              </h3>
+              <p className="text-xs font-semibold text-slate-505 dark:text-slate-400 mt-1">
+                Visualiza, edita credenciales, cambia roles, revisa sesiones activas o da de baja a los usuarios del sistema.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={fetchUsers}
+                disabled={usersLoading}
+                className="p-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer text-slate-600 dark:text-slate-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Actualizar lista"
+              >
+                <RefreshCw size={15} className={usersLoading ? 'animate-spin' : ''} />
+              </button>
+              <Button variant="secondary" size="md" icon={ArrowDownToLine} onClick={handleExportUsers} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
+                Exportar
+              </Button>
+              <Button onClick={handleOpenAddUser} className="flex items-center gap-1.5 text-xs h-9 font-extrabold shadow-sm">
+                <Plus size={16} />
+                <span>Crear Usuario</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* Tarjetas de resumen por rol */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Card padding="p-4" className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-500/10 text-slate-600 dark:text-slate-300">
+                <Users size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xl font-black text-slate-900 dark:text-white leading-none">{usersList.length}</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">Total usuarios</p>
+              </div>
+            </Card>
+            {ASSIGNABLE_ROLES.map((r) => {
+              const style = ROLE_STAT_STYLES[r.value] || ROLE_STAT_STYLES.operador;
+              const Icon = style.icon;
+              return (
+                <Card key={r.value} padding="p-4" className="flex items-center gap-3">
+                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${style.ring}`}>
+                    <Icon size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xl font-black text-slate-900 dark:text-white leading-none">{userRoleCounts[r.value] || 0}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1 truncate">{r.label}</p>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          {/* Búsqueda y filtro por rol */}
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <SearchInput
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              onClear={() => setUserSearch('')}
+              placeholder="Buscar por usuario, nombre o correo..."
+              inputClassName="normal-case"
+              className="flex-1"
+            />
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              <button
+                type="button"
+                onClick={() => setUserRoleFilter('all')}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                  userRoleFilter === 'all'
+                    ? 'bg-slate-800 border-slate-800 text-white dark:bg-white dark:border-white dark:text-slate-900'
+                    : 'border-slate-250 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                Todos
+              </button>
+              {ASSIGNABLE_ROLES.map((r) => (
+                <button
+                  key={r.value}
+                  type="button"
+                  onClick={() => setUserRoleFilter(r.value)}
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                    userRoleFilter === r.value
+                      ? `${ROLE_BADGE_STYLES[r.value]} border-current`
+                      : 'border-slate-250 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredUsers.length === 0 ? (
+            <EmptyState
+              icon={Settings2}
+              title="Sin usuarios"
+              subtitle={usersList.length === 0 ? "No se encontraron usuarios en la base de datos." : "Ningún usuario coincide con la búsqueda o el filtro aplicado."}
+            />
+          ) : (
+            <>
+              {/* Vista Escritorio: Tabla */}
+              <div className="hidden md:block">
+                <Table maxH="600px">
+                  <THead>
+                    <tr>
+                      <th className="px-4 py-3 text-left w-16 font-sans">Foto</th>
+                      <th className="px-4 py-3 text-left w-36 font-sans">Usuario</th>
+                      <th className="px-4 py-3 text-left w-48 font-sans">Nombre Completo</th>
+                      <th className="px-4 py-3 text-left w-56 font-sans">Correo</th>
+                      <th className="px-4 py-3 text-left w-32 font-sans">Rol</th>
+                      <th className="px-4 py-3 text-right font-sans">Acciones</th>
+                    </tr>
+                  </THead>
+                  <TBody>
+                    {filteredUsers.map((u) => (
+                      <tr key={u.username} className="hover:bg-primary-500/5 dark:hover:bg-primary-500/5 transition-colors">
+                        <td className="px-4 py-3 border-r border-slate-150 dark:border-slate-800">
+                          <UserAvatar u={u} size="sm" />
+                        </td>
+                        <td className="px-4 py-3 border-r border-slate-150 dark:border-slate-800 font-mono font-bold text-slate-900 dark:text-white">
+                          @{u.username}
+                        </td>
+                        <td className="px-4 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-semibold">
+                          {u.name}
+                        </td>
+                        <td className="px-4 py-3 border-r border-slate-150 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs">
+                          {u.email || '—'}
+                        </td>
+                        <td className="px-4 py-3 border-r border-slate-150 dark:border-slate-800">
+                          <RoleBadge role={u.role} />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSessions(u)}
+                              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-blue-500/10 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer text-slate-600 dark:text-slate-400"
+                              title="Ver sesiones activas"
+                            >
+                              <Monitor size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditUser(u)}
+                              className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer text-slate-600 dark:text-slate-400"
+                              title="Editar usuario"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={u.username.toLowerCase() === user?.username?.toLowerCase()}
+                              onClick={() => handleDeleteUser(u.username)}
+                              className="p-1.5 rounded-lg border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 transition cursor-pointer text-red-600 dark:text-red-400 disabled:opacity-30 disabled:cursor-not-allowed"
+                              title="Eliminar usuario"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </TBody>
+                </Table>
+              </div>
+
+              {/* Vista Móvil: Tarjetas */}
+              <div className="block md:hidden space-y-3">
+                {filteredUsers.map((u) => (
+                  <Card key={u.username} padding="p-4">
+                    <div className="flex items-center gap-3">
+                      <UserAvatar u={u} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{u.name}</p>
+                        <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">@{u.username}</p>
+                        {u.email && <p className="truncate text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">{u.email}</p>}
+                      </div>
+                      <RoleBadge role={u.role} />
+                    </div>
+                    <div className="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-3">
+                      <Button variant="secondary" size="sm" icon={Monitor} onClick={() => handleOpenSessions(u)} className="flex-1">
+                        Sesiones
+                      </Button>
+                      <Button variant="secondary" size="sm" icon={Pencil} onClick={() => handleOpenEditUser(u)} className="flex-1">
+                        Editar
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        icon={Trash2}
+                        disabled={u.username.toLowerCase() === user?.username?.toLowerCase()}
+                        onClick={() => handleDeleteUser(u.username)}
+                        className="flex-1"
+                      >
+                        Eliminar
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {!!sessionsModalUser && (
+        <Modal
+          open={!!sessionsModalUser}
+          onClose={() => setSessionsModalUser(null)}
+          title={`Sesiones de @${sessionsModalUser.username}`}
+          subtitle="Dispositivos donde esta cuenta tiene una sesión iniciada actualmente."
+        >
+          <div className="space-y-4 font-sans">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <UserAvatar u={sessionsModalUser} size="sm" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{sessionsModalUser.name}</p>
+                  <RoleBadge role={sessionsModalUser.role} />
+                </div>
+              </div>
+              {userSessions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRevokeAllUserSessions}
+                  disabled={revokingAllSessions}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                >
+                  {revokingAllSessions ? <Loader2 size={13} className="animate-spin" /> : <ShieldOff size={13} />}
+                  <span>Cerrar todas</span>
+                </button>
+              )}
+            </div>
+
+            {sessionsLoading ? (
+              <div className="flex items-center justify-center gap-2 py-10 text-xs font-bold text-slate-500 dark:text-slate-400">
+                <Loader2 size={16} className="animate-spin" />
+                Cargando sesiones...
+              </div>
+            ) : userSessions.length > 0 ? (
+              <div className="space-y-2 max-h-[360px] overflow-y-auto scrollbar-thin pr-1">
+                {userSessions.map((s) => {
+                  const isMobileDevice = /android|ios/i.test(s.dispositivo || '');
+                  const DeviceIcon = isMobileDevice ? Smartphone : Monitor;
+                  const revoking = revokingSessionId === s.id;
+                  return (
+                    <div key={s.id} className="flex flex-col gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                          <DeviceIcon size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{s.dispositivo}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(s.lastActiveAt)}</span>
+                            {s.ip && <span className="flex items-center gap-1"><MapPin size={11} />{s.ip}</span>}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRevokeUserSession(s.id)}
+                        disabled={revoking}
+                        className="flex shrink-0 items-center gap-1.5 self-end rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer sm:self-auto"
+                      >
+                        {revoking ? <Loader2 size={13} className="animate-spin" /> : <ShieldX size={13} />}
+                        <span>Cerrar sesión</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                No hay sesiones activas registradas para este usuario.
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {(showAddUserModal || !!editingUser) && (
+        <Modal
+          open={showAddUserModal || !!editingUser}
+          onClose={() => { setShowAddUserModal(false); setEditingUser(null); }}
+          title={editingUser ? `Editar Usuario: @${editingUser.username}` : "Crear Nuevo Usuario"}
+          subtitle={editingUser ? "Modifica los datos del usuario o reestablece su contraseña." : "Registra un nuevo operador, encargado de preservación o administrador en el sistema."}
+        >
+          <form onSubmit={handleSaveUser} className="space-y-4 font-sans text-slate-800 dark:text-slate-200">
+            <Field label="Nombre de Usuario (Username)" required hint="Identificador único, ej. m.miqueles" error={userErrors.username} name="username">
+              <TextInput
+                value={userForm.username}
+                onChange={(e) => setUserForm(prev => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s/g, '') }))}
+                placeholder="ej: j.perez"
+                error={userErrors.username}
+                disabled={!!editingUser}
+              />
+            </Field>
+
+            <Field label="Nombre Completo" required error={userErrors.name} name="name">
+              <TextInput
+                value={userForm.name}
+                onChange={(e) => setUserForm(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="ej: Juan Pérez"
+                error={userErrors.name}
+              />
+            </Field>
+
+            <Field label="Correo Electrónico" required={!editingUser} hint="Necesario para restablecer la contraseña y para el código de verificación al iniciar sesión" error={userErrors.email} name="email">
+              <TextInput
+                type="email"
+                value={userForm.email}
+                onChange={(e) => setUserForm(prev => ({ ...prev, email: e.target.value }))}
+                placeholder="ej: j.perez@noatum.com"
+                error={userErrors.email}
+              />
+            </Field>
+
+            <Field label="Rol del Usuario" required>
+              <select
+                value={userForm.role}
+                onChange={(e) => setUserForm(prev => ({ ...prev, role: e.target.value }))}
+                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-semibold outline-none text-slate-900 dark:text-slate-100"
+              >
+                {ASSIGNABLE_ROLES.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </select>
+            </Field>
+
+            <Field
+              label={editingUser ? "Nueva Contraseña (Opcional)" : "Contraseña"}
+              required={!editingUser}
+              hint={editingUser ? "Déjalo vacío si no deseas cambiar la contraseña del usuario" : "Mínimo 6 caracteres"}
+              error={userErrors.password}
+              name="password"
+            >
+              <TextInput
+                type="password"
+                value={userForm.password}
+                onChange={(e) => setUserForm(prev => ({ ...prev, password: e.target.value }))}
+                placeholder={editingUser ? "Ingresa una nueva contraseña para reestablecer" : "Ingresa contraseña"}
+                error={userErrors.password}
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => { setShowAddUserModal(false); setEditingUser(null); }} disabled={savingUser}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={savingUser} disabled={savingUser}>
+                {savingUser ? 'Guardando…' : (editingUser ? "Guardar Cambios" : "Crear Usuario")}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      <ItemEditModal
+        open={!!editingItem}
+        onClose={() => setEditingItem(null)}
+        catalogos={catalogos}
+        onAddCatalogo={onAddCatalogo}
+        item={editingItem}
+        onSave={async (data) => { const ok = await onEditItem(editingItem.id, data); if (ok) setEditingItem(null); }}
+      />
+
+      <ConfirmDeleteModal
+        open={!!deleteItemTarget}
+        title="Eliminar material"
+        confirmLabel="Eliminar material"
+        deleting={!!deleteItemTarget && deletingId === deleteItemTarget.id}
+        identificacion={deleteItemTarget ? [
+          { label: 'Código Noatum', valor: displayNoatumCode(deleteItemTarget) },
+          { label: 'Item Code', valor: deleteItemTarget.itemCode },
+          { label: 'TAG', valor: deleteItemTarget.tag },
+          { label: 'Descripción', valor: deleteItemTarget.descripcion },
+        ] : []}
+        onCancel={() => setDeleteItemTarget(null)}
+        onConfirm={async () => {
+          const ok = await onDeleteItem(deleteItemTarget.id);
+          if (ok) setDeleteItemTarget(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        tone="danger"
+        title="Eliminar materiales seleccionados"
+        description={`Se eliminarán ${selectedIds.length} material(es): ${bulkDeleteCodes.join(', ')}. Esta acción no se puede deshacer.`}
+        confirmLabel={`Eliminar ${selectedIds.length} material(es)`}
+        loadingLabel="Eliminando…"
+        loading={bulkDeleting}
+        onConfirm={confirmBulkDelete}
+        onCancel={() => setBulkDeleteOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={!!deleteUserTarget}
+        tone="danger"
+        title="Eliminar usuario"
+        description={`Se eliminará el usuario @${deleteUserTarget}. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar usuario"
+        loadingLabel="Eliminando…"
+        loading={deletingUser}
+        onConfirm={confirmDeleteUser}
+        onCancel={() => setDeleteUserTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={!!deleteRuleTarget}
+        tone="danger"
+        title="Eliminar regla de validación"
+        description={`Se eliminará la regla "${deleteRuleTarget}". Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar regla"
+        loadingLabel="Eliminando…"
+        loading={deletingRule}
+        onConfirm={confirmDeleteRule}
+        onCancel={() => setDeleteRuleTarget(null)}
+      />
+    </div>
+  );
+}
+
+export default React.memo(AdminView);

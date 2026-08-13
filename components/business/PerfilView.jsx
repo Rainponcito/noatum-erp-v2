@@ -1,0 +1,745 @@
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff } from 'lucide-react';
+import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
+import { timeAgo } from '@/lib/helpers';
+
+const NAV_ITEMS = [
+  { key: 'seguridad', label: 'Mi cuenta', icon: User },
+  { key: 'personalizacion', label: 'Personalización', icon: Palette },
+  { key: 'sesiones', label: 'Sesiones', icon: Monitor },
+  { key: 'cuentas', label: 'Cuentas', icon: Users },
+];
+
+export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar || null);
+  const [newAvatarBase64, setNewAvatarBase64] = useState(null);
+  const [preferences, setPreferences] = useState(DEFAULT_PROFILE_PREFERENCES);
+  const [activeTab, setActiveTab] = useState('seguridad');
+
+  const [knownAccounts, setKnownAccounts] = useState([]);
+  const [switchingUsername, setSwitchingUsername] = useState(null);
+
+  const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [revokingId, setRevokingId] = useState(null);
+  const [revokingAll, setRevokingAll] = useState(false);
+
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    setPreferences(getProfilePreferences(user?.username));
+    setAvatarPreview(user?.avatar || null);
+    setNewAvatarBase64(null);
+  }, [user?.username, user?.avatar]);
+
+  const updatePreference = (key, value) => {
+    setPreferences((prev) => {
+      const next = { ...prev, [key]: value };
+      saveProfilePreferences(user?.username, next);
+      return next;
+    });
+  };
+
+  // Un color personalizado toca 2 campos a la vez (accent + customColor) —
+  // updatePreference solo maneja uno, por eso este setter combinado.
+  const applyCustomColor = (hex) => {
+    setPreferences((prev) => {
+      const next = { ...prev, accent: 'custom', customColor: hex };
+      saveProfilePreferences(user?.username, next);
+      return next;
+    });
+  };
+
+  const [hexDraft, setHexDraft] = useState(preferences.customColor || '#5865F2');
+  useEffect(() => {
+    setHexDraft(preferences.customColor || '#5865F2');
+  }, [preferences.customColor]);
+
+  const handleHexDraft = (value) => {
+    const clean = value.startsWith('#') ? value : `#${value}`;
+    setHexDraft(clean);
+    if (/^#[0-9a-fA-F]{6}$/.test(clean)) applyCustomColor(clean);
+  };
+
+  const profileAccent = getProfileAccent(preferences);
+  const bannerClass = isCustomAccent(preferences) ? 'accent-banner' : `bg-gradient-to-r ${profileAccent.avatarSoft}`;
+  const accentStyle = getAccentStyleVars(preferences);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/known-accounts');
+        const data = await res.json();
+        if (!cancelled && res.ok) {
+          setKnownAccounts(data.accounts || []);
+        }
+      } catch {
+        // Sin conexión o error de red: simplemente no se muestra la lista,
+        // no es un error que deba interrumpir el resto del Perfil.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.username]);
+
+  const loadSessions = useCallback(async () => {
+    setSessionsLoading(true);
+    try {
+      const res = await fetch('/api/auth/sessions');
+      const data = await res.json();
+      if (res.ok) setSessions(data.sessions || []);
+    } catch {
+      // Sin conexión: se deja lo que ya había cargado.
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSessions();
+  }, [loadSessions, user?.username]);
+
+  const handleRevokeSession = useCallback(async (id) => {
+    setRevokingId(id);
+    try {
+      const res = await fetch(`/api/auth/sessions/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo cerrar esa sesión.');
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      showToast('Sesión cerrada.', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setRevokingId(null);
+    }
+  }, [showToast]);
+
+  const handleRevokeOthers = useCallback(async () => {
+    setRevokingAll(true);
+    try {
+      const res = await fetch('/api/auth/sessions', { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudieron cerrar las otras sesiones.');
+      setSessions((prev) => prev.filter((s) => s.actual));
+      showToast('Se cerraron las demás sesiones.', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setRevokingAll(false);
+    }
+  }, [showToast]);
+
+  const otherSessionsCount = useMemo(() => sessions.filter((s) => !s.actual).length, [sessions]);
+
+  const handleSwitchAccount = useCallback(async (account) => {
+    setSwitchingUsername(account.username);
+    try {
+      if (account.canSwitchInstantly) {
+        const res = await fetch('/api/auth/switch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: account.username }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (data.requiresPassword) {
+            localStorage.setItem('noatum_pending_switch_username', account.username);
+            await onLogout?.();
+            return;
+          }
+          throw new Error(data.error || 'No se pudo cambiar de usuario.');
+        }
+        onUpdateUser(data.user);
+        showToast(`Sesión cambiada a ${data.user.name}.`, 'success');
+      } else {
+        localStorage.setItem('noatum_pending_switch_username', account.username);
+        await onLogout?.();
+      }
+    } catch (err) {
+      showToast(err.message || 'No se pudo cambiar de usuario.', 'error');
+    } finally {
+      setSwitchingUsername(null);
+    }
+  }, [onLogout, onUpdateUser, showToast]);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 3 * 1024 * 1024) {
+      setError('La imagen es demasiado grande. El límite es de 3MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setAvatarPreview(reader.result);
+      setNewAvatarBase64(reader.result);
+      setError('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveAvatar = () => {
+    setAvatarPreview(null);
+    setNewAvatarBase64(''); // Empty string tells server to delete avatar
+    setError('');
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    if (newPassword && newPassword !== confirmPassword) {
+      setError('Las nuevas contraseñas no coinciden.');
+      setLoading(false);
+      return;
+    }
+
+    if (newPassword && newPassword.length < 4) {
+      setError('La nueva contraseña debe tener al menos 4 caracteres.');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/auth/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: user.username,
+          currentPassword,
+          newPassword: newPassword || undefined,
+          avatar: newAvatarBase64 !== null ? newAvatarBase64 : undefined,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Error al actualizar el perfil');
+      }
+
+      onUpdateUser(data.user);
+      showToast('Perfil actualizado correctamente.', 'success');
+
+      // Clear password fields
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setNewAvatarBase64(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getRoleBadgeColor = (role) => {
+    switch (role?.toLowerCase()) {
+      case 'admin':
+        return 'bg-red-500/10 text-red-500 border-red-500/20';
+      case 'preservacion':
+        return 'bg-violet-500/10 text-violet-500 border-violet-500/20';
+      default:
+        return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 py-2 animate-fade-in font-sans">
+      {/* Page Header */}
+      <div className="flex flex-col gap-1">
+        <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          Mi Perfil
+        </h2>
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Gestiona tus credenciales y personaliza tu cuenta
+        </p>
+      </div>
+
+      {/* Tabs horizontales — solo mobile/tablet, donde un nav vertical no entra cómodo */}
+      <div className="flex gap-2 overflow-x-auto rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg md:hidden">
+        {NAV_ITEMS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 px-3 text-xs font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer min-w-max ${active ? 'border-blue-500 bg-blue-500/10 text-blue-700 shadow-sm shadow-blue-500/10 dark:text-blue-300' : 'border-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-950'}`}
+            >
+              <Icon size={15} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[220px_1fr] md:items-start">
+        {/* Nav vertical estilo Discord — categorías de configuración, no
+            una tarjeta de avatar fija (el avatar vive dentro de "Mi
+            cuenta", como en la pantalla de ajustes real de Discord). */}
+        <nav className="hidden md:block md:sticky md:top-4 space-y-0.5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg">
+          {NAV_ITEMS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer ${active ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 hover:text-slate-800 dark:hover:bg-slate-800/60 dark:hover:text-slate-200'}`}
+              >
+                <Icon size={16} className={active ? 'text-blue-500' : ''} />
+                {tab.label}
+                {tab.key === 'sesiones' && otherSessionsCount > 0 && (
+                  <span className="ml-auto grid h-4 min-w-4 place-items-center rounded-full bg-blue-500 px-1 text-[9px] font-black text-white">
+                    {otherSessionsCount + 1}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="space-y-6">
+          {activeTab === 'seguridad' && (
+            <div className="tab-transition-panel space-y-6">
+              {/* Tarjeta de identidad estilo Discord: banner de color +
+                  avatar superpuesto abajo-izquierda + nombre/tag al lado. */}
+              <div className="overflow-hidden rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-lg">
+                <div style={accentStyle} className={`h-24 sm:h-28 ${bannerClass}`} />
+                <div className="px-5 pb-5 sm:px-6">
+                  <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="-mt-12 flex items-end gap-4 sm:-mt-14">
+                      <div className="group relative h-24 w-24 shrink-0 sm:h-28 sm:w-28">
+                        {avatarPreview ? (
+                          <img
+                            src={avatarPreview}
+                            alt={user?.name}
+                            className="h-full w-full rounded-full border-4 border-white dark:border-slate-900 object-cover shadow-md transition group-hover:brightness-75"
+                          />
+                        ) : (
+                          <div
+                            style={accentStyle}
+                            className={`flex h-full w-full items-center justify-center rounded-full border-4 border-white dark:border-slate-900 text-3xl font-black shadow-md ${getInitialsAvatarClass(preferences)}`}
+                          >
+                            {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="absolute inset-0 flex flex-col items-center justify-center rounded-full bg-slate-950/65 opacity-0 transition-opacity duration-150 group-hover:opacity-100 cursor-pointer text-white"
+                          title="Cambiar foto de perfil"
+                        >
+                          <Camera size={20} />
+                        </button>
+                        <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
+                      </div>
+                      <div className="min-w-0 pb-1 sm:pb-2">
+                        <h3 className="truncate text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl">{user?.name}</h3>
+                        <p className="truncate text-xs font-mono text-slate-500 dark:text-slate-400">@{user?.username}</p>
+                      </div>
+                    </div>
+                    <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+                      <span className={`rounded-full border-2 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest ${getRoleBadgeColor(user?.role)}`}>
+                        {user?.role}
+                      </span>
+                      {avatarPreview && (
+                        <button
+                          type="button"
+                          onClick={handleRemoveAvatar}
+                          title="Quitar foto"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-red-500/20 bg-red-500/5 text-red-600 dark:text-red-400 transition hover:bg-red-500/10 cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onLogout?.()}
+                        className="flex h-8 items-center gap-1.5 rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-600 dark:text-slate-300 transition hover:border-red-500/30 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                      >
+                        <LogOut size={13} />
+                        <span>Cerrar sesión</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {preferences.signature && (
+                    <div className="mt-4 flex items-start gap-2 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
+                      <BadgeCheck size={14} className="mt-0.5 shrink-0 text-blue-500" />
+                      <p className="text-[11px] font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{preferences.signature}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSave}
+                className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 sm:p-8 shadow-lg space-y-6"
+              >
+                <div className="flex items-center gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-4">
+                  <Key className="text-blue-500" size={20} />
+                  <h3 className="text-md font-extrabold text-slate-900 dark:text-white">
+                    Seguridad y Credenciales
+                  </h3>
+                </div>
+
+                {error && (
+                  <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-500 dark:text-red-400 font-bold">
+                    {error}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="block">
+                      <span className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                        Contraseña Actual
+                      </span>
+                      <div className="group relative">
+                        <Lock className="pointer-events-none absolute left-3 top-1/2 size-4.5 -translate-y-1/2 text-slate-400 dark:text-slate-550 transition group-focus-within:text-blue-500" />
+                        <input
+                          type="password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          placeholder="Requerido solo para cambiar contraseña"
+                          className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none transition focus:border-blue-500/60 focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                        />
+                      </div>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block">
+                      <span className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                        Nueva Contraseña
+                      </span>
+                      <div className="group relative">
+                        <Lock className="pointer-events-none absolute left-3 top-1/2 size-4.5 -translate-y-1/2 text-slate-400 dark:text-slate-550 transition group-focus-within:text-blue-500" />
+                        <input
+                          type="password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Mínimo 4 caracteres"
+                          className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none transition focus:border-blue-500/60 focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                        />
+                      </div>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block">
+                      <span className="mb-2 block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                        Confirmar Contraseña
+                      </span>
+                      <div className="group relative">
+                        <Lock className="pointer-events-none absolute left-3 top-1/2 size-4.5 -translate-y-1/2 text-slate-400 dark:text-slate-550 transition group-focus-within:text-blue-500" />
+                        <input
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Repite la contraseña"
+                          className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-10 pr-4 text-xs text-slate-900 dark:text-white outline-none transition focus:border-blue-500/60 focus:ring-4 focus:ring-blue-500/10 placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                        />
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-4 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="submit"
+                    disabled={loading || (newAvatarBase64 === null && !newPassword)}
+                    className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-md shadow-blue-550/20 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60 transition cursor-pointer"
+                  >
+                    <Save size={16} />
+                    <span>{loading ? 'Guardando...' : 'Guardar Cambios'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {activeTab === 'personalizacion' && (
+            <div className="tab-transition-panel rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 sm:p-8 shadow-lg space-y-6">
+              <div className="flex items-center gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-4">
+                <Palette className="text-violet-500" size={20} />
+                <div>
+                  <h3 className="text-md font-extrabold text-slate-900 dark:text-white">Personalización del Perfil</h3>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Se aplica al avatar, sidebar y header cuando no usas foto</p>
+                </div>
+              </div>
+
+              <div className="space-y-5">
+                <div>
+                  <p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Color de identificación</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {Object.entries(ACCENT_OPTIONS).map(([key, option]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => updatePreference('accent', key)}
+                        className={`flex items-center gap-2 rounded-xl border-2 p-3 text-left transition cursor-pointer ${preferences.accent === key ? 'border-blue-500 bg-blue-500/5' : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'}`}
+                      >
+                        <span className={`h-8 w-8 rounded-full border-2 bg-gradient-to-br ${option.avatarSoft}`} />
+                        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{option.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Paleta extendida estilo Discord: acceso de un clic a un
+                    espectro curado, más un picker nativo + hex para
+                    literalmente cualquier color. */}
+                <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4">
+                  <p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Paleta de colores</p>
+                  <div className="grid grid-cols-6 gap-2 sm:grid-cols-10">
+                    {PALETTE_COLORS.map((hex) => {
+                      const active = isCustomAccent(preferences) && preferences.customColor?.toLowerCase() === hex.toLowerCase();
+                      return (
+                        <button
+                          key={hex}
+                          type="button"
+                          title={hex}
+                          onClick={() => applyCustomColor(hex)}
+                          style={{ backgroundColor: hex }}
+                          className={`aspect-square rounded-full border-2 transition cursor-pointer hover:scale-110 ${active ? 'border-slate-900 dark:border-white ring-2 ring-offset-2 ring-slate-900 dark:ring-white ring-offset-white dark:ring-offset-slate-950 scale-110' : 'border-white/60 dark:border-black/30'}`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+                    <label className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-full border-2 border-slate-300 dark:border-slate-700 shadow-inner" title="Elegir cualquier color">
+                      <input
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(hexDraft) ? hexDraft : '#5865F2'}
+                        onChange={(e) => applyCustomColor(e.target.value)}
+                        className="absolute -inset-2 h-[calc(100%+16px)] w-[calc(100%+16px)] cursor-pointer border-0 p-0"
+                      />
+                    </label>
+                    <div className="min-w-0 flex-1">
+                      <span className="mb-1 block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Color personalizado (cualquier hex)</span>
+                      <div className="group relative">
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-400 dark:text-slate-550">#</span>
+                        <input
+                          type="text"
+                          maxLength={7}
+                          value={hexDraft.replace('#', '')}
+                          onChange={(e) => handleHexDraft(e.target.value)}
+                          placeholder="5865F2"
+                          className="h-9 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-6 pr-3 text-xs font-mono font-bold uppercase text-slate-900 dark:text-white outline-none transition focus:border-blue-500/60 placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Avatar sin foto</span>
+                    <select
+                      value={preferences.avatarStyle}
+                      onChange={(e) => updatePreference('avatarStyle', e.target.value)}
+                      className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500/60"
+                    >
+                      <option value="solid">Inicial corporativa</option>
+                      <option value="gradient">Inicial premium</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Densidad preferida</span>
+                    <select
+                      value={preferences.density}
+                      onChange={(e) => updatePreference('density', e.target.value)}
+                      className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500/60"
+                    >
+                      <option value="comfortable">Cómoda</option>
+                      <option value="compact">Compacta</option>
+                      <option value="focus">Enfoque</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block">
+                  <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Firma interna corta</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={preferences.signature}
+                    onChange={(e) => updatePreference('signature', e.target.value)}
+                    placeholder="Ej: Revisión documental y control de evidencias"
+                    className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500/60 placeholder:text-slate-400 dark:placeholder:text-slate-600"
+                  />
+                </label>
+
+                <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4">
+                  <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    <SlidersHorizontal size={15} className="text-violet-500" />
+                    Vista previa ERP
+                  </div>
+                  <div className="overflow-hidden rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <div style={accentStyle} className={`h-14 ${bannerClass}`} />
+                    <div className="flex items-center gap-3 p-3 pt-0">
+                      <div className="-mt-6 shrink-0 rounded-full border-4 border-white dark:border-slate-900">
+                        {avatarPreview ? (
+                          <img src={avatarPreview} alt={user?.name} className="h-12 w-12 rounded-full object-cover" />
+                        ) : (
+                          <span
+                            style={accentStyle}
+                            className={`grid h-12 w-12 place-items-center rounded-full text-sm font-black ${getInitialsAvatarClass(preferences)}`}
+                          >
+                            {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 pt-1">
+                        <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">{user?.name}</p>
+                        <p className="truncate text-xs font-mono text-slate-500 dark:text-slate-400">{preferences.signature || '@' + user?.username}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'sesiones' && (
+            <div className="tab-transition-panel rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 sm:p-8 shadow-lg space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Monitor className="text-blue-500" size={20} />
+                  <div>
+                    <h3 className="text-md font-extrabold text-slate-900 dark:text-white">Sesiones activas</h3>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Dónde está iniciada tu cuenta ahora mismo</p>
+                  </div>
+                </div>
+                {otherSessionsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRevokeOthers}
+                    disabled={revokingAll}
+                    className="flex items-center gap-1.5 rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                  >
+                    {revokingAll ? <Loader2 size={14} className="animate-spin" /> : <ShieldOff size={14} />}
+                    <span>Cerrar las demás sesiones</span>
+                  </button>
+                )}
+              </div>
+
+              {sessionsLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-xs font-bold text-slate-500 dark:text-slate-400">
+                  <Loader2 size={16} className="animate-spin" />
+                  Cargando sesiones...
+                </div>
+              ) : sessions.length > 0 ? (
+                <div className="space-y-2">
+                  {sessions.map((s) => {
+                    const isMobileDevice = /android|ios/i.test(s.dispositivo || '');
+                    const DeviceIcon = isMobileDevice ? Smartphone : Monitor;
+                    const revoking = revokingId === s.id;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`flex flex-col gap-3 rounded-xl border-2 p-3.5 sm:flex-row sm:items-center sm:justify-between ${s.actual ? 'border-blue-500/30 bg-blue-500/5' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950'}`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${s.actual ? 'bg-blue-500/10 text-blue-600 dark:text-blue-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}`}>
+                            <DeviceIcon size={18} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{s.dispositivo}</p>
+                              {s.actual && (
+                                <span className="shrink-0 rounded-full bg-blue-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">Este dispositivo</span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(s.lastActiveAt)}</span>
+                              {s.ip && <span className="flex items-center gap-1"><MapPin size={11} />{s.ip}</span>}
+                            </div>
+                          </div>
+                        </div>
+                        {!s.actual && (
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeSession(s.id)}
+                            disabled={revoking}
+                            className="flex shrink-0 items-center gap-1.5 self-end rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer sm:self-auto"
+                          >
+                            {revoking ? <Loader2 size={13} className="animate-spin" /> : <ShieldX size={13} />}
+                            <span>Cerrar sesión</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                  No hay sesiones registradas todavía.
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'cuentas' && (
+            <div className="tab-transition-panel rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 sm:p-8 shadow-lg space-y-4">
+              <div className="flex items-center gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-4">
+                <Users className="text-blue-500" size={20} />
+                <h3 className="text-md font-extrabold text-slate-900 dark:text-white">Cambiar de usuario</h3>
+              </div>
+              {knownAccounts.length > 0 ? knownAccounts.map((account) => {
+                const isSwitching = switchingUsername === account.username;
+                return (
+                  <button
+                    key={account.username}
+                    type="button"
+                    onClick={() => handleSwitchAccount(account)}
+                    disabled={isSwitching}
+                    className="flex w-full items-center gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-left transition hover:border-blue-500/40 hover:bg-blue-500/5 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                  >
+                    {account.avatar ? (
+                      <img src={account.avatar} alt={account.name} className="h-10 w-10 shrink-0 rounded-full border-2 border-slate-300 dark:border-slate-700 object-cover" />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-slate-300 dark:border-slate-700 bg-blue-100 dark:bg-blue-950/40 text-sm font-black text-blue-700 dark:text-blue-300">
+                        {String(account.name || 'U').slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{account.name}</p>
+                      <p className="truncate text-xs font-mono text-slate-500 dark:text-slate-400">@{account.username}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full border-2 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-widest ${getRoleBadgeColor(account.role)}`}>
+                      {account.role}
+                    </span>
+                    <span className="shrink-0 flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                      {isSwitching ? <Loader2 size={15} className="animate-spin" /> : account.canSwitchInstantly ? <Users size={15} /> : <LogIn size={15} />}
+                      {account.canSwitchInstantly ? 'Cambiar' : 'Iniciar sesión'}
+                    </span>
+                  </button>
+                );
+              }) : (
+                <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                  No hay otras cuentas guardadas en este dispositivo.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

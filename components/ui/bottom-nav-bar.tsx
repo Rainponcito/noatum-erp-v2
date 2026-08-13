@@ -1,0 +1,282 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { MoreHorizontal, Bot, Plus, User, X, FileUp, AlertTriangle } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { NAV_ITEMS } from "@/components/Sidebar";
+import { canAccessModule } from "@/lib/permissions";
+import { useAIAssistantContext } from "@/components/ui/AIAssistantContext";
+import { useQuickActionContext } from "@/components/ui/QuickActionContext";
+
+const LONG_PRESS_MS = 480;
+const MOVE_CANCEL_PX = 10;
+
+// Vibración corta al abrir el menú de acciones rápidas o togglear la IA —
+// mismo haptic feedback que da un ícono nativo de iOS/Android al
+// mantenerlo presionado. navigator.vibrate no existe en iOS Safari (solo
+// Android/Chrome), por eso siempre queda detrás de un chequeo opcional:
+// nunca rompe nada donde no está disponible, solo no vibra ahí.
+const vibrate = (ms: number) => {
+  if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(ms);
+};
+
+const PROFILE_ITEM = { key: "profile", label: "Perfil y columnas", icon: User };
+
+// Etiqueta/ícono a mostrar en la hoja "Más" para secciones que casi nunca
+// están montadas mientras se navega por otra (por eso no se puede leer
+// su label/ícono desde quickAction, que solo existe cuando esa vista
+// está activa) — el onClick real siempre pasa por pendingKey, así que
+// esto es solo la parte visual del badge.
+const MORE_QUICK_ACTIONS: Record<string, { label: string; icon: typeof FileUp; tone?: "primary" | "danger" }> = {
+  "guias-despacho": { label: "Subir guía", icon: FileUp },
+  ejecuciones: { label: "Ver vencidos", icon: AlertTriangle, tone: "danger" },
+};
+
+type BottomNavBarProps = {
+  className?: string;
+  stickyBottom?: boolean;
+  activeKey?: string;
+  onChange?: (key: string) => void;
+  userRole?: string;
+  badges?: Record<string, number>;
+};
+
+// La navegación móvil se deriva de la misma lista de módulos que usa el
+// Sidebar de escritorio (NAV_ITEMS + canAccessModule), así que un rol
+// nuevo o un cambio de permisos solo se define una vez. Los primeros
+// módulos visibles para el rol van en la fila principal; el resto (más
+// "Perfil") queda en la hoja "Más".
+export function BottomNavBar({ className, stickyBottom = false, activeKey = "dashboard", onChange, userRole = "operador", badges = {} }: BottomNavBarProps) {
+  const [moreOpen, setMoreOpen] = useState(false);
+  // El botón de IA vive acá (no como círculo flotando sobre el
+  // contenido): esta barra es la única zona que el resto de la app ya
+  // respeta siempre, así que anclarlo acá garantiza que nunca más tape
+  // una tarjeta corta, sin importar qué tan poco contenido tenga la lista.
+  const { open: aiOpen, setOpen: setAiOpen } = useAIAssistantContext();
+
+  // Acción rápida (ej. "Registrar recepción"): en vez de un FAB flotando
+  // sobre la lista, aparece al mantener presionado el ícono de esa misma
+  // sección — igual que los accesos directos del Home de iPhone.
+  const { quickAction, requestQuickAction } = useQuickActionContext();
+  const [popupKey, setPopupKey] = useState<string | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFiredRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+  };
+
+  const handleItemTouchStart = (key: string) => (e: React.TouchEvent) => {
+    if (!quickAction || quickAction.key !== key) return;
+    longPressFiredRef.current = false;
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    clearLongPressTimer();
+    longPressTimerRef.current = setTimeout(() => {
+      longPressFiredRef.current = true;
+      vibrate(12);
+      setPopupKey(key);
+    }, LONG_PRESS_MS);
+  };
+  const handleItemTouchMove = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return;
+    const dx = e.touches[0].clientX - touchStartRef.current.x;
+    const dy = e.touches[0].clientY - touchStartRef.current.y;
+    if (Math.hypot(dx, dy) > MOVE_CANCEL_PX) clearLongPressTimer();
+  };
+  const handleItemTouchEnd = () => {
+    clearLongPressTimer();
+    touchStartRef.current = null;
+  };
+
+  const visibleItems = useMemo(
+    () => NAV_ITEMS.filter((item) => canAccessModule(userRole, item.key)),
+    [userRole]
+  );
+  const primaryItems = visibleItems.slice(0, 4);
+  const moreItems = [...visibleItems.slice(4), PROFILE_ITEM];
+  const isMoreActive = moreItems.some((item) => item.key === activeKey);
+  const moreBadgeTotal = moreItems.reduce((sum, item) => sum + (badges[item.key] || 0), 0);
+
+  const navigate = (key: string) => {
+    // Un tap que en realidad fue el final de un long-press (el navegador
+    // sigue disparando click al soltar el dedo) no debe además navegar —
+    // la manija ya se encargó de mostrar el popup.
+    if (longPressFiredRef.current) { longPressFiredRef.current = false; return; }
+    setPopupKey(null);
+    setMoreOpen(false);
+    onChange?.(key);
+  };
+
+  // Tocar en cualquier otro lado cierra el popup de acción rápida — mismo
+  // patrón que ya usa Header.jsx para su menú de usuario.
+  const navRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!popupKey) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) setPopupKey(null);
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    return () => document.removeEventListener("pointerdown", handleOutside);
+  }, [popupKey]);
+
+  return (
+    <>
+      <motion.nav
+        ref={navRef}
+        initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+        role="navigation" aria-label="Navegación principal móvil"
+        style={{ gridTemplateColumns: `repeat(${primaryItems.length + 2}, minmax(0, 1fr))` }}
+        className={cn(
+          "mobile-bottom-nav grid items-center border border-slate-700/70 bg-slate-950/92 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 shadow-2xl",
+          stickyBottom && "fixed inset-x-2 bottom-2 z-40 mx-auto max-w-lg rounded-2xl",
+          className,
+        )}
+      >
+        {primaryItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeKey === item.key;
+          const hasQuickAction = quickAction?.key === item.key;
+          const showPopup = hasQuickAction && popupKey === item.key;
+          const badgeCount = badges[item.key] || 0;
+          return (
+            <div key={item.key} className="relative">
+              <AnimatePresence>
+                {showPopup && (
+                  // Menú en abanico tipo "+" de Google Drive: una pastilla
+                  // por acción (no un solo botón), apiladas de abajo hacia
+                  // arriba con entrada escalonada, sobre un fondo
+                  // oscurecido que dimensiona el resto de la pantalla.
+                  <motion.div
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-[41]" onClick={() => setPopupKey(null)}
+                  >
+                    <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px]" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {showPopup && (
+                  <div className="absolute bottom-full left-1/2 z-[42] mb-3 flex -translate-x-1/2 flex-col-reverse items-center gap-2">
+                    {quickAction!.actions.map((action, i) => {
+                      const ActionIcon = action.icon;
+                      return (
+                        <motion.button
+                          key={action.label}
+                          type="button"
+                          initial={{ opacity: 0, scale: 0.75, y: 10 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.75, y: 10 }}
+                          transition={{ type: "spring", damping: 20, stiffness: 340, delay: i * 0.045 }}
+                          onClick={() => { setPopupKey(null); action.onClick?.(); }}
+                          className="flex items-center gap-2.5 whitespace-nowrap rounded-full border border-slate-700/80 bg-slate-900 py-1.5 pl-1.5 pr-4 shadow-2xl active:scale-95"
+                        >
+                          <span className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white",
+                            action.tone === "danger" ? "bg-rose-600" : action.tone === "success" ? "bg-emerald-600" : "bg-blue-600",
+                          )}>
+                            {ActionIcon && <ActionIcon size={15} strokeWidth={2.25} />}
+                          </span>
+                          <span className="text-xs font-bold text-white">{action.label}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                )}
+              </AnimatePresence>
+              <button type="button" onClick={() => navigate(item.key)}
+                onTouchStart={hasQuickAction ? handleItemTouchStart(item.key) : undefined}
+                onTouchMove={hasQuickAction ? handleItemTouchMove : undefined}
+                onTouchEnd={hasQuickAction ? handleItemTouchEnd : undefined}
+                onTouchCancel={hasQuickAction ? handleItemTouchEnd : undefined}
+                className={cn("relative z-[42] flex w-full min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition active:scale-90 active:duration-75 active:bg-slate-800", active ? "bg-blue-500/15 text-blue-400" : "text-slate-400 hover:bg-slate-800 hover:text-white")}
+                aria-current={active ? "page" : undefined}>
+                <span className="relative">
+                  <Icon size={19} strokeWidth={active ? 2.4 : 2} />
+                  {badgeCount > 0 && (
+                    <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white">
+                      {badgeCount > 9 ? "9+" : badgeCount}
+                    </span>
+                  )}
+                </span>
+                <span className="max-w-full truncate">{item.label}</span>
+              </button>
+            </div>
+          );
+        })}
+        <button type="button" onClick={() => setMoreOpen(true)}
+          className={cn("flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition active:scale-90 active:duration-75 active:bg-slate-800", isMoreActive ? "bg-blue-500/15 text-blue-400" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>
+          <span className="relative">
+            <MoreHorizontal size={20} />
+            {moreBadgeTotal > 0 && (
+              <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white">
+                {moreBadgeTotal > 9 ? "9+" : moreBadgeTotal}
+              </span>
+            )}
+          </span>
+          <span>Más</span>
+        </button>
+        <button type="button" onClick={() => { vibrate(8); setAiOpen((v: boolean) => !v); }} aria-label={aiOpen ? "Cerrar asistente de IA" : "Abrir asistente de IA"}
+          className={cn("flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition active:scale-90 active:duration-75 active:bg-slate-800", aiOpen ? "bg-blue-500/15 text-blue-400" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>
+          <Bot size={19} strokeWidth={aiOpen ? 2.4 : 2} /><span>IA</span>
+        </button>
+      </motion.nav>
+
+      <AnimatePresence>
+        {moreOpen && (
+          <div className="fixed inset-0 z-50 md:hidden">
+            <motion.button aria-label="Cerrar menú" className="absolute inset-0 bg-slate-950/70" onClick={() => setMoreOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+            <motion.section initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 320 }}
+              drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+              onDragEnd={(_e, info) => { if (info.offset.y > 90 || info.velocity.y > 500) setMoreOpen(false); }}
+              className="absolute inset-x-0 bottom-0 touch-none rounded-t-3xl border-t border-slate-700 bg-slate-900 p-4 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl">
+              <div className="mb-2 flex justify-center"><div className="h-1.5 w-10 rounded-full bg-slate-700" /></div>
+              <div className="mb-4 flex items-center justify-between">
+                <div><p className="text-sm font-semibold text-white">Más módulos</p><p className="text-xs text-slate-400">Accede a funciones secundarias</p></div>
+                <button onClick={() => setMoreOpen(false)} className="rounded-xl border border-slate-700 p-2 text-slate-400"><X size={18} /></button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {moreItems.map((item) => { const Icon = item.icon; const active = activeKey === item.key; const itemQuickAction = MORE_QUICK_ACTIONS[item.key] || null; const itemBadge = badges[item.key] || 0; return (
+                  <button key={item.key} onClick={() => navigate(item.key)} className={cn("relative flex items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.96] active:duration-75 min-h-[44px]", active ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700")}>
+                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-slate-800"><Icon size={18} /></span><span className="text-xs font-semibold">{item.label}</span>
+                    {itemBadge > 0 && (
+                      <span className="absolute -left-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold leading-none text-white shadow-lg">
+                        {itemBadge > 9 ? "9+" : itemBadge}
+                      </span>
+                    )}
+                    {/* Módulos fuera de la fila principal (ej. Guías a
+                        chequear, Centro de Preservación) no tienen espacio
+                        para el gesto de mantener presionado — acá la
+                        acción rápida va directo como un "+" visible en la
+                        esquina. Como esa vista casi nunca está montada
+                        todavía, el "+" pide la acción (pendingKey) y
+                        navega; la vista de destino la dispara sola en
+                        cuanto monta. */}
+                    {itemQuickAction && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => { e.stopPropagation(); setMoreOpen(false); requestQuickAction(item.key); navigate(item.key); }}
+                        aria-label={itemQuickAction.label}
+                        className={cn(
+                          "absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-white shadow-lg active:scale-90 transition-transform",
+                          itemQuickAction.tone === "danger" ? "bg-rose-600" : "bg-blue-600",
+                        )}
+                      >
+                        <Plus size={14} strokeWidth={3} />
+                      </span>
+                    )}
+                  </button>
+                )})}
+              </div>
+            </motion.section>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+export default BottomNavBar;

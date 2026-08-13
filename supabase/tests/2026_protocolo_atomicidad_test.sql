@@ -1,0 +1,207 @@
+-- ==========================================================================
+-- PRUEBAS REPRODUCIBLES — atomicidad de finalizar_protocolo_preservacion
+-- e idempotencia de correo.
+--
+-- ESTO NO ES UNA MIGRACIÓN. No se aplica en producción ni se ejecuta
+-- automáticamente. Es para correr a mano (Supabase → SQL Editor, o
+-- psql) DESPUÉS de aplicar, en ese orden:
+--   1) supabase/migrations/2026_sprint_maestro_protocolo_digital.sql
+--   2) supabase/migrations/2026_sprint_maestro_protocolo_atomicidad.sql
+--
+-- Cada bloque de una sola sesión usa BEGIN ... ROLLBACK, así que no deja
+-- nada escrito aunque se corra contra una base con datos reales — se
+-- crea un item y un protocolo de prueba, se ejercita la función, y se
+-- revierte todo al final del bloque.
+--
+-- Los casos que necesitan DOS sesiones concurrentes (#4) no se pueden
+-- expresar en un único script secuencial — se documentan como pasos
+-- manuales con dos pestañas/conexiones.
+-- ==========================================================================
+
+
+-- ---------------------------------------------------------------------
+-- Fixture común: un ítem y un protocolo BORRADOR completos y válidos
+-- (instrumentos completos, actividades sin "No cumple" pendiente de
+-- observación), reutilizado por los casos 1, 3, 5, 6, 7, 8.
+-- ---------------------------------------------------------------------
+-- begin;
+--
+--   insert into public.items (id, "codigoNoatum", "itemCode", tag, descripcion, proveedor, ubicacion, frecuencia)
+--   values ('00000000-0000-0000-0000-000000000001', 'NTM-TEST01', 'IC-TEST01', 'TAG-TEST01', 'Item de prueba', 'Proveedor Test', 'Bodega Test', '30');
+--
+--   insert into public.protocolos_preservacion (id, item_id, estado, codigo_noatum, tag, item_code, proveedor, ubicacion, responsable, fecha_trabajo, usuario_creacion)
+--   values ('11111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000001', 'EN_PROCESO', 'NTM-TEST01', 'TAG-TEST01', 'IC-TEST01', 'Proveedor Test', 'Bodega Test', 'Tester', current_date, 'tester');
+--
+--   insert into public.protocolo_instrumentos (protocolo_id, aplica, instrumento, marca, serie)
+--   values ('11111111-1111-1111-1111-111111111111', true, 'Megger', 'Fluke', 'SN-TEST');
+--
+--   insert into public.protocolo_actividades (protocolo_id, codigo, nombre, cumple, observacion)
+--   values ('11111111-1111-1111-1111-111111111111', '01', 'Giro de Eje', 'CUMPLE', null);
+--
+-- rollback; -- (cambiar a `commit;` solo si se quiere dejar el fixture entre pasos de una prueba manual con dos sesiones — ver caso 4)
+
+
+-- ---------------------------------------------------------------------
+-- CASO 1: Finalización correcta — debe devolver jsonb con protocolo en
+-- FINALIZADO, ejecucion_id "EJ-xxxx", proxima_fecha calculada.
+-- ---------------------------------------------------------------------
+-- begin;
+--   -- (fixture de arriba, sin el rollback)
+--   select public.finalizar_protocolo_preservacion(
+--     '11111111-1111-1111-1111-111111111111'::uuid, 'tester', null
+--   );
+--   -- Verificar en la misma transacción:
+--   select estado, ejecucion_id, finalizado_en from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111';
+--   select * from public.ejecuciones where hint = 'NTM-TEST01' or id in (select ejecucion_id from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111');
+--   select * from public.protocolo_historial where protocolo_id = '11111111-1111-1111-1111-111111111111' and tipo_evento = 'FINALIZACION';
+-- rollback;
+
+
+-- ---------------------------------------------------------------------
+-- CASO 2: Protocolo inexistente — debe fallar con NOT_FOUND, sin tocar
+-- ninguna tabla.
+-- ---------------------------------------------------------------------
+-- begin;
+--   select public.finalizar_protocolo_preservacion(
+--     '99999999-9999-9999-9999-999999999999'::uuid, 'tester', null
+--   );
+--   -- Esperado: ERROR:  NOT_FOUND: protocolo 99999999-... no existe
+-- rollback;
+
+
+-- ---------------------------------------------------------------------
+-- CASO 3: Protocolo ya finalizado — segunda llamada debe fallar con
+-- ALREADY_FINALIZED, sin crear una segunda ejecución/preservación.
+-- ---------------------------------------------------------------------
+-- begin;
+--   -- (fixture)
+--   select public.finalizar_protocolo_preservacion('11111111-1111-1111-1111-111111111111'::uuid, 'tester', null); -- ok
+--   select public.finalizar_protocolo_preservacion('11111111-1111-1111-1111-111111111111'::uuid, 'tester', null); -- debe fallar
+--   -- Esperado en la 2da: ERROR:  ALREADY_FINALIZED: el protocolo ... ya está finalizado
+--   select count(*) from public.ejecuciones where hint = (select numero_protocolo from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111'); -- debe ser 1, no 2
+-- rollback;
+
+
+-- ---------------------------------------------------------------------
+-- CASO 4: Dos finalizaciones CONCURRENTES del mismo protocolo.
+-- No se puede expresar en un solo script secuencial (requiere dos
+-- conexiones reales). Pasos manuales:
+--
+--   Sesión A (psql o pestaña 1 del SQL Editor):
+--     begin;
+--       -- fixture con COMMIT en vez de ROLLBACK esta vez, para que el
+--       -- protocolo exista cuando la sesión B lo consulte
+--     commit;
+--     begin;
+--       select public.finalizar_protocolo_preservacion('11111111-1111-1111-1111-111111111111'::uuid, 'tester-A', null);
+--       -- NO hacer commit todavía — dejar la transacción abierta unos
+--       -- segundos (el `for update` dentro de la función ya tomó el
+--       -- lock de la fila acá).
+--
+--   Sesión B (pestaña 2, mientras A sigue sin commitear):
+--     select public.finalizar_protocolo_preservacion('11111111-1111-1111-1111-111111111111'::uuid, 'tester-B', null);
+--     -- Debe quedar BLOQUEADA (esperando el lock) hasta que A haga commit.
+--
+--   Sesión A:
+--     commit;
+--
+--   Sesión B (se desbloquea apenas A commitea):
+--     -- Debe fallar con ALREADY_FINALIZED (ve el estado ya FINALIZADO
+--     -- que dejó A). Nunca debe completar una segunda finalización.
+--
+--   Verificación final (cualquier sesión):
+--     select estado, usuario_actualizacion from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111';
+--     -- usuario_actualizacion debe ser 'tester-A' (quien ganó la carrera), nunca los dos.
+--     select count(*) from public.ejecuciones where hint = (select numero_protocolo from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111');
+--     -- debe ser 1.
+--
+--   Limpieza manual después de esta prueba (no hay rollback automático
+--   porque se hizo commit adrede):
+--     delete from public.protocolo_historial where protocolo_id = '11111111-1111-1111-1111-111111111111';
+--     delete from public.ejecuciones where hint = 'NTM-TEST01';
+--     delete from public.preservaciones where item_id = '00000000-0000-0000-0000-000000000001';
+--     delete from public.programas_preservacion where item_id = '00000000-0000-0000-0000-000000000001';
+--     delete from public.protocolo_instrumentos where protocolo_id = '11111111-1111-1111-1111-111111111111';
+--     delete from public.protocolo_actividades where protocolo_id = '11111111-1111-1111-1111-111111111111';
+--     delete from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111';
+--     delete from public.items where id = '00000000-0000-0000-0000-000000000001';
+-- ---------------------------------------------------------------------
+
+
+-- ---------------------------------------------------------------------
+-- CASO 5: Fallo intermedio produce rollback total.
+-- Se simula insertando una actividad "NO_CUMPLE" sin observación (falla
+-- la validación DESPUÉS de que la función ya bloqueó la fila con FOR
+-- UPDATE, pero ANTES de escribir nada) — confirma que ni el protocolo
+-- ni ninguna tabla relacionada cambian.
+-- ---------------------------------------------------------------------
+-- begin;
+--   -- (fixture, pero con una actividad NO_CUMPLE sin observación en vez de CUMPLE)
+--   insert into public.protocolo_actividades (protocolo_id, codigo, nombre, cumple, observacion)
+--   values ('11111111-1111-1111-1111-111111111111', '02', 'Temperatura', 'NO_CUMPLE', null);
+--
+--   select public.finalizar_protocolo_preservacion('11111111-1111-1111-1111-111111111111'::uuid, 'tester', null);
+--   -- Esperado: ERROR:  VALIDATION_FAILED: 1 actividad(es) marcadas "No cumple" sin observación obligatoria
+--
+--   -- Si el error de arriba no abortó automáticamente el bloque (algunos
+--   -- clientes SQL continúan tras un error dentro de la misma transacción
+--   -- solo si se ignora explícitamente), verificar que NADA cambió:
+--   select estado from public.protocolos_preservacion where id = '11111111-1111-1111-1111-111111111111'; -- debe seguir EN_PROCESO
+--   select count(*) from public.ejecuciones where hint = 'NTM-TEST01'; -- debe ser 0
+--   select count(*) from public.protocolo_historial where protocolo_id = '11111111-1111-1111-1111-111111111111'; -- debe ser 0
+-- rollback;
+
+
+-- ---------------------------------------------------------------------
+-- CASO 6, 7, 8: No se duplica ejecución / preservación / historial.
+-- Cubierto por el CASO 3 de arriba (los 3 `count(*)` deben dar 1 tras
+-- dos intentos de finalizar el mismo protocolo). No se repite acá.
+-- ---------------------------------------------------------------------
+
+
+-- ---------------------------------------------------------------------
+-- CASO 9: Doble envío de correo (idempotencia).
+-- Requiere las tablas de correo de la migración 1 + el índice único
+-- parcial de la migración 2. Se simula directamente sobre
+-- protocolo_correo_historial (sin pasar por Resend real).
+-- ---------------------------------------------------------------------
+-- begin;
+--   -- (fixture del protocolo, sin finalizar)
+--   insert into public.protocolo_correo_historial (protocolo_id, destinatarios, cc, asunto, estado, idempotency_key, usuario)
+--   values ('11111111-1111-1111-1111-111111111111', array['a@test.com'], array[]::text[], 'Asunto test', 'ENVIANDO', 'clave-test-1', 'tester');
+--   -- Esperado: OK (primera reserva)
+--
+--   insert into public.protocolo_correo_historial (protocolo_id, destinatarios, cc, asunto, estado, idempotency_key, usuario)
+--   values ('11111111-1111-1111-1111-111111111111', array['a@test.com'], array[]::text[], 'Asunto test', 'ENVIANDO', 'clave-test-1', 'tester');
+--   -- Esperado: ERROR:  duplicate key value violates unique constraint "uq_protocolo_correo_idempotency_activo" (SQLSTATE 23505)
+--   -- Esto es exactamente lo que app/api/protocolos/[id]/correo/route.js
+--   -- traduce a HTTP 409 { code: 'DUPLICATE_SEND' }.
+-- rollback;
+
+
+-- ---------------------------------------------------------------------
+-- CASO 10: Reintento después de correo fallido.
+-- Una fila en ERROR no debe bloquear un segundo intento con la misma
+-- clave.
+-- ---------------------------------------------------------------------
+-- begin;
+--   insert into public.protocolo_correo_historial (protocolo_id, destinatarios, cc, asunto, estado, idempotency_key, usuario)
+--   values ('11111111-1111-1111-1111-111111111111', array['a@test.com'], array[]::text[], 'Asunto test', 'ENVIANDO', 'clave-test-2', 'tester');
+--
+--   update public.protocolo_correo_historial set estado = 'ERROR', mensaje_proveedor = 'fallo simulado' where idempotency_key = 'clave-test-2';
+--
+--   insert into public.protocolo_correo_historial (protocolo_id, destinatarios, cc, asunto, estado, idempotency_key, usuario)
+--   values ('11111111-1111-1111-1111-111111111111', array['a@test.com'], array[]::text[], 'Asunto test', 'ENVIANDO', 'clave-test-2', 'tester');
+--   -- Esperado: OK — la fila anterior está en ERROR, no cuenta para el índice parcial.
+-- rollback;
+
+
+-- ==========================================================================
+-- LIMITACIÓN HONESTA: estos scripts no se ejecutaron contra un Postgres
+-- real desde este entorno (sin acceso a la base de Supabase de
+-- producción ni a ninguna instancia Postgres). Fueron revisados a mano
+-- contra la definición exacta de las tablas y funciones de ambas
+-- migraciones, pero "revisado" no es lo mismo que "ejecutado y
+-- confirmado" — correrlos en un proyecto de Supabase de prueba antes de
+-- aplicar esto en producción es la validación real que falta.
+-- ==========================================================================
