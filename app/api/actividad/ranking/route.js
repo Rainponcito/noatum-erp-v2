@@ -3,7 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
-import { nowChile, addDaysISO } from '@/lib/helpers';
+import { nowChile, addDaysISO, diffDaysISO } from '@/lib/helpers';
 
 // Cuántos días hacia atrás cubre cada período (0 = solo hoy).
 const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
@@ -14,20 +14,48 @@ const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
 // que pesa más.
 const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaDescarga: 1 };
 
-const TURNO_INICIO_DIA = 7; // 07:00 arranca Turno A (día)
-const TURNO_INICIO_NOCHE = 19; // 19:00 arranca Turno B (noche)
+// Rotación real de la bodega: 8x6 (8 días trabajando, 6 descansando),
+// jornada 07:00-19:00 los días que corresponde — NO es turno día/noche,
+// son dos cuadrillas que se turnan qué días trabajan. ANCLA_TURNO_A es
+// una fecha confirmada en la que el Turno A arrancó el día 1 de su
+// bloque de 8 — si la rotación real alguna vez se desincroniza de este
+// cálculo (cambios de turno excepcionales, feriados, etc.), hay que
+// avisar para actualizar esta fecha.
+const ANCLA_TURNO_A = '2026-08-12';
+const DIAS_TRABAJO = 8;
+const CICLO_TOTAL = 14; // 8 trabajo + 6 descanso
+// Turno B arranca su propio bloque de 8 justo cuando el Turno A se va a
+// descansar — mismo ciclo de 14 días, desfasado 8 días.
+const ANCLA_TURNO_B = addDaysISO(ANCLA_TURNO_A, DIAS_TRABAJO);
 
-// Clasifica una hora Chile ('HH:MM:SS' o 'HH:MM') en Turno A (día,
-// 07:00-19:00) o Turno B (noche, 19:00-07:00). La franja 00:00-06:59 es
-// la cola del turno de noche que arrancó la tarde ANTERIOR, así que esas
-// horas cuentan para la fecha de ayer, no la de hoy — si no, el avance
-// del Turno B quedaría partido en dos días distintos cada madrugada.
-function clasificarTurno(fecha, hora) {
-  const h = Number(String(hora).slice(0, 2));
-  if (h >= TURNO_INICIO_DIA && h < TURNO_INICIO_NOCHE) {
-    return { turno: 'A', fechaTurno: fecha };
+function enBloqueDeTrabajo(fecha, ancla) {
+  const diff = diffDaysISO(fecha, ancla);
+  const diaDeCiclo = ((diff % CICLO_TOTAL) + CICLO_TOTAL) % CICLO_TOTAL;
+  return diaDeCiclo < DIAS_TRABAJO;
+}
+
+// A qué cuadrilla (A o B) le corresponde un día calendario dado, según
+// la rotación 8x6 — ya no depende de la hora del evento, solo de la
+// fecha. En el día exacto de entrega de turno pueden coincidir ambas
+// cuadrillas (una terminando, la otra recién llegando) — ahí se prioriza
+// a quien está arrancando su bloque (A tiene precedencia por ser la
+// cuadrilla ancla).
+function turnoDeFecha(fecha) {
+  if (enBloqueDeTrabajo(fecha, ANCLA_TURNO_A)) return 'A';
+  if (enBloqueDeTrabajo(fecha, ANCLA_TURNO_B)) return 'B';
+  return null; // no debería pasar (los dos bloques cubren el ciclo completo), pero por las dudas
+}
+
+// Para mostrar en pantalla algo como "Turno A · día 3 de 8" o "Turno B ·
+// descansa, vuelve en 4 días" — el mismo dato que el cliente ya usa para
+// saber si hoy le toca trabajar, expresado en días en vez de en bruto.
+function estadoDeCuadrilla(fecha, ancla) {
+  const diff = diffDaysISO(fecha, ancla);
+  const diaDeCiclo = ((diff % CICLO_TOTAL) + CICLO_TOTAL) % CICLO_TOTAL;
+  if (diaDeCiclo < DIAS_TRABAJO) {
+    return { enTurno: true, dia: diaDeCiclo + 1, deDias: DIAS_TRABAJO };
   }
-  return { turno: 'B', fechaTurno: h < TURNO_INICIO_DIA ? addDaysISO(fecha, -1) : fecha };
+  return { enTurno: false, diasParaVolver: CICLO_TOTAL - diaDeCiclo };
 }
 
 function statsVacio() {
@@ -65,11 +93,10 @@ export async function GET(req) {
 
     const supabase = auth.supabase;
 
-    // Igual criterio que antes: `movimientos.fecha` ya es texto Chile, se
-    // filtra directo en la base. `cambios_ubicacion`/`protocolo_historial`
-    // solo tienen `created_at` (timestamptz) — se trae con un día extra de
-    // margen (por el desfase UTC/Chile y porque un evento de madrugada
-    // puede pertenecer al turno del día anterior) y se filtra exacto en JS.
+    // `movimientos.fecha` ya es texto Chile, se filtra directo en la base.
+    // El resto de las fuentes solo tienen `created_at` (timestamptz) — se
+    // trae con un día extra de margen (desfase UTC/Chile) y se filtra
+    // exacto en JS con la fecha Chile real de cada fila.
     const margenUTC = new Date(Date.now() - (days + 2) * 86400000).toISOString();
 
     const [usuarios, movimientos, cambios, historial, guias, cargasDescargas] = await Promise.all([
@@ -121,18 +148,18 @@ export async function GET(req) {
     }
 
     const porTurno = { A: statsVacio(), B: statsVacio() };
-    const porDiaMap = new Map(); // fechaTurno -> { A: stats, B: stats }
+    const porDiaMap = new Map(); // fecha -> { A: stats, B: stats }
     const porPersonaMap = new Map(); // username -> stats
 
     for (const ev of eventos) {
-      if (!ev.usuario) continue;
-      const { turno, fechaTurno } = clasificarTurno(ev.fecha, ev.hora);
-      if (fechaTurno < desde) continue; // la cola de un turno B que arrancó antes del rango pedido
+      if (!ev.usuario || ev.fecha < desde) continue;
+      const turno = turnoDeFecha(ev.fecha);
+      if (!turno) continue;
 
       porTurno[turno][ev.tipo] += 1;
 
-      if (!porDiaMap.has(fechaTurno)) porDiaMap.set(fechaTurno, { fecha: fechaTurno, A: statsVacio(), B: statsVacio() });
-      porDiaMap.get(fechaTurno)[turno][ev.tipo] += 1;
+      if (!porDiaMap.has(ev.fecha)) porDiaMap.set(ev.fecha, { fecha: ev.fecha, A: statsVacio(), B: statsVacio() });
+      porDiaMap.get(ev.fecha)[turno][ev.tipo] += 1;
 
       if (!porPersonaMap.has(ev.usuario)) porPersonaMap.set(ev.usuario, statsVacio());
       porPersonaMap.get(ev.usuario)[ev.tipo] += 1;
@@ -142,6 +169,10 @@ export async function GET(req) {
       period,
       desde,
       hasta: hoy,
+      estado: {
+        A: estadoDeCuadrilla(hoy, ANCLA_TURNO_A),
+        B: estadoDeCuadrilla(hoy, ANCLA_TURNO_B),
+      },
       porTurno: {
         A: { ...porTurno.A, total: totalDe(porTurno.A), puntos: puntosDe(porTurno.A) },
         B: { ...porTurno.B, total: totalDe(porTurno.B), puntos: puntosDe(porTurno.B) },

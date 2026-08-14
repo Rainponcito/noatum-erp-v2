@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
-import { Sun, Moon, Trophy, Users2 } from 'lucide-react';
+import { Trophy, Users2, CircleDot } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
@@ -16,9 +16,16 @@ const PERIODS = [
 ];
 
 const TURNOS = {
-  A: { label: 'Turno A · Día', hint: '07:00 – 19:00', icon: Sun, color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20' },
-  B: { label: 'Turno B · Noche', hint: '19:00 – 07:00', icon: Moon, color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20' },
+  A: { label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20' },
+  B: { label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20' },
 };
+
+// "Turno A" / "Turno B" son dos cuadrillas que rotan 8 días trabajando /
+// 6 descansando (ver ANCLA_TURNO_A en la API) — no es turno día/noche.
+function estadoTexto(estado) {
+  if (!estado) return '';
+  return estado.enTurno ? `En turno · día ${estado.dia} de ${estado.deDias}` : `Descansando · vuelve en ${estado.diasParaVolver} días`;
+}
 
 const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -77,18 +84,20 @@ const PersonaTooltip = ({ active, payload }) => {
   );
 };
 
-function TurnoCard({ turno, stats, leading }) {
+function TurnoCard({ turno, stats, estado, leading }) {
   const t = TURNOS[turno];
-  const Icon = t.icon;
   return (
     <Card padding="p-4 sm:p-5" rounded="rounded-2xl" shadow="shadow-none" className={`relative overflow-hidden border ${t.border} ${leading ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-950' : ''}`} style={leading ? { '--tw-ring-color': t.color } : undefined}>
       <div className="flex items-center gap-3">
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t.bg} ${t.text} border ${t.border}`}>
-          <Icon size={22} />
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t.bg} ${t.text} border ${t.border} font-mono text-lg font-extrabold`}>
+          {turno}
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-extrabold text-slate-800 dark:text-slate-200">{t.label}</p>
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">{t.hint}</p>
+          <p className={`flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide ${estado?.enTurno ? 'text-emerald-500' : 'text-slate-450'}`}>
+            {estado?.enTurno && <CircleDot size={10} />}
+            {estadoTexto(estado)}
+          </p>
         </div>
         {leading && <span className="shrink-0 text-lg" title="Va ganando">👑</span>}
       </div>
@@ -109,10 +118,12 @@ function TurnoCard({ turno, stats, leading }) {
 
 // Avance por turno (A/B) — comparación de equipo, no de persona: la idea
 // es motivar sin que nadie se sienta comparado uno a uno con un
-// compañero. Turno se infiere automático por hora (07:00-19:00 = A,
-// resto = B; ver app/api/actividad/ranking/route.js). El detalle nombre
-// por nombre sigue existiendo pero solo llega en la respuesta si quien
-// pregunta es Admin.
+// compañero. "Turno A/B" son dos cuadrillas que rotan 8 días trabajando
+// / 6 descansando (no es turno día/noche) — a qué cuadrilla pertenece
+// cada acción se calcula solo por la fecha (ver ANCLA_TURNO_A en
+// app/api/actividad/ranking/route.js). El detalle nombre por nombre
+// sigue existiendo pero solo llega en la respuesta si quien pregunta es
+// Admin.
 export default function RankingView({ user }) {
   const [period, setPeriod] = useState('semana');
   const [data, setData] = useState(null);
@@ -148,7 +159,7 @@ export default function RankingView({ user }) {
       <PageHeader
         eyebrow="Actividad del equipo"
         title="Avance por Turno"
-        subtitle="Turno A (día) contra Turno B (noche) — un marcador de equipo para motivar, sin comparar a nadie uno a uno."
+        subtitle="Turno A contra Turno B (rotación 8x6) — un marcador de equipo para motivar, sin comparar a nadie uno a uno."
         actions={
           <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
             {PERIODS.map((p) => (
@@ -180,8 +191,8 @@ export default function RankingView({ user }) {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurno.A} leading={porTurno.A.puntos > porTurno.B.puntos} />
-            <TurnoCard turno="B" stats={porTurno.B} leading={porTurno.B.puntos > porTurno.A.puntos} />
+            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} leading={porTurno.A.puntos > porTurno.B.puntos} />
+            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} leading={porTurno.B.puntos > porTurno.A.puntos} />
           </div>
 
           {dailyChartData.length > 1 && (
