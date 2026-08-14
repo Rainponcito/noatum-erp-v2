@@ -1,5 +1,6 @@
 import "./globals.css";
 import PWARegister from "@/components/PWARegister";
+import CapacitorBridge from "@/components/CapacitorBridge";
 
 export const metadata = {
   title: "Noatum ERP | Logística y Preservación",
@@ -30,6 +31,7 @@ export default function RootLayout({ children }) {
     <html lang="es" suppressHydrationWarning>
       <body>
         <PWARegister />
+        <CapacitorBridge />
         {children}
       </body>
     </html>
