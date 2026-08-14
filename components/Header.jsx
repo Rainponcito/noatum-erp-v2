@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sun, Moon, ChevronDown, ChevronRight, LogOut, User, Users, MapPin, Bot, X } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Sun, Moon, ChevronDown, ChevronRight, LogOut, User, Users, MapPin, Bot, X, MoreHorizontal } from 'lucide-react';
 import { NAV_ITEMS } from './Sidebar';
 import UserSwitcherList from '@/components/ui/UserSwitcherList';
 import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, PROFILE_PREFS_EVENT } from '@/lib/userPreferences';
@@ -36,6 +37,14 @@ export default function Header({
   const menuRef = useRef(null);
   const [presenceOpen, setPresenceOpen] = useState(false);
   const presenceRef = useRef(null);
+  const [turnoOpen, setTurnoOpen] = useState(false);
+  const turnoRef = useRef(null);
+  // Botón "···" mobile: en vez de mostrar tema/turno siempre sueltos en
+  // el header (se sentía cargado) o esconderlos dentro de otro menú
+  // (quedaban difíciles de encontrar), se despliegan en fila al tocar
+  // "···" — mismo criterio que la barra de Safari en iPhone.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
   const current = NAV_ITEMS.find((item) => item.key === view) || NAV_ITEMS[0];
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
   const profileAccent = getProfileAccent(profilePreferences);
@@ -77,6 +86,12 @@ export default function Header({
       }
       if (presenceRef.current && !presenceRef.current.contains(e.target)) {
         setPresenceOpen(false);
+      }
+      if (turnoRef.current && !turnoRef.current.contains(e.target)) {
+        setTurnoOpen(false);
+      }
+      if (moreRef.current && !moreRef.current.contains(e.target)) {
+        setMoreOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -121,16 +136,18 @@ export default function Header({
         {/* Action Panel */}
         <div className="flex items-center gap-2 sm:gap-3">
 
-          {/* Grupo de acciones rápidas, SOLO en mobile (md:hidden): tema,
-              IA y presencia van agrupadas como íconos circulares del mismo
-              tamaño, y el avatar (identidad de la cuenta) queda al final,
-              separado — mismo criterio que un header nativo (acciones de
-              utilidad primero, perfil al final). En escritorio el Sidebar
-              ya tiene su propio selector de tema y su propio panel de
-              usuario (abajo del todo), así que mostrar esto acá también
-              los duplicaría; el botón de IA de escritorio vive aparte,
-              flotando abajo a la derecha (ver AIAssistantWidget.jsx). */}
-          <div className="flex items-center gap-1.5 md:hidden">
+          {/* Grupo de acciones rápidas, SOLO en mobile (md:hidden): IA
+              siempre visible + botón "···" que despliega tema y turno en
+              fila (deslizan desde la derecha, como la barra de Safari en
+              iPhone al tocar "···") — mostrarlos siempre sueltos se
+              sentía cargado, esconderlos en otro menú los hacía difíciles
+              de encontrar. El avatar (identidad de la cuenta) queda al
+              final, separado. En escritorio el Sidebar ya tiene su propio
+              selector de tema y su propio panel de usuario (abajo del
+              todo), así que mostrar esto acá también los duplicaría; el
+              botón de IA de escritorio vive aparte, flotando abajo a la
+              derecha (ver AIAssistantWidget.jsx). */}
+          <div className="flex items-center gap-1.5 md:hidden" ref={moreRef}>
             <button
               type="button"
               onClick={() => setAiOpen((v) => !v)}
@@ -143,6 +160,66 @@ export default function Header({
             >
               {aiOpen ? <X size={16} /> : <Bot size={16} />}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              title="Más opciones"
+              aria-label="Más opciones"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border cursor-pointer transition-all active:scale-90 ${
+                moreOpen
+                  ? 'border-blue-500 bg-blue-500 text-white'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <MoreHorizontal size={16} />
+            </button>
+
+            <AnimatePresence initial={false}>
+              {moreOpen && (
+                <motion.div
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 'auto', opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  className="flex items-center gap-1.5 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-amber-400 cursor-pointer transition-transform active:scale-90"
+                  >
+                    {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+                  </button>
+
+                  {turno && (
+                    <div className="relative" ref={turnoRef}>
+                      <button
+                        type="button"
+                        onClick={() => setTurnoOpen((v) => !v)}
+                        title="Estado de la rotación de turnos 8x6"
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-black cursor-pointer transition-transform active:scale-90 ${
+                          turno.A?.enTurno
+                            ? 'border-amber-500 bg-amber-100 dark:bg-slate-900 text-amber-800 dark:text-amber-500'
+                            : 'border-indigo-500 bg-indigo-100 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300'
+                        }`}
+                      >
+                        {turno.A?.enTurno ? 'A' : 'B'}
+                      </button>
+
+                      {turnoOpen && (
+                        <div className="absolute left-0 top-11 z-50 w-48 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2 shadow-premium">
+                          <div className="flex flex-col gap-1.5">
+                            <TurnoBadge turno={turno} />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Sincronización en tiempo real */}
@@ -159,18 +236,14 @@ export default function Header({
               lib/hooks/usePresence.js. Visible en todos los tamaños: en
               mobile es igual de útil (saber quién más está trabajando
               ahora), y el botón es compacto de sobra para el header
-              angosto. En mobile este mismo botón también abre el turno
-              actual (punto de color = cuadrilla en turno ahora) — antes
-              era un ícono aparte, pero sumado a tema/IA/presencia/avatar
-              el header quedaba muy cargado; se comparte el mismo botón
-              en vez de agregar uno más. */}
+              angosto. */}
           {user && (
             <div className="relative" ref={presenceRef}>
               <button
                 type="button"
                 onClick={() => setPresenceOpen((p) => !p)}
                 title={online ? 'Quién está conectado ahora' : 'Sin conexión: no se puede ver quién está conectado'}
-                className={`relative flex items-center gap-1.5 rounded-md border-2 px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-md border-2 px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                   online
                     ? 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-400 dark:hover:border-emerald-500'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-600'
@@ -178,18 +251,10 @@ export default function Header({
               >
                 <Users size={13} className={online ? 'text-slate-450' : 'text-slate-400 dark:text-slate-600'} />
                 <span>{online ? onlineUsers.length : '—'}</span>
-                {turno && (
-                  <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-950 ${turno.A?.enTurno ? 'bg-amber-500' : 'bg-indigo-500'}`} />
-                )}
               </button>
 
               {presenceOpen && (
                 <div className="absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2 shadow-premium">
-                  {turno && (
-                    <div className="mb-2 flex flex-col gap-1.5 border-b border-slate-100 pb-2 dark:border-slate-800/80">
-                      <TurnoBadge turno={turno} />
-                    </div>
-                  )}
                   <p className="px-2 py-1.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-450">
                     {online ? `Conectados ahora (${onlineUsers.length})` : 'Conectados ahora'}
                   </p>
@@ -265,23 +330,10 @@ export default function Header({
                       <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
                       <p className="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase mt-0.5">{roleLabel(user?.role)}</p>
                     </div>
-                    {/* Tema: vivía como ícono aparte en el header mobile;
-                        se movió acá adentro para no seguir sumando
-                        íconos sueltos arriba (ver comentario en el botón
-                        de presencia, más abajo, sobre el mismo criterio
-                        para el turno). */}
-                    <button
-                      type="button"
-                      onClick={onToggleTheme}
-                      className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
-                    >
-                      {theme === 'dark' ? <Sun size={14} className="text-amber-500" /> : <Moon size={14} className="text-slate-500" />}
-                      <span>{theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</span>
-                    </button>
                     <button
                       type="button"
                       onClick={() => { setMenuOpen(false); onNavigate?.('perfil'); }}
-                      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
+                      className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
                     >
                       <User size={14} className="text-slate-500" />
                       <span>Mi Perfil</span>
