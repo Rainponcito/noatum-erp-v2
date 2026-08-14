@@ -409,16 +409,21 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
           {open ? <X size={22} /> : <Bot size={22} className="relative" />}
         </button>
       ) : (
+        // En desktop/tablet era un simple círculo sin texto abajo a la
+        // derecha — fácil de pasar por alto contra una pantalla de ERP con
+        // mucho contenido. Ahora es una píldora con ícono + texto, mismo
+        // lugar, mucho más fácil de notar de reojo.
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? 'Cerrar asistente de IA' : 'Abrir asistente de IA'}
-          className="hidden md:flex fixed z-[60] right-6 bottom-6 h-14 w-14 min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-premium-xl hover:from-blue-600 hover:to-indigo-700 transition-all active:scale-90"
+          className="hidden md:flex fixed z-[60] right-6 bottom-6 h-14 min-h-[48px] items-center gap-2 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 pl-4 pr-5 text-white shadow-premium-xl hover:from-blue-600 hover:to-indigo-700 transition-all active:scale-95"
         >
           {!open && (
             <span className="absolute inset-0 rounded-full bg-blue-500 animate-ping opacity-20" />
           )}
-          {open ? <X size={22} /> : <Bot size={22} className="relative" />}
+          {open ? <X size={20} /> : <Bot size={20} className="relative" />}
+          <span className="relative text-sm font-bold whitespace-nowrap">{open ? 'Cerrar' : 'Asistente IA'}</span>
         </button>
       )}
 

@@ -39,7 +39,6 @@ export default function Header({
   const [presenceOpen, setPresenceOpen] = useState(false);
   const presenceRef = useRef(null);
   const current = NAV_ITEMS.find((item) => item.key === view) || NAV_ITEMS[0];
-  const [density, setDensity] = useState('standard');
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
   const profileAccent = getProfileAccent(profilePreferences);
   const { online: onlineUsers } = usePresenceContext();
@@ -86,14 +85,6 @@ export default function Header({
     return () => window.removeEventListener(PROFILE_PREFS_EVENT, handler);
   }, [user?.username]);
 
-  useEffect(() => {
-    setDensity(localStorage.getItem('noatum_cell_density') || 'standard');
-    const handleDensity = () => {
-      setDensity(localStorage.getItem('noatum_cell_density') || 'standard');
-    };
-    window.addEventListener('noatum_density_changed', handleDensity);
-    return () => window.removeEventListener('noatum_density_changed', handleDensity);
-  }, []);
 
   return (
     <header
@@ -305,24 +296,7 @@ export default function Header({
             )}
           </div>
 
-          {/* Zoom / Spacing Switch — control de densidad de tabla, no
-              aporta nada en mobile (no hay tablas de escritorio ahí) y
-              solo le resta espacio a un header que debe ser compacto. */}
-          <select
-            value={density}
-            onChange={(e) => {
-              const val = e.target.value;
-              setDensity(val);
-              localStorage.setItem('noatum_cell_density', val);
-              window.dispatchEvent(new Event('noatum_density_changed'));
-            }}
-            className="hidden sm:block bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-md px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-0 shadow-sm cursor-pointer"
-            title="Ajustar tamaño de celda y letra (Excel mode zoom)"
-          >
-            <option value="compact">Celdas Chicas</option>
-            <option value="standard">Celdas Medianas</option>
-            <option value="relaxed">Celdas Grandes</option>
-          </select>        </div>
+        </div>
       </div>
     </header>
   );

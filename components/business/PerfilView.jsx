@@ -21,6 +21,22 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
   const [preferences, setPreferences] = useState(DEFAULT_PROFILE_PREFERENCES);
   const [activeTab, setActiveTab] = useState('seguridad');
 
+  // Tamaño de celda/letra de las tablas (Materiales, Movimientos, Centro
+  // de Preservación, etc.) — antes se cambiaba desde un selector en el
+  // header ("Celdas Medianas"); se movió acá porque ese espacio de arriba
+  // ahora lo ocupa el asistente de IA. Guardado por dispositivo, no por
+  // cuenta (mismo criterio de siempre: es una preferencia de pantalla,
+  // no algo que deba viajar con el usuario a otro equipo).
+  const [cellDensity, setCellDensity] = useState('standard');
+  useEffect(() => {
+    setCellDensity(localStorage.getItem('noatum_cell_density') || 'standard');
+  }, []);
+  const updateCellDensity = (val) => {
+    setCellDensity(val);
+    localStorage.setItem('noatum_cell_density', val);
+    window.dispatchEvent(new Event('noatum_density_changed'));
+  };
+
   const [knownAccounts, setKnownAccounts] = useState([]);
   const [switchingUsername, setSwitchingUsername] = useState(null);
 
@@ -572,6 +588,19 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                     </select>
                   </label>
                 </div>
+
+                <label className="block">
+                  <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Tamaño de celda en tablas</span>
+                  <select
+                    value={cellDensity}
+                    onChange={(e) => updateCellDensity(e.target.value)}
+                    className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500/60 sm:w-1/2"
+                  >
+                    <option value="compact">Celdas Chicas</option>
+                    <option value="standard">Celdas Medianas</option>
+                    <option value="relaxed">Celdas Grandes</option>
+                  </select>
+                </label>
 
                 <label className="block">
                   <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Firma interna corta</span>
