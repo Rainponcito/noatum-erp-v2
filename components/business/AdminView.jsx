@@ -3,7 +3,7 @@ import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
@@ -29,6 +29,7 @@ const ROLE_BADGE_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
   operador: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
   preservacion: 'bg-violet-500/10 text-violet-500 border-violet-500/20',
+  operador_grua: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
 };
 
 // Icono + color por rol, usado en las tarjetas de resumen de la pestaña
@@ -38,6 +39,7 @@ const ROLE_STAT_STYLES = {
   admin: { icon: ShieldAlert, ring: 'bg-red-500/10 text-red-500' },
   operador: { icon: UserCog, ring: 'bg-blue-500/10 text-blue-500' },
   preservacion: { icon: Wrench, ring: 'bg-violet-500/10 text-violet-500' },
+  operador_grua: { icon: Truck, ring: 'bg-amber-500/10 text-amber-600' },
 };
 
 // Color de avatar determinístico por username: como acá se muestran OTRAS
