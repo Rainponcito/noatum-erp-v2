@@ -4,9 +4,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
-import TurnoBadge from '@/components/ui/TurnoBadge';
 import { cargaDescargaService } from '@/lib/services/cargaDescargaService';
-import { actividadService } from '@/lib/services/actividadService';
 import { nowChile } from '@/lib/helpers';
 
 // Registro suelto de carga/descarga de camión para operadores de grúa
@@ -17,7 +15,6 @@ export default function CargaDescargaView({ showToast }) {
   const [resumen, setResumen] = useState(null);
   const [loadingResumen, setLoadingResumen] = useState(true);
   const [registrando, setRegistrando] = useState(null); // 'carga' | 'descarga' | null
-  const [turno, setTurno] = useState(null);
   const [reciente, setReciente] = useState([]); // solo lo registrado en esta sesión, para dar feedback visual
 
   const cargarResumen = async () => {
@@ -31,10 +28,7 @@ export default function CargaDescargaView({ showToast }) {
     }
   };
 
-  useEffect(() => {
-    cargarResumen();
-    actividadService.getTurnoActual().then(setTurno).catch(() => {});
-  }, []);
+  useEffect(() => { cargarResumen(); }, []);
 
   const registrar = async (tipo) => {
     if (registrando) return;
@@ -57,89 +51,84 @@ export default function CargaDescargaView({ showToast }) {
         eyebrow="Grúa horquilla / telescópica"
         title="Carga y Descarga de Camión"
         subtitle="Tocá el botón apenas termines — queda registrado al instante, sin formularios."
-        actions={<TurnoBadge turno={turno} />}
       />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Card
-              padding="p-6 sm:p-7"
-              rounded="rounded-2xl"
-              className="relative flex flex-col items-center gap-3.5 overflow-hidden border-rose-200 bg-gradient-to-b from-rose-50/70 to-white text-center dark:border-rose-900/40 dark:from-rose-950/20 dark:to-slate-900"
-            >
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-lg shadow-rose-500/25">
-                <PackageMinus size={30} />
-              </div>
-              <div>
-                <p className="text-base font-extrabold text-slate-800 dark:text-slate-200">Carga de camión</p>
-                <p className="text-xs text-slate-450">Material sale hacia el camión</p>
-              </div>
-              <Button
-                type="button"
-                variant="danger"
-                size="lg"
-                className="w-full"
-                disabled={!!registrando}
-                loading={registrando === 'carga'}
-                onClick={() => registrar('carga')}
-                icon={PackageMinus}
-              >
-                {registrando === 'carga' ? 'Registrando…' : 'Registrar carga'}
-              </Button>
-              <div className="w-full border-t border-rose-200/70 dark:border-rose-900/40 pt-3">
-                <p className="font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
-                  {loadingResumen ? '—' : resumen?.carga ?? 0}
-                </p>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas hoy</p>
-              </div>
-            </Card>
-
-            <Card
-              padding="p-6 sm:p-7"
-              rounded="rounded-2xl"
-              className="relative flex flex-col items-center gap-3.5 overflow-hidden border-emerald-200 bg-gradient-to-b from-emerald-50/70 to-white text-center dark:border-emerald-900/40 dark:from-emerald-950/20 dark:to-slate-900"
-            >
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/25">
-                <PackagePlus size={30} />
-              </div>
-              <div>
-                <p className="text-base font-extrabold text-slate-800 dark:text-slate-200">Descarga de camión</p>
-                <p className="text-xs text-slate-450">Material entra desde el camión</p>
-              </div>
-              <Button
-                type="button"
-                variant="confirm"
-                size="lg"
-                className="w-full"
-                disabled={!!registrando}
-                loading={registrando === 'descarga'}
-                onClick={() => registrar('descarga')}
-                icon={PackagePlus}
-              >
-                {registrando === 'descarga' ? 'Registrando…' : 'Registrar descarga'}
-              </Button>
-              <div className="w-full border-t border-emerald-200/70 dark:border-emerald-900/40 pt-3">
-                <p className="font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
-                  {loadingResumen ? '—' : resumen?.descarga ?? 0}
-                </p>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas hoy</p>
-              </div>
-            </Card>
+      {/* Tres columnas parejas (Carga / Descarga / Actividad) en vez de un
+          2+1 desbalanceado — el badge de Turno A/B ya se muestra siempre
+          en el header, así que acá no se repite. */}
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-stretch">
+        <Card
+          padding="p-6 sm:p-7"
+          rounded="rounded-2xl"
+          className="relative flex flex-col items-center gap-3.5 overflow-hidden border-rose-200 bg-gradient-to-b from-rose-50/70 to-white text-center dark:border-rose-900/40 dark:from-rose-950/20 dark:to-slate-900"
+        >
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-lg shadow-rose-500/25">
+            <PackageMinus size={30} />
           </div>
-
-          <div className="flex items-center gap-2 text-xs text-slate-450">
-            <Truck size={14} />
-            <span>Cada registro suma al avance del turno correspondiente (Turno A/B).</span>
+          <div>
+            <p className="text-base font-extrabold text-slate-800 dark:text-slate-200">Carga de camión</p>
+            <p className="text-xs text-slate-450">Material sale hacia el camión</p>
           </div>
-        </div>
+          <Button
+            type="button"
+            variant="danger"
+            size="lg"
+            className="w-full"
+            disabled={!!registrando}
+            loading={registrando === 'carga'}
+            onClick={() => registrar('carga')}
+            icon={PackageMinus}
+          >
+            {registrando === 'carga' ? 'Registrando…' : 'Registrar carga'}
+          </Button>
+          <div className="w-full border-t border-rose-200/70 dark:border-rose-900/40 pt-3">
+            <p className="font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+              {loadingResumen ? '—' : resumen?.carga ?? 0}
+            </p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas hoy</p>
+          </div>
+        </Card>
 
-        <Card padding="p-5" rounded="rounded-2xl" shadow="shadow-none" className="h-fit border-slate-200 dark:border-slate-800 lg:col-span-1 lg:sticky lg:top-20">
+        <Card
+          padding="p-6 sm:p-7"
+          rounded="rounded-2xl"
+          className="relative flex flex-col items-center gap-3.5 overflow-hidden border-emerald-200 bg-gradient-to-b from-emerald-50/70 to-white text-center dark:border-emerald-900/40 dark:from-emerald-950/20 dark:to-slate-900"
+        >
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/25">
+            <PackagePlus size={30} />
+          </div>
+          <div>
+            <p className="text-base font-extrabold text-slate-800 dark:text-slate-200">Descarga de camión</p>
+            <p className="text-xs text-slate-450">Material entra desde el camión</p>
+          </div>
+          <Button
+            type="button"
+            variant="confirm"
+            size="lg"
+            className="w-full"
+            disabled={!!registrando}
+            loading={registrando === 'descarga'}
+            onClick={() => registrar('descarga')}
+            icon={PackagePlus}
+          >
+            {registrando === 'descarga' ? 'Registrando…' : 'Registrar descarga'}
+          </Button>
+          <div className="w-full border-t border-emerald-200/70 dark:border-emerald-900/40 pt-3">
+            <p className="font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+              {loadingResumen ? '—' : resumen?.descarga ?? 0}
+            </p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas hoy</p>
+          </div>
+        </Card>
+
+        <Card padding="p-5" rounded="rounded-2xl" className="flex flex-col border-slate-200 dark:border-slate-800 sm:col-span-2 lg:col-span-1">
           <p className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-450">
             <Clock size={13} /> Actividad de esta sesión
           </p>
           {reciente.length === 0 ? (
-            <EmptyState icon={Truck} title="Todavía nada registrado en esta sesión" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
+            <div className="flex flex-1 items-center justify-center">
+              <EmptyState icon={Truck} title="Todavía nada registrado en esta sesión" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
+            </div>
           ) : (
             <div className="space-y-2">
               {reciente.map((r, i) => (
@@ -157,6 +146,11 @@ export default function CargaDescargaView({ showToast }) {
             </div>
           )}
         </Card>
+      </div>
+
+      <div className="flex items-center gap-2 text-xs text-slate-450">
+        <Truck size={14} />
+        <span>Cada registro suma al avance del turno correspondiente (Turno A/B).</span>
       </div>
     </div>
   );

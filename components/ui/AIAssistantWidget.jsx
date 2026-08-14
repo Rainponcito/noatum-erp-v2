@@ -419,11 +419,14 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
           aria-label={open ? 'Cerrar asistente de IA' : 'Abrir asistente de IA'}
           className="hidden md:flex fixed z-[60] right-6 bottom-6 h-14 min-h-[48px] items-center gap-2 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 pl-4 pr-5 text-white shadow-premium-xl hover:from-blue-600 hover:to-indigo-700 transition-all active:scale-95"
         >
-          {!open && (
-            <span className="absolute inset-0 rounded-full bg-blue-500 animate-ping opacity-20" />
-          )}
-          {open ? <X size={20} /> : <Bot size={20} className="relative" />}
-          <span className="relative text-sm font-bold whitespace-nowrap">{open ? 'Cerrar' : 'Asistente IA'}</span>
+          {/* Antes tenía un anillo animate-ping para llamar la atención —
+              esa animación escala el elemento entero, y sobre una píldora
+              ancha (no el círculo chico de antes) se veía como un blob
+              azul gigante en algún frame de la animación. Se saca: la
+              píldora con ícono + texto ya es bastante más notoria que el
+              círculo pelado original, no hace falta el pulso encima. */}
+          {open ? <X size={20} /> : <Bot size={20} />}
+          <span className="text-sm font-bold whitespace-nowrap">{open ? 'Cerrar' : 'Asistente IA'}</span>
         </button>
       )}
 
