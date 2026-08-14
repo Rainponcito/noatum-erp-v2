@@ -192,37 +192,39 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                   </div>
                 )}
               </AnimatePresence>
+              {/* Estilo Instagram: sin texto debajo, el ítem activo se
+                  marca con una píldora de fondo pegada al ícono (no todo
+                  el ancho de la columna) en vez de un color de fondo
+                  plano ocupando toda la celda. */}
               <button type="button" onClick={() => navigate(item.key)}
                 onTouchStart={hasQuickAction ? handleItemTouchStart(item.key) : undefined}
                 onTouchMove={hasQuickAction ? handleItemTouchMove : undefined}
                 onTouchEnd={hasQuickAction ? handleItemTouchEnd : undefined}
                 onTouchCancel={hasQuickAction ? handleItemTouchEnd : undefined}
-                className={cn("relative z-[42] flex w-full min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition active:scale-90 active:duration-75 active:bg-slate-800", active ? "bg-blue-500/15 text-blue-400" : "text-slate-400 hover:bg-slate-800 hover:text-white")}
+                className="relative z-[42] flex w-full min-h-12 items-center justify-center transition active:scale-90 active:duration-75"
                 aria-current={active ? "page" : undefined}>
-                <span className="relative">
-                  <Icon size={19} strokeWidth={active ? 2.4 : 2} />
+                <span className={cn("relative flex items-center justify-center rounded-full px-4 py-2 transition-colors", active ? "bg-slate-700/80 text-white" : "text-slate-400")}>
+                  <Icon size={22} strokeWidth={active ? 2.3 : 1.8} />
                   {badgeCount > 0 && (
-                    <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white">
+                    <span className="absolute -right-1 -top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
                       {badgeCount > 9 ? "9+" : badgeCount}
                     </span>
                   )}
                 </span>
-                <span className="max-w-full truncate">{item.label}</span>
               </button>
             </div>
           );
         })}
         <button type="button" onClick={() => setMoreOpen(true)}
-          className={cn("flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition active:scale-90 active:duration-75 active:bg-slate-800", isMoreActive ? "bg-blue-500/15 text-blue-400" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>
-          <span className="relative">
-            <MoreHorizontal size={20} />
+          className="flex min-h-12 items-center justify-center transition active:scale-90 active:duration-75">
+          <span className={cn("relative flex items-center justify-center rounded-full px-4 py-2 transition-colors", isMoreActive ? "bg-slate-700/80 text-white" : "text-slate-400")}>
+            <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.3 : 1.8} />
             {moreBadgeTotal > 0 && (
-              <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white">
+              <span className="absolute -right-1 -top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
                 {moreBadgeTotal > 9 ? "9+" : moreBadgeTotal}
               </span>
             )}
           </span>
-          <span>Más</span>
         </button>
         {/* El botón de IA ya no vive acá: ahora es un círculo flotante
             arrastrable en toda la pantalla (ver AIFabButton en
