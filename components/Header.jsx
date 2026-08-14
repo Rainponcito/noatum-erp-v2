@@ -36,6 +36,8 @@ export default function Header({
   const menuRef = useRef(null);
   const [presenceOpen, setPresenceOpen] = useState(false);
   const presenceRef = useRef(null);
+  const [turnoOpen, setTurnoOpen] = useState(false);
+  const turnoRef = useRef(null);
   const current = NAV_ITEMS.find((item) => item.key === view) || NAV_ITEMS[0];
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
   const profileAccent = getProfileAccent(profilePreferences);
@@ -77,6 +79,9 @@ export default function Header({
       }
       if (presenceRef.current && !presenceRef.current.contains(e.target)) {
         setPresenceOpen(false);
+      }
+      if (turnoRef.current && !turnoRef.current.contains(e.target)) {
+        setTurnoOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -152,6 +157,37 @@ export default function Header({
             >
               {aiOpen ? <X size={16} /> : <Bot size={16} />}
             </button>
+
+            {/* Turno A/B, versión mobile: en desktop se ven los 2 chips
+                siempre a la vista (hay lugar); acá no, así que es un
+                botón chico con la letra de la cuadrilla que está en
+                turno AHORA, y al tocarlo se despliega el detalle
+                completo de ambas — mismo patrón que el botón de
+                presencia de abajo. */}
+            {turno && (
+              <div className="relative" ref={turnoRef}>
+                <button
+                  type="button"
+                  onClick={() => setTurnoOpen((v) => !v)}
+                  title="Estado de la rotación de turnos 8x6"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-black cursor-pointer transition-transform active:scale-90 ${
+                    turno.A?.enTurno
+                      ? 'border-amber-500 bg-amber-100 dark:bg-slate-900 text-amber-800 dark:text-amber-500'
+                      : 'border-indigo-500 bg-indigo-100 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300'
+                  }`}
+                >
+                  {turno.A?.enTurno ? 'A' : 'B'}
+                </button>
+
+                {turnoOpen && (
+                  <div className="absolute left-0 top-11 z-50 w-48 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2 shadow-premium">
+                    <div className="flex flex-col gap-1.5">
+                      <TurnoBadge turno={turno} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Sincronización en tiempo real */}
@@ -309,10 +345,12 @@ export default function Header({
 
           {/* Estado de la rotación 8x6 — reemplaza el selector de tamaño
               de celda que vivía acá (se movió a Perfil >
-              Personalización). Solo en desktop/tablet: en mobile el
-              header ya está lleno y esta misma info está a un tap en
-              Avance por Turno. */}
-          <TurnoBadge turno={turno} className="hidden sm:flex" />
+              Personalización). Desktop/tablet: los 2 chips siempre a la
+              vista, hay lugar de sobra. En mobile va la versión
+              compacta de arriba (botón + popover). */}
+          <div className="hidden items-center gap-2 sm:flex">
+            <TurnoBadge turno={turno} />
+          </div>
         </div>
       </div>
     </header>
