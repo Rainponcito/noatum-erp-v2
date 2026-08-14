@@ -253,18 +253,23 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {moreItems.map((item) => { const Icon = item.icon; const active = activeKey === item.key; const itemQuickAction = MORE_QUICK_ACTIONS[item.key] || null; const itemBadge = badges[item.key] || 0; return (
-                  <button key={item.key} onClick={() => navigate(item.key)} className={cn("relative flex items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.96] active:duration-75 min-h-[44px]", active ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700")}>
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-slate-800"><Icon size={18} /></span><span className="text-xs font-semibold">{item.label}</span>
-                    {itemBadge > 0 && (
-                      <span className="absolute left-1.5 top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold leading-none text-white shadow-lg">
-                        {itemBadge > 9 ? "9+" : itemBadge}
-                      </span>
-                    )}
+                  <button key={item.key} onClick={() => navigate(item.key)} className={cn("flex items-center gap-2.5 rounded-2xl border p-3 text-left transition active:scale-[0.96] active:duration-75 min-h-[44px]", active ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700")}>
+                    <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-800">
+                      <Icon size={18} />
+                      {itemBadge > 0 && (
+                        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-900">
+                          {itemBadge > 9 ? "9+" : itemBadge}
+                        </span>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 text-xs font-semibold">{item.label}</span>
                     {/* Módulos fuera de la fila principal (ej. Guías a
                         chequear, Centro de Preservación) no tienen espacio
                         para el gesto de mantener presionado — acá la
-                        acción rápida va directo como un "+" visible en la
-                        esquina. Como esa vista casi nunca está montada
+                        acción rápida va directo como un "+" en línea, al
+                        final de la fila (no flotando sobre el borde de la
+                        tarjeta, que se veía roto contra la esquina
+                        redondeada). Como esa vista casi nunca está montada
                         todavía, el "+" pide la acción (pendingKey) y
                         navega; la vista de destino la dispara sola en
                         cuanto monta. */}
@@ -275,7 +280,7 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                         onClick={(e) => { e.stopPropagation(); setMoreOpen(false); requestQuickAction(item.key); navigate(item.key); }}
                         aria-label={itemQuickAction.label}
                         className={cn(
-                          "absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full text-white shadow-lg active:scale-90 transition-transform",
+                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white active:scale-90 transition-transform",
                           itemQuickAction.tone === "danger" ? "bg-rose-600" : "bg-blue-600",
                         )}
                       >

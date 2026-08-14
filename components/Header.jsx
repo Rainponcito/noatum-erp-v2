@@ -243,7 +243,7 @@ export default function Header({
                 type="button"
                 onClick={() => setPresenceOpen((p) => !p)}
                 title={online ? 'Quién está conectado ahora' : 'Sin conexión: no se puede ver quién está conectado'}
-                className={`flex items-center gap-1.5 rounded-md border-2 px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors cursor-pointer md:h-auto md:rounded-md md:border-2 md:px-2.5 md:py-1.5 ${
                   online
                     ? 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-400 dark:hover:border-emerald-500'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-600'
