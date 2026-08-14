@@ -7,7 +7,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ChartPanel from '@/components/dashboard/ChartPanel';
 import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
-import { ASSIGNABLE_ROLES } from '@/lib/permissions';
+import { ASSIGNABLE_ROLES, ROLES } from '@/lib/permissions';
 
 const PERIODS = [
   { key: 'dia', label: 'Hoy' },
@@ -84,8 +84,12 @@ const PersonaTooltip = ({ active, payload }) => {
   );
 };
 
-function TurnoCard({ turno, stats, estado, leading }) {
+function TurnoCard({ turno, stats, estado, leading, hideCargaDescarga }) {
   const t = TURNOS[turno];
+  // Carga/Descarga es trabajo de operadores de grúa — a un operador de
+  // bodega normal, que nunca la hace, ese chip solo le suma ruido a un
+  // marcador que es de su propio equipo.
+  const chips = BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0 && !(hideCargaDescarga && c.key === 'cargaDescarga'));
   return (
     <Card padding="p-4 sm:p-5" rounded="rounded-2xl" shadow="shadow-none" className={`relative overflow-hidden border ${t.border} ${leading ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-950' : ''}`} style={leading ? { '--tw-ring-color': t.color } : undefined}>
       <div className="flex items-center gap-3">
@@ -105,7 +109,7 @@ function TurnoCard({ turno, stats, estado, leading }) {
         {stats.puntos}<span className="ml-1 text-xs font-bold text-slate-400">pts</span>
       </p>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
-        {BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0).map((c) => (
+        {chips.map((c) => (
           <span key={c.key} className="text-[10px] font-semibold text-slate-450">
             {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{stats[c.key]}</span>
           </span>
@@ -191,8 +195,8 @@ export default function RankingView({ user }) {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} leading={porTurno.A.puntos > porTurno.B.puntos} />
-            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} leading={porTurno.B.puntos > porTurno.A.puntos} />
+            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} leading={porTurno.A.puntos > porTurno.B.puntos} hideCargaDescarga={user?.role === ROLES.OPERADOR} />
+            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} leading={porTurno.B.puntos > porTurno.A.puntos} hideCargaDescarga={user?.role === ROLES.OPERADOR} />
           </div>
 
           {dailyChartData.length > 1 && (
