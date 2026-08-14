@@ -157,7 +157,11 @@ export default function CentroPreservacionEvidencias({ ejecuciones = [], items =
       )}
 
       {viewer && viewerPhoto && (
-        <div className="fixed inset-0 z-[80] flex flex-col bg-slate-950/95 text-white backdrop-blur-sm animate-fade-in">
+        // Sin backdrop-blur: con el fondo ya al 95% de opacidad casi no se
+        // nota, pero a pantalla completa era carísimo de pintar (ver el
+        // mismo criterio en Card.jsx) — una de las causas reales de que
+        // abrir este visor se sintiera con frames perdidos.
+        <div className="fixed inset-0 z-[80] flex flex-col bg-slate-950/95 text-white animate-fade-in">
           <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div className="min-w-0">
               <p className="truncate text-sm font-black">{viewer.title}</p>

@@ -297,7 +297,13 @@ function EvidenciaUploader({ categoria, actividadId, evidencias, onUpload, onDel
 
       {preview && (
         <div
-          className="fixed inset-0 z-[80] flex flex-col bg-slate-950/95 text-white backdrop-blur-sm animate-fade-in"
+          // Sin backdrop-blur: con el fondo ya al 95% de opacidad casi no
+          // se nota, pero es una de las propiedades CSS más caras de
+          // pintar (ver el mismo criterio en Card.jsx) — a pantalla
+          // completa era la principal causa de que abrir este visor se
+          // sintiera con frames perdidos, sobre todo con el Protocolo
+          // Digital ya abierto detrás.
+          className="fixed inset-0 z-[80] flex flex-col bg-slate-950/95 text-white animate-fade-in"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPreviewIdx(null);
           }}

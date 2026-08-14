@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sun, Moon, ChevronDown, ChevronRight, LogOut, User, Users, MapPin } from 'lucide-react';
+import { Sun, Moon, ChevronDown, ChevronRight, LogOut, User, Users, MapPin, Bot, X } from 'lucide-react';
 import { NAV_ITEMS } from './Sidebar';
 import UserSwitcherList from '@/components/ui/UserSwitcherList';
 import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, PROFILE_PREFS_EVENT } from '@/lib/userPreferences';
 import { usePresenceContext } from '@/lib/context/PresenceContext';
 import { ASSIGNABLE_ROLES } from '@/lib/permissions';
-import { VIEW_LABELS } from '@/components/ui/AIAssistantContext';
+import { useAIAssistantContext, VIEW_LABELS } from '@/components/ui/AIAssistantContext';
 
 const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -42,6 +42,7 @@ export default function Header({
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
   const profileAccent = getProfileAccent(profilePreferences);
   const { online: onlineUsers } = usePresenceContext();
+  const { open: aiOpen, setOpen: setAiOpen } = useAIAssistantContext();
 
   // Semáforo de sincronización en tiempo real (Supabase Realtime): sin
   // conexión de red le gana a todo, después el estado del canal manda.
@@ -115,91 +116,41 @@ export default function Header({
         </div>
 
         {/* Action Panel */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
 
-          {/* Tema y usuario: SOLO en mobile (md:hidden). En escritorio el
-              Sidebar ya tiene su propio selector de tema y su propio
-              panel de usuario (abajo del todo) — mostrar esto también acá
-              los duplicaría. En mobile el Sidebar está oculto por completo,
-              así que esta es la única vía a esas dos funciones. */}
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            className="md:hidden flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-amber-400 cursor-pointer transition-transform active:scale-90"
-          >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-
-          <div className="relative md:hidden" ref={menuRef}>
+          {/* Grupo de acciones rápidas, SOLO en mobile (md:hidden): tema,
+              IA y presencia van agrupadas como íconos circulares del mismo
+              tamaño, y el avatar (identidad de la cuenta) queda al final,
+              separado — mismo criterio que un header nativo (acciones de
+              utilidad primero, perfil al final). En escritorio el Sidebar
+              ya tiene su propio selector de tema y su propio panel de
+              usuario (abajo del todo), así que mostrar esto acá también
+              los duplicaría; el botón de IA de escritorio vive aparte,
+              flotando abajo a la derecha (ver AIAssistantWidget.jsx). */}
+          <div className="flex items-center gap-1.5 md:hidden">
             <button
               type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              style={getAccentStyleVars(profilePreferences)}
-              className={`flex items-center gap-1.5 rounded-full border p-1 pr-2 shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer ${profileAccent.card}`}
+              onClick={onToggleTheme}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-amber-400 cursor-pointer transition-transform active:scale-90"
             >
-              {user?.avatar ? (
-                <img src={user.avatar} alt={user.name} className={`h-7 w-7 rounded-full object-cover ${profileAccent.avatarRing}`} />
-              ) : (
-                <span className={`grid h-7 w-7 place-items-center rounded-full border text-xs font-black ${getInitialsAvatarClass(profilePreferences)}`}>
-                  {String(user?.name || 'U').slice(0, 1).toUpperCase()}
-                </span>
-              )}
-              <ChevronDown size={14} className="text-slate-500 dark:text-slate-400" />
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
 
-            {menuOpen && (
-              <div className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2 shadow-premium">
-                {menuView === 'main' ? (
-                  <>
-                    <div className="border-b px-3 py-2 border-slate-100 dark:border-slate-800/80">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
-                      <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{user?.role}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => { setMenuOpen(false); onNavigate?.('perfil'); }}
-                      className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
-                    >
-                      <User size={14} className="text-slate-500" />
-                      <span>Mi Perfil</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMenuView('switch')}
-                      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
-                    >
-                      <Users size={14} className="text-slate-500" />
-                      <span>Cambiar de usuario</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setMenuOpen(false); onLogout?.(); }}
-                      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-red-600 dark:text-red-500 hover:bg-red-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer border-t border-slate-105 dark:border-slate-800/80 pt-2"
-                    >
-                      <LogOut size={14} />
-                      <span>Cerrar sesión</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setMenuView('main')}
-                      className="flex w-full items-center gap-1.5 px-2 py-1.5 mb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      <ChevronRight size={12} className="rotate-180" />
-                      <span>Cuentas de este dispositivo</span>
-                    </button>
-                    <UserSwitcherList
-                      onSwitched={(switchedUser) => { setMenuOpen(false); onUpdateUser?.(switchedUser); }}
-                      onLogout={onLogout}
-                    />
-                  </>
-                )}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setAiOpen((v) => !v)}
+              title={aiOpen ? 'Cerrar asistente de IA' : 'Abrir asistente de IA'}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border cursor-pointer transition-all active:scale-90 ${
+                aiOpen
+                  ? 'border-blue-500 bg-blue-500 text-white'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {aiOpen ? <X size={16} /> : <Bot size={16} />}
+            </button>
           </div>
+
           {/* Sincronización en tiempo real */}
           <div
             title="Estado de la sincronización en tiempo real"
@@ -282,6 +233,76 @@ export default function Header({
               )}
             </div>
           )}
+
+          <div className="relative md:hidden" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              style={getAccentStyleVars(profilePreferences)}
+              className={`flex items-center gap-1.5 rounded-full border p-1 pr-2 shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer ${profileAccent.card}`}
+            >
+              {user?.avatar ? (
+                <img src={user.avatar} alt={user.name} className={`h-7 w-7 rounded-full object-cover ${profileAccent.avatarRing}`} />
+              ) : (
+                <span className={`grid h-7 w-7 place-items-center rounded-full border text-xs font-black ${getInitialsAvatarClass(profilePreferences)}`}>
+                  {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <ChevronDown size={14} className="text-slate-500 dark:text-slate-400" />
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2 shadow-premium">
+                {menuView === 'main' ? (
+                  <>
+                    <div className="border-b px-3 py-2 border-slate-100 dark:border-slate-800/80">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
+                      <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{user?.role}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setMenuOpen(false); onNavigate?.('perfil'); }}
+                      className="mt-1.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
+                    >
+                      <User size={14} className="text-slate-500" />
+                      <span>Mi Perfil</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenuView('switch')}
+                      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer"
+                    >
+                      <Users size={14} className="text-slate-500" />
+                      <span>Cambiar de usuario</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setMenuOpen(false); onLogout?.(); }}
+                      className="mt-0.5 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-red-600 dark:text-red-500 hover:bg-red-50 dark:hover:bg-slate-900 transition-all active:scale-[0.97] cursor-pointer border-t border-slate-105 dark:border-slate-800/80 pt-2"
+                    >
+                      <LogOut size={14} />
+                      <span>Cerrar sesión</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setMenuView('main')}
+                      className="flex w-full items-center gap-1.5 px-2 py-1.5 mb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <ChevronRight size={12} className="rotate-180" />
+                      <span>Cuentas de este dispositivo</span>
+                    </button>
+                    <UserSwitcherList
+                      onSwitched={(switchedUser) => { setMenuOpen(false); onUpdateUser?.(switchedUser); }}
+                      onLogout={onLogout}
+                    />
+                  </>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Zoom / Spacing Switch — control de densidad de tabla, no
               aporta nada en mobile (no hay tablas de escritorio ahí) y

@@ -388,13 +388,16 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
   // posicionarse contra la pantalla real (mismo bug que tenía Modal.jsx).
   return createPortal((
     <>
-      {/* Mobile: círculo flotante arrastrable (AIFabButton, arriba), en
-          todos los casos — reemplaza tanto al botón que antes vivía
-          anclado en BottomNavBar como al de "Protocolo Digital abierto".
-          Escritorio: sin cambios, sigue siendo un círculo fijo (ahí nunca
-          hubo problema de superposición, así que no hace falta que se
-          pueda mover). */}
-      <AIFabButton open={open} setOpen={setOpen} />
+      {/* Mobile en el caso normal: el toggle vive arriba, en el header
+          (ver Header.jsx, agrupado junto al tema y la presencia) — no
+          hace falta un botón acá. Con un Protocolo Digital abierto el
+          header queda tapado por ese modal (z-30 contra z-[80]), así que
+          ahí sí hace falta un disparador propio: el círculo flotante
+          arrastrable (AIFabButton, definido arriba), que además sirve
+          para no taparse con nada del propio protocolo. Escritorio: sin
+          cambios, sigue siendo un círculo fijo abajo a la derecha (o
+          arriba a la derecha con protocolo abierto). */}
+      {activeProtocolo && <AIFabButton open={open} setOpen={setOpen} />}
 
       {activeProtocolo ? (
         <button
