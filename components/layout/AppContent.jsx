@@ -106,6 +106,7 @@ function AppContent({
           user={user}
           refreshData={refreshData}
           showToast={showToast}
+          onImportNuevosMateriales={onImportRecepcionExcel}
         />
       );
 
@@ -175,6 +176,7 @@ function AppContent({
           user={user}
           refreshData={refreshData}
           showToast={showToast}
+          onImportNuevosMateriales={onImportRecepcionExcel}
         />
       );
 

@@ -15,16 +15,17 @@ import ItemDetailModal from './ItemDetailModal';
 import ItemEditModal from './ItemEditModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { 
-  computeStock, 
-  computeEstadoStock, 
-  formatDias, 
+import {
+  computeStock,
+  computeEstadoStock,
+  formatDias,
   formatDisplay,
-  displayNoatumCode 
+  displayNoatumCode,
+  normalizeSearchText
 } from '@/lib/helpers';
 import { DEFAULT_HEADERS, STOCK_STYLES, STATUS_ORDER } from '@/lib/constants';
 import { useDebouncedValue } from '@/lib/hooks';
-import { exportMaterialesXlsx, parseMaterialesXlsx } from '@/lib/excel/materialesExcel';
+import { exportMaterialesXlsx, parseMaterialesXlsx, parseMaterialesExternoXlsx, ID_COL_LABEL } from '@/lib/excel/materialesExcel';
 import { MODULE_ACCESS, hasAdminAccess, canAccessModule } from '@/lib/permissions';
 import { useQuickActionContext } from '@/components/ui/QuickActionContext';
 
@@ -47,6 +48,7 @@ function ItemsView({
   user,
   refreshData,
   showToast,
+  onImportNuevosMateriales,
 }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -419,13 +421,72 @@ function ItemsView({
     return () => setQuickAction(null);
   }, [handleExport, setQuickAction]);
 
+  // Excel externo (no exportado desde acá, sin la columna ID): se lee
+  // por Código Noatum en vez de rechazarlo. Código existente = se
+  // actualiza ese material (mismo criterio que el import por ID); código
+  // que no aparece en el inventario = línea nueva, que se junta con las
+  // demás y se pasa al mismo formulario de revisión de "Importar Excel"
+  // en Recepciones — un material nunca se crea solo, siempre queda como
+  // una recepción real que alguien confirma a mano.
+  const handleImportExterno = async (file) => {
+    const rows = await parseMaterialesExternoXlsx(file);
+    if (!rows.length) {
+      showToast?.('El archivo no tiene filas con datos utilizables.', 'warning');
+      return;
+    }
+    let updated = 0;
+    let unchanged = 0;
+    let failed = 0;
+    const nuevas = [];
+    for (const row of rows) {
+      const codigoNorm = normalizeSearchText(row.codigo);
+      const found = codigoNorm
+        ? statuses.find((s) => normalizeSearchText(displayNoatumCode(s.item)) === codigoNorm || normalizeSearchText(s.item.itemCode || '') === codigoNorm)
+        : null;
+      if (found) {
+        const changes = {};
+        for (const field of EDITABLE_IMPORT_FIELDS) {
+          if (!(field in row) || !row[field]) continue;
+          if ((found.item[field] || '') !== row[field]) changes[field] = row[field];
+        }
+        if (!Object.keys(changes).length) { unchanged++; continue; }
+        const ok = await onEditItem(found.item.id, { ...found.item, ...changes }, { silent: true });
+        if (ok) updated++; else failed++;
+      } else {
+        nuevas.push({
+          tipoControl: 'cantidad',
+          unidad: row.unidad || 'UN',
+          descripcion: row.descripcion,
+          proveedor: row.proveedor || '',
+          cantidad: row.cantidad || '',
+          ubicacion: row.ubicacion || '',
+          observaciones: row.observaciones || '',
+        });
+      }
+    }
+    const partes = [];
+    if (updated) partes.push(`${updated} actualizado(s)`);
+    if (unchanged) partes.push(`${unchanged} sin cambios`);
+    if (failed) partes.push(`${failed} con error`);
+    if (nuevas.length) partes.push(`${nuevas.length} nuevo(s) — revisalos antes de confirmar`);
+    showToast?.(`Importación completa: ${partes.join(', ') || 'nada para procesar'}.`, failed ? 'warning' : 'success');
+    if (nuevas.length && onImportNuevosMateriales) onImportNuevosMateriales({ lineas: nuevas });
+  };
+
   const handleImportFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setImporting(true);
     try {
-      const parsedRows = await parseMaterialesXlsx(file, gridColumns);
+      let parsedRows;
+      try {
+        parsedRows = await parseMaterialesXlsx(file, gridColumns);
+      } catch (err) {
+        if (!err.message.includes(ID_COL_LABEL)) throw err;
+        await handleImportExterno(file);
+        return;
+      }
       let updated = 0;
       let unchanged = 0;
       let notFound = 0;
