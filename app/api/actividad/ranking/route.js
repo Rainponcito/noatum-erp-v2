@@ -15,47 +15,52 @@ const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
 const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaDescarga: 1 };
 
 // Rotación real de la bodega: 8x6 (8 días trabajando, 6 descansando),
-// jornada 07:00-19:00 los días que corresponde — NO es turno día/noche,
-// son dos cuadrillas que se turnan qué días trabajan. ANCLA_TURNO_A es
-// una fecha confirmada en la que el Turno A arrancó el día 1 de su
-// bloque de 8 — si la rotación real alguna vez se desincroniza de este
-// cálculo (cambios de turno excepcionales, feriados, etc.), hay que
-// avisar para actualizar esta fecha.
+// jornada 07:00-19:00 — NO es turno día/noche, son dos cuadrillas que se
+// turnan qué días trabajan. El día de entrega de turno es COMPARTIDO
+// entre ambas: la cuadrilla saliente trabaja esa mañana hasta las 13:00
+// (termina ahí su día 8) y la entrante arranca su día 1 a las 13:00 ese
+// mismo día calendario — confirmado con el cliente: Turno A arrancó el
+// 12 de agosto, entregó el turno el 19 a las 13:00. Si la rotación real
+// alguna vez se desincroniza de este cálculo (cambios excepcionales,
+// feriados, etc.), hay que avisar para actualizar ANCLA_TURNO_A.
 const ANCLA_TURNO_A = '2026-08-12';
 const DIAS_TRABAJO = 8;
 const CICLO_TOTAL = 14; // 8 trabajo + 6 descanso
-// Turno B arranca su propio bloque de 8 justo cuando el Turno A se va a
-// descansar — mismo ciclo de 14 días, desfasado 8 días.
-const ANCLA_TURNO_B = addDaysISO(ANCLA_TURNO_A, DIAS_TRABAJO);
+const HORA_ENTREGA_TURNO = 13;
+// El día 8 de un bloque ES el día 1 del otro (se comparten, no son
+// fechas separadas) — por eso el desfase entre anclas es DIAS_TRABAJO-1
+// y no DIAS_TRABAJO: Turno B "día 1" cae el 19/8, el mismo día en que
+// Turno A tiene su "día 8".
+const ANCLA_TURNO_B = addDaysISO(ANCLA_TURNO_A, DIAS_TRABAJO - 1);
 
-function enBloqueDeTrabajo(fecha, ancla) {
+function diaDeCiclo(fecha, ancla) {
   const diff = diffDaysISO(fecha, ancla);
-  const diaDeCiclo = ((diff % CICLO_TOTAL) + CICLO_TOTAL) % CICLO_TOTAL;
-  return diaDeCiclo < DIAS_TRABAJO;
+  return ((diff % CICLO_TOTAL) + CICLO_TOTAL) % CICLO_TOTAL;
 }
 
-// A qué cuadrilla (A o B) le corresponde un día calendario dado, según
-// la rotación 8x6 — ya no depende de la hora del evento, solo de la
-// fecha. En el día exacto de entrega de turno pueden coincidir ambas
-// cuadrillas (una terminando, la otra recién llegando) — ahí se prioriza
-// a quien está arrancando su bloque (A tiene precedencia por ser la
-// cuadrilla ancla).
-function turnoDeFecha(fecha) {
-  if (enBloqueDeTrabajo(fecha, ANCLA_TURNO_A)) return 'A';
-  if (enBloqueDeTrabajo(fecha, ANCLA_TURNO_B)) return 'B';
-  return null; // no debería pasar (los dos bloques cubren el ciclo completo), pero por las dudas
+// A qué cuadrilla le corresponde un evento puntual (fecha + hora). Los
+// 12 días "de en medio" de cada bloque son inequívocos; los 2 días de
+// entrega de turno por ciclo (el día 8 de un lado = día 1 del otro) se
+// resuelven por hora: antes de las 13:00 es la cuadrilla saliente,
+// desde las 13:00 la entrante.
+function turnoDeEvento(fecha, hora) {
+  const dia = diaDeCiclo(fecha, ANCLA_TURNO_A); // 0 = día 1 de A, 7 = día 8 de A (== día 1 de B)
+  const h = Number(String(hora).slice(0, 2));
+  if (dia >= 1 && dia <= 6) return 'A'; // días 2-7 de A, sin ambigüedad
+  if (dia >= 8 && dia <= 13) return 'B'; // días 2-7 de B, sin ambigüedad
+  if (dia === 7) return h < HORA_ENTREGA_TURNO ? 'A' : 'B'; // entrega A -> B
+  return h < HORA_ENTREGA_TURNO ? 'B' : 'A'; // dia === 0: entrega B -> A
 }
 
 // Para mostrar en pantalla algo como "Turno A · día 3 de 8" o "Turno B ·
 // descansa, vuelve en 4 días" — el mismo dato que el cliente ya usa para
 // saber si hoy le toca trabajar, expresado en días en vez de en bruto.
 function estadoDeCuadrilla(fecha, ancla) {
-  const diff = diffDaysISO(fecha, ancla);
-  const diaDeCiclo = ((diff % CICLO_TOTAL) + CICLO_TOTAL) % CICLO_TOTAL;
-  if (diaDeCiclo < DIAS_TRABAJO) {
-    return { enTurno: true, dia: diaDeCiclo + 1, deDias: DIAS_TRABAJO };
+  const dia = diaDeCiclo(fecha, ancla);
+  if (dia < DIAS_TRABAJO) {
+    return { enTurno: true, dia: dia + 1, deDias: DIAS_TRABAJO };
   }
-  return { enTurno: false, diasParaVolver: CICLO_TOTAL - diaDeCiclo };
+  return { enTurno: false, diasParaVolver: CICLO_TOTAL - dia };
 }
 
 function statsVacio() {
@@ -153,8 +158,7 @@ export async function GET(req) {
 
     for (const ev of eventos) {
       if (!ev.usuario || ev.fecha < desde) continue;
-      const turno = turnoDeFecha(ev.fecha);
-      if (!turno) continue;
+      const turno = turnoDeEvento(ev.fecha, ev.hora);
 
       porTurno[turno][ev.tipo] += 1;
 
