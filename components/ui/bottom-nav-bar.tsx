@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/components/Sidebar";
 import { canAccessModule } from "@/lib/permissions";
 import { useQuickActionContext } from "@/components/ui/QuickActionContext";
+import { useLayoutConfigContext } from "@/lib/context/LayoutConfigContext";
+import { reorderByKeys } from "@/lib/layoutOrder";
 
 const LONG_PRESS_MS = 480;
 const MOVE_CANCEL_PX = 10;
@@ -85,9 +87,13 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
     touchStartRef.current = null;
   };
 
+  // Mismo orden que Soporte configuró desde el Sidebar de escritorio (ver
+  // LayoutConfigContext) — acá solo se LEE, no hay edición por arrastre
+  // en mobile (la franja inferior es muy angosta para eso).
+  const { navOrder } = useLayoutConfigContext();
   const visibleItems = useMemo(
-    () => NAV_ITEMS.filter((item) => canAccessModule(userRole, item.key)),
-    [userRole]
+    () => reorderByKeys(NAV_ITEMS, navOrder).filter((item) => canAccessModule(userRole, item.key)),
+    [userRole, navOrder]
   );
   const primaryItems = visibleItems.slice(0, 4);
   const moreItems = [...visibleItems.slice(4), PROFILE_ITEM];

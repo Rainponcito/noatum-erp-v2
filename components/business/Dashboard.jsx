@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { Reorder, useDragControls } from 'framer-motion';
 import {
   PackagePlus,
   PackageMinus,
@@ -19,8 +20,12 @@ import {
   Check,
   TrendingUp,
   RefreshCw,
+  GripVertical,
+  Pencil,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
+import { reorderByKeys } from '@/lib/layoutOrder';
 import EmptyState from '@/components/ui/EmptyState';
 import Badge from '@/components/ui/Badge';
 import Panel from '@/components/ui/Panel';
@@ -83,41 +88,102 @@ const QUICK_CLASSES = {
   },
 };
 
+const QUICK_ACCESS_TILES = [
+  { key: 'items', label: 'Materiales', hint: 'Gestionar inventario', icon: Boxes },
+  { key: 'recepciones', label: 'Recepciones', hint: 'Registrar entrada', icon: PackagePlus },
+  { key: 'despachos', label: 'Despachos', hint: 'Registrar salida', icon: PackageMinus },
+  { key: 'ejecuciones', label: 'Preservación', hint: 'Verificar estado', icon: ClipboardCheck },
+  { key: 'stock', label: 'Inventario', hint: 'Control de stock', icon: Warehouse },
+  { key: 'movimientos', label: 'Reportes', hint: 'Ver análisis', icon: History },
+];
+
+// Fila de una tarjeta mientras Soporte reordena los Accesos Rápidos:
+// mismo criterio que NavItemRow en Sidebar.jsx — agarradera propia con
+// dragListener={false}, así arrastrar nunca se confunde con navegar.
+function QuickAccessRow({ tile }) {
+  const controls = useDragControls();
+  const Icon = tile.icon;
+  const classes = QUICK_CLASSES[tile.key] || QUICK_CLASSES.movimientos;
+  return (
+    <Reorder.Item
+      value={tile}
+      dragListener={false}
+      dragControls={controls}
+      className="flex items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 select-none"
+    >
+      <span
+        onPointerDown={(e) => controls.start(e)}
+        className="flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 active:cursor-grabbing touch-none"
+      >
+        <GripVertical size={16} />
+      </span>
+      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${classes.icon}`}>
+        <Icon size={18} strokeWidth={2} />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-200">{tile.label}</p>
+        <p className="truncate text-[10px] font-semibold text-slate-400 dark:text-slate-500">{tile.hint}</p>
+      </div>
+    </Reorder.Item>
+  );
+}
+
 function QuickActions({ onNavigate }) {
-  const tiles = [
-    { key: 'items', label: 'Materiales', hint: 'Gestionar inventario', icon: Boxes },
-    { key: 'recepciones', label: 'Recepciones', hint: 'Registrar entrada', icon: PackagePlus },
-    { key: 'despachos', label: 'Despachos', hint: 'Registrar salida', icon: PackageMinus },
-    { key: 'ejecuciones', label: 'Preservación', hint: 'Verificar estado', icon: ClipboardCheck },
-    { key: 'stock', label: 'Inventario', hint: 'Control de stock', icon: Warehouse },
-    { key: 'movimientos', label: 'Reportes', hint: 'Ver análisis', icon: History },
-  ];
+  const { quickAccessOrder, canEdit, setQuickAccessOrder } = useLayoutConfigContext();
+  const [editing, setEditing] = useState(false);
+  const tiles = reorderByKeys(QUICK_ACCESS_TILES, quickAccessOrder);
 
   return (
-    <Panel 
-      title="Accesos rápidos" 
+    <Panel
+      title="Accesos rápidos"
       subtitle="Módulos y operaciones directas"
       className="shadow-none rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/40"
+      actions={canEdit && (
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-md border-2 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide cursor-pointer transition-colors ${
+            editing
+              ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+              : 'border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          {editing ? <Check size={12} /> : <Pencil size={12} />}
+          {editing ? 'Listo' : 'Editar orden'}
+        </button>
+      )}
     >
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        {tiles.map((tile) => {
-          const Icon = tile.icon;
-          const classes = QUICK_CLASSES[tile.key] || QUICK_CLASSES.movimientos;
-          return (
-            <button
-              key={tile.key}
-              onClick={() => onNavigate(tile.key)}
-              className="flex flex-col items-center justify-center p-5 rounded-xl border border-slate-200 dark:border-slate-800/80 transition-all text-center cursor-pointer hover:shadow-md hover:-translate-y-1 active:scale-[0.96] active:duration-75 active:translate-y-0 bg-white dark:bg-[#131b35]/50 hover:bg-[#1a2342]/40"
-            >
-              <div className={`flex h-11 w-11 items-center justify-center rounded-xl mb-3 transition-transform duration-200 ${classes.icon}`}>
-                <Icon size={20} strokeWidth={2} />
-              </div>
-              <p className="w-full truncate text-xs font-bold text-slate-800 dark:text-slate-200 leading-snug">{tile.label}</p>
-              <p className="w-full truncate text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1 leading-snug">{tile.hint}</p>
-            </button>
-          );
-        })}
-      </div>
+      {editing ? (
+        <Reorder.Group
+          as="div"
+          axis="y"
+          values={tiles}
+          onReorder={(newOrder) => setQuickAccessOrder(newOrder.map((t) => t.key))}
+          className="space-y-2"
+        >
+          {tiles.map((tile) => <QuickAccessRow key={tile.key} tile={tile} />)}
+        </Reorder.Group>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {tiles.map((tile) => {
+            const Icon = tile.icon;
+            const classes = QUICK_CLASSES[tile.key] || QUICK_CLASSES.movimientos;
+            return (
+              <button
+                key={tile.key}
+                onClick={() => onNavigate(tile.key)}
+                className="flex flex-col items-center justify-center p-5 rounded-xl border border-slate-200 dark:border-slate-800/80 transition-all text-center cursor-pointer hover:shadow-md hover:-translate-y-1 active:scale-[0.96] active:duration-75 active:translate-y-0 bg-white dark:bg-[#131b35]/50 hover:bg-[#1a2342]/40"
+              >
+                <div className={`flex h-11 w-11 items-center justify-center rounded-xl mb-3 transition-transform duration-200 ${classes.icon}`}>
+                  <Icon size={20} strokeWidth={2} />
+                </div>
+                <p className="w-full truncate text-xs font-bold text-slate-800 dark:text-slate-200 leading-snug">{tile.label}</p>
+                <p className="w-full truncate text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1 leading-snug">{tile.hint}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </Panel>
   );
 }

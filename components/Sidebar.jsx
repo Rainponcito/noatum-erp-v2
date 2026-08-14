@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Reorder, useDragControls } from 'framer-motion';
 import {
   LayoutDashboard,
   Warehouse,
@@ -21,11 +22,16 @@ import {
   ChevronRight,
   User,
   Users,
-  LogOut
+  LogOut,
+  GripVertical,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { canAccessModule } from '@/lib/permissions';
 import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, PROFILE_PREFS_EVENT } from '@/lib/userPreferences';
 import UserSwitcherList from '@/components/ui/UserSwitcherList';
+import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
+import { reorderByKeys } from '@/lib/layoutOrder';
 
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
@@ -45,8 +51,38 @@ export const NAV_ITEMS = [
   { key: 'admin', label: 'Administración', icon: Settings2 },
 ];
 
+// Fila de un módulo mientras Soporte está reordenando el menú: agarradera
+// propia (GripVertical) con dragListener={false} + dragControls, para
+// que arrastrar solo funcione desde ahí — el resto de la fila no navega
+// mientras se está editando el orden, así no hay forma de "arrastrar sin
+// querer" y terminar en otra pantalla.
+function NavItemRow({ item, collapsed }) {
+  const controls = useDragControls();
+  const Icon = item.icon;
+  return (
+    <Reorder.Item
+      value={item}
+      dragListener={false}
+      dragControls={controls}
+      className="flex w-full items-center gap-2 rounded-md border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-300 font-sans select-none"
+    >
+      <span
+        onPointerDown={(e) => controls.start(e)}
+        className="flex h-7 w-7 shrink-0 cursor-grab items-center justify-center rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 active:cursor-grabbing touch-none"
+      >
+        <GripVertical size={16} />
+      </span>
+      <Icon size={18} strokeWidth={2} className="shrink-0" />
+      {!collapsed && <span className="truncate">{item.label}</span>}
+    </Reorder.Item>
+  );
+}
+
 export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, theme, onToggleTheme, onLogout, onUpdateUser }) {
-  const visibleItems = NAV_ITEMS.filter((item) => canAccessModule(user?.role, item.key));
+  const { navOrder, canEdit, setNavOrder } = useLayoutConfigContext();
+  const [editingNav, setEditingNav] = useState(false);
+  const orderedItems = reorderByKeys(NAV_ITEMS, navOrder);
+  const visibleItems = orderedItems.filter((item) => canAccessModule(user?.role, item.key));
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
   const profileAccent = getProfileAccent(profilePreferences);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -97,29 +133,64 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
         )}
       </div>
 
+      {/* Editar orden del menú: exclusivo Soporte, cambia el orden para
+          TODO el equipo (ver LayoutConfigContext) — mantener presionada
+          la agarradera de cada módulo para arrastrarlo a otra posición. */}
+      {canEdit && !collapsed && (
+        <div className="px-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setEditingNav((v) => !v)}
+            className={`flex w-full items-center justify-center gap-1.5 rounded-md border-2 py-1.5 text-[10px] font-extrabold uppercase tracking-wide cursor-pointer transition-colors ${
+              editingNav
+                ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                : 'border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-900'
+            }`}
+          >
+            {editingNav ? <Check size={12} /> : <Pencil size={12} />}
+            {editingNav ? 'Listo' : 'Editar orden del menú'}
+          </button>
+        </div>
+      )}
+
       {/* Main Nav Items */}
-      <nav className="flex-1 space-y-1.5 overflow-y-auto p-3 scrollbar-none" aria-label="Navegación principal">
-        {visibleItems.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.key;
-          return (
-            <button
-              key={item.key}
-              onClick={() => onNavigate(item.key)}
-              title={collapsed ? item.label : undefined}
-              className={`group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-bold transition-colors duration-75 cursor-pointer font-sans border-2
-                ${
-                  active 
-                    ? 'bg-blue-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 border-blue-500 dark:border-blue-500 shadow-sm' 
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-900 border-transparent'
-                }`}
-            >
-              <Icon size={20} strokeWidth={active ? 2.5 : 2} className="shrink-0" />
-              {!collapsed && <span className="truncate">{item.label}</span>}
-            </button>
-          );
-        })}
-      </nav>
+      {editingNav ? (
+        <Reorder.Group
+          as="nav"
+          axis="y"
+          values={visibleItems}
+          onReorder={(newOrder) => setNavOrder(newOrder.map((item) => item.key))}
+          className="flex-1 space-y-1.5 overflow-y-auto p-3 scrollbar-none"
+          aria-label="Navegación principal"
+        >
+          {visibleItems.map((item) => (
+            <NavItemRow key={item.key} item={item} collapsed={collapsed} />
+          ))}
+        </Reorder.Group>
+      ) : (
+        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3 scrollbar-none" aria-label="Navegación principal">
+          {visibleItems.map((item) => {
+            const Icon = item.icon;
+            const active = view === item.key;
+            return (
+              <button
+                key={item.key}
+                onClick={() => onNavigate(item.key)}
+                title={collapsed ? item.label : undefined}
+                className={`group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-bold transition-colors duration-75 cursor-pointer font-sans border-2
+                  ${
+                    active
+                      ? 'bg-blue-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 border-blue-500 dark:border-blue-500 shadow-sm'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-900 border-transparent'
+                  }`}
+              >
+                <Icon size={20} strokeWidth={active ? 2.5 : 2} className="shrink-0" />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Bottom section with theme selector and user profile */}
       <div className="mt-auto border-t-2 border-slate-300 dark:border-slate-800/80 p-3 flex flex-col gap-3 shrink-0 relative" ref={menuRef}>

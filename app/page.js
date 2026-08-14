@@ -17,6 +17,7 @@ import { QuickActionProvider } from '@/components/ui/QuickActionContext';
 import { OfflineProvider } from '@/lib/context/OfflineContext';
 import { PresenceProvider, usePresenceContext } from '@/lib/context/PresenceContext';
 import { LiveLocationProvider } from '@/lib/context/LiveLocationContext';
+import { LayoutConfigProvider } from '@/lib/context/LayoutConfigContext';
 import AlertModal from '@/components/ui/AlertModal';
 import Button from '@/components/ui/Button';
 
@@ -336,6 +337,7 @@ export default function App() {
     <PresenceProvider enabled={!!user && online} user={user}>
     <ViewPresenceSync view={view} />
     <LiveLocationProvider enabled={!!user && online} user={user}>
+    <LayoutConfigProvider user={user}>
     <AIAssistantProvider view={view}>
     <QuickActionProvider>
     <AppShell
@@ -523,6 +525,7 @@ export default function App() {
     </AppShell>
     </QuickActionProvider>
     </AIAssistantProvider>
+    </LayoutConfigProvider>
     </LiveLocationProvider>
     </PresenceProvider>
     </OfflineProvider>
