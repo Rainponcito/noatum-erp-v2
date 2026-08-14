@@ -22,7 +22,7 @@ import Modal from '@/components/ui/Modal';
 import Field from '@/components/ui/Field';
 import { DEFAULT_HEADERS } from '@/lib/constants';
 import { formatDisplay } from '@/lib/helpers';
-import { ASSIGNABLE_ROLES, hasAdminAccess } from '@/lib/permissions';
+import { ASSIGNABLE_ROLES, ROLES, hasAdminAccess } from '@/lib/permissions';
 import { focusFirstError } from '@/lib/formFocus';
 
 const ROLE_BADGE_STYLES = {
@@ -349,7 +349,10 @@ function AdminView({
         body: JSON.stringify({
           username: userForm.username,
           name: userForm.name,
-          role: userForm.role,
+          // Editando una cuenta Soporte: no se manda `role` (ver el bloque
+          // bloqueado arriba) para no pisarlo con lo que haya quedado en
+          // userForm.role.
+          role: editingUser?.role === ROLES.SOPORTE ? undefined : userForm.role,
           password: userForm.password || undefined,
           email: userForm.email.trim() || undefined
         })
@@ -1563,17 +1566,32 @@ function AdminView({
               />
             </Field>
 
-            <Field label="Rol del Usuario" required>
-              <select
-                value={userForm.role}
-                onChange={(e) => setUserForm(prev => ({ ...prev, role: e.target.value }))}
-                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-semibold outline-none text-slate-900 dark:text-slate-100"
-              >
-                {ASSIGNABLE_ROLES.map((r) => (
-                  <option key={r.value} value={r.value}>{r.label}</option>
-                ))}
-              </select>
-            </Field>
+            {editingUser?.role === ROLES.SOPORTE ? (
+              // Soporte no aparece en ASSIGNABLE_ROLES a propósito (no
+              // autoasignable) — un <select> controlado con un value que no
+              // matchea ninguna <option> muestra igual la primera opción
+              // ("Administrador") aunque el valor real siga siendo soporte,
+              // lo que llevó a guardar por error "Administrador" pisando el
+              // rol real. Acá se bloquea directo: ni se muestra editable ni
+              // se manda `role` en el guardado (ver handleSaveUser).
+              <Field label="Rol del Usuario">
+                <div className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3.5 py-2 text-sm font-bold text-slate-500 dark:text-slate-400">
+                  Soporte — no editable desde acá
+                </div>
+              </Field>
+            ) : (
+              <Field label="Rol del Usuario" required>
+                <select
+                  value={userForm.role}
+                  onChange={(e) => setUserForm(prev => ({ ...prev, role: e.target.value }))}
+                  className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-semibold outline-none text-slate-900 dark:text-slate-100"
+                >
+                  {ASSIGNABLE_ROLES.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
+                </select>
+              </Field>
+            )}
 
             <Field
               label={editingUser ? "Nueva Contraseña (Opcional)" : "Contraseña"}
