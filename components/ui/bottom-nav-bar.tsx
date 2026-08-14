@@ -100,18 +100,35 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
   const isMoreActive = moreItems.some((item) => item.key === activeKey);
   const moreBadgeTotal = moreItems.reduce((sum, item) => sum + (badges[item.key] || 0), 0);
 
-  // Píldora activa estilo Instagram: UN solo indicador (no uno por botón
-  // compartiendo layoutId) que se desliza cambiando su `left` en
-  // porcentaje. framer-motion con layoutId "adivinaba" la forma cuando
-  // creía que el tamaño cambiaba entre botones y la píldora terminaba
-  // cuadrada — acá el tamaño visual (h-10 w-14 rounded-full) nunca se
-  // toca, solo se mueve el contenedor, así que no hay nada que
-  // interpolar mal.
-  const totalSlots = primaryItems.length + 1;
-  const activeIndex = isMoreActive
-    ? primaryItems.length
-    : primaryItems.findIndex((item) => item.key === activeKey);
-  const showIndicator = activeIndex >= 0;
+  // Píldora activa estilo Instagram: UN solo indicador que se desliza al
+  // ícono activo. Antes se calculaba su posición en % sobre el ancho
+  // total del <nav>, pero el grid de íconos vive DENTRO del padding
+  // (px-2) del nav — la posición "absolute" en cambio se mide desde el
+  // borde del padding, no desde donde arranca el contenido. Ese
+  // desfase de unos px era invisible en un ícono del medio pero
+  // corría la píldora entera en el primer ítem (pegado a la esquina).
+  // En vez de perseguir esa matemática, se mide la posición REAL del
+  // span que envuelve cada ícono en el DOM — así es imposible que se
+  // desalinee, sea cual sea el padding/borde que tenga el contenedor.
+  const iconSpanRefs = useRef<Record<string, HTMLSpanElement | null>>({});
+  const moreSpanRef = useRef<HTMLSpanElement | null>(null);
+  const [pillRect, setPillRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+
+  const measurePill = () => {
+    const navEl = navRef.current;
+    const targetEl = isMoreActive ? moreSpanRef.current : iconSpanRefs.current[activeKey];
+    if (!navEl || !targetEl) { setPillRect(null); return; }
+    const navBox = navEl.getBoundingClientRect();
+    const elBox = targetEl.getBoundingClientRect();
+    setPillRect({ left: elBox.left - navBox.left, top: elBox.top - navBox.top, width: elBox.width, height: elBox.height });
+  };
+
+  useEffect(() => {
+    measurePill();
+    window.addEventListener("resize", measurePill);
+    return () => window.removeEventListener("resize", measurePill);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeKey, isMoreActive, primaryItems.length, moreItems.length]);
 
   const navigate = (key: string) => {
     // Un tap que en realidad fue el final de un long-press (el navegador
@@ -148,16 +165,13 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
           className,
         )}
       >
-        {showIndicator && (
+        {pillRect && (
           <motion.div
-            className="pointer-events-none absolute top-1/2 z-0 -translate-y-1/2"
-            style={{ width: `${100 / totalSlots}%` }}
+            className="pointer-events-none absolute z-0 rounded-full bg-slate-700/80"
             initial={false}
-            animate={{ left: `${(activeIndex / totalSlots) * 100}%` }}
+            animate={{ left: pillRect.left, top: pillRect.top, width: pillRect.width, height: pillRect.height }}
             transition={{ type: "spring", stiffness: 500, damping: 34 }}
-          >
-            <span className="mx-auto flex h-10 w-14 items-center justify-center rounded-full bg-slate-700/80" />
-          </motion.div>
+          />
         )}
         {primaryItems.map((item) => {
           const Icon = item.icon;
@@ -227,7 +241,7 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                 onTouchCancel={hasQuickAction ? handleItemTouchEnd : undefined}
                 className="relative z-[42] flex w-full min-h-12 items-center justify-center transition active:scale-90 active:duration-75"
                 aria-current={active ? "page" : undefined}>
-                <span className="relative flex h-10 items-center justify-center rounded-full px-4">
+                <span ref={(el) => { iconSpanRefs.current[item.key] = el; }} className="relative flex h-10 items-center justify-center rounded-full px-4">
                   <Icon size={22} strokeWidth={active ? 2.3 : 1.8} className={cn("relative z-10 transition-colors", active ? "text-white" : "text-slate-400")} />
                   {badgeCount > 0 && (
                     <span className="absolute -right-1 -top-0.5 z-10 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
@@ -241,7 +255,7 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
         })}
         <button type="button" onClick={() => setMoreOpen(true)}
           className="flex min-h-12 items-center justify-center transition active:scale-90 active:duration-75">
-          <span className="relative flex h-10 items-center justify-center rounded-full px-4">
+          <span ref={moreSpanRef} className="relative flex h-10 items-center justify-center rounded-full px-4">
             <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.3 : 1.8} className={cn("relative z-10 transition-colors", isMoreActive ? "text-white" : "text-slate-400")} />
             {moreBadgeTotal > 0 && (
               <span className="absolute -right-1 -top-0.5 z-10 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
