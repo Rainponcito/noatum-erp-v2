@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff } from 'lucide-react';
 import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
+import { roleLabel } from '@/lib/permissions';
 import { timeAgo } from '@/lib/helpers';
 
 const NAV_ITEMS = [
@@ -263,6 +264,10 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
         return 'bg-red-500/10 text-red-500 border-red-500/20';
       case 'preservacion':
         return 'bg-violet-500/10 text-violet-500 border-violet-500/20';
+      case 'operador_grua':
+        return 'bg-amber-500/10 text-amber-500 border-amber-500/20';
+      case 'soporte':
+        return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20';
       default:
         return 'bg-blue-500/10 text-blue-500 border-blue-500/20';
     }
@@ -368,7 +373,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                     </div>
                     <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                       <span className={`rounded-full border-2 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest ${getRoleBadgeColor(user?.role)}`}>
-                        {user?.role}
+                        {roleLabel(user?.role)}
                       </span>
                       {avatarPreview && (
                         <button

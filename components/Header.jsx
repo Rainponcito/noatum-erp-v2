@@ -4,7 +4,7 @@ import { NAV_ITEMS } from './Sidebar';
 import UserSwitcherList from '@/components/ui/UserSwitcherList';
 import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, PROFILE_PREFS_EVENT } from '@/lib/userPreferences';
 import { usePresenceContext } from '@/lib/context/PresenceContext';
-import { ASSIGNABLE_ROLES } from '@/lib/permissions';
+import { roleLabel } from '@/lib/permissions';
 import { useAIAssistantContext, VIEW_LABELS } from '@/components/ui/AIAssistantContext';
 import { actividadService } from '@/lib/services/actividadService';
 
@@ -14,10 +14,6 @@ const ROLE_LABEL_STYLES = {
   preservacion: 'bg-violet-500/10 text-violet-500 border-violet-500/20',
   operador_grua: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
 };
-
-function roleLabel(role) {
-  return ASSIGNABLE_ROLES.find((r) => r.value === role)?.label || role;
-}
 
 // "Turno A/B" son dos cuadrillas que rotan 8 días trabajando / 6
 // descansando (no es turno día/noche) — mismo criterio que
@@ -272,7 +268,7 @@ export default function Header({
                   <>
                     <div className="border-b px-3 py-2 border-slate-100 dark:border-slate-800/80">
                       <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
-                      <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{user?.role}</p>
+                      <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{roleLabel(user?.role)}</p>
                     </div>
                     <button
                       type="button"

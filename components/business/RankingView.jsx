@@ -7,7 +7,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ChartPanel from '@/components/dashboard/ChartPanel';
 import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
-import { ASSIGNABLE_ROLES, ROLES } from '@/lib/permissions';
+import { ROLES, roleLabel } from '@/lib/permissions';
 
 const PERIODS = [
   { key: 'dia', label: 'Hoy' },
@@ -31,11 +31,8 @@ const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
   operador: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
   preservacion: 'bg-violet-500/10 text-violet-500 border-violet-500/20',
+  operador_grua: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
 };
-
-function roleLabel(role) {
-  return ASSIGNABLE_ROLES.find((r) => r.value === role)?.label || role;
-}
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 

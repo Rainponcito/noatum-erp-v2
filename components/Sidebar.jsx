@@ -27,7 +27,7 @@ import {
   Pencil,
   Check,
 } from 'lucide-react';
-import { canAccessModule } from '@/lib/permissions';
+import { canAccessModule, roleLabel } from '@/lib/permissions';
 import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, PROFILE_PREFS_EVENT } from '@/lib/userPreferences';
 import UserSwitcherList from '@/components/ui/UserSwitcherList';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
@@ -202,7 +202,7 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
               <>
                 <div className="border-b px-3 py-2 border-slate-100 dark:border-slate-800/80">
                   <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
-                  <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{user?.role}</p>
+                  <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{roleLabel(user?.role)}</p>
                 </div>
                 <button
                   onClick={() => { setUserMenuOpen(false); onNavigate?.('perfil'); }}
@@ -312,7 +312,7 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
                 {user?.name}
               </p>
               <p className="truncate text-[9px] font-bold font-mono text-slate-500 dark:text-slate-450 uppercase leading-none mt-1">
-                {user?.role}
+                {roleLabel(user?.role)}
               </p>
             </div>
             <ChevronRight size={14} className={`shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${profileAccent.chevron}`} strokeWidth={2.5} />
