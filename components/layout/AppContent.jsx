@@ -65,7 +65,7 @@ function AppContent({
       <EmptyState
         icon={ShieldAlert}
         title="Acceso restringido"
-        subtitle="Tu rol no tiene permiso para ver esta sección. Si crees que es un error, contacta a un administrador."
+        subtitle="Tu rol no tiene permiso para ver esta sección. Si crees que es un error, contacta a Soporte."
       />
     );
   }

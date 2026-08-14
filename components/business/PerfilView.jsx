@@ -757,7 +757,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                       <p className="truncate text-xs font-mono text-slate-500 dark:text-slate-400">@{account.username}</p>
                     </div>
                     <span className={`shrink-0 rounded-full border-2 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-widest ${getRoleBadgeColor(account.role)}`}>
-                      {account.role}
+                      {roleLabel(account.role)}
                     </span>
                     <span className="shrink-0 flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
                       {isSwitching ? <Loader2 size={15} className="animate-spin" /> : account.canSwitchInstantly ? <Users size={15} /> : <LogIn size={15} />}
