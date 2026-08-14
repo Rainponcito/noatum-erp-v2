@@ -36,7 +36,7 @@ export const NAV_ITEMS = [
   { key: 'preservacion-resumen', label: 'Resumen', icon: LayoutDashboard },
   { key: 'ejecuciones', label: 'Centro de Preservación', icon: Sparkles },
   { key: 'movimientos', label: 'Historial', icon: History },
-  { key: 'ranking', label: 'Ranking', icon: Trophy },
+  { key: 'ranking', label: 'Avance por Turno', icon: Trophy },
   { key: 'auditoria', label: 'Auditoría', icon: ListChecks },
   { key: 'admin', label: 'Administración', icon: Settings2 },
 ];

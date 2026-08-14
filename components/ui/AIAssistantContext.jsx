@@ -42,7 +42,7 @@ export const VIEW_LABELS = {
   'guias-despacho': 'Guías a chequear',
   ejecuciones: 'Centro de Preservación',
   movimientos: 'Historial',
-  ranking: 'Ranking',
+  ranking: 'Avance por Turno',
   auditoria: 'Auditoría',
   admin: 'Administración',
   perfil: 'Perfil',

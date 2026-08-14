@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
-import { Trophy, Flame, Users2 } from 'lucide-react';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
+import { Sun, Moon, Trophy, Users2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
@@ -14,6 +14,11 @@ const PERIODS = [
   { key: 'semana', label: 'Semana' },
   { key: 'mes', label: 'Mes' },
 ];
+
+const TURNOS = {
+  A: { label: 'Turno A · Día', hint: '07:00 – 19:00', icon: Sun, color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20' },
+  B: { label: 'Turno B · Noche', hint: '19:00 – 07:00', icon: Moon, color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20' },
+};
 
 const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -34,7 +39,32 @@ const BREAKDOWN_CHIPS = [
   { key: 'protocolos', label: 'Protocolos' },
 ];
 
-const CustomTooltip = ({ active, payload }) => {
+function fechaCorta(iso) {
+  const [, m, d] = iso.split('-');
+  return `${d}/${m}`;
+}
+
+const DailyTooltip = ({ active, payload, label }) => {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="dashboard-chart-tooltip-glass p-2.5 text-xs">
+      <p className="font-bold text-slate-800 dark:text-slate-200 mb-1.5">{label}</p>
+      <div className="space-y-1">
+        {payload.map((item) => (
+          <div key={item.dataKey} className="flex items-center gap-4 justify-between">
+            <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
+              {item.name}:
+            </span>
+            <span className="font-mono font-bold text-slate-900 dark:text-white">{item.value} pts</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const PersonaTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
@@ -45,11 +75,42 @@ const CustomTooltip = ({ active, payload }) => {
   );
 };
 
-// Ranking de volumen operativo por persona — no es una evaluación de
-// desempeño ("quién es mejor"), es un marcador motivacional de "quién
-// hace más cosas" (pedido explícito del cliente), sumando recepciones,
-// despachos, reubicaciones de materiales y protocolos de preservación
-// finalizados. Ver app/api/actividad/ranking/route.js para el cálculo.
+function TurnoCard({ turno, stats, leading }) {
+  const t = TURNOS[turno];
+  const Icon = t.icon;
+  return (
+    <Card padding="p-4 sm:p-5" rounded="rounded-2xl" shadow="shadow-none" className={`relative overflow-hidden border ${t.border} ${leading ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-950' : ''}`} style={leading ? { '--tw-ring-color': t.color } : undefined}>
+      <div className="flex items-center gap-3">
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t.bg} ${t.text} border ${t.border}`}>
+          <Icon size={22} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-extrabold text-slate-800 dark:text-slate-200">{t.label}</p>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">{t.hint}</p>
+        </div>
+        {leading && <span className="shrink-0 text-lg" title="Va ganando">👑</span>}
+      </div>
+      <p className="mt-3 font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+        {stats.puntos}<span className="ml-1 text-xs font-bold text-slate-400">pts</span>
+      </p>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
+        {BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0).map((c) => (
+          <span key={c.key} className="text-[10px] font-semibold text-slate-450">
+            {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{stats[c.key]}</span>
+          </span>
+        ))}
+        {stats.total === 0 && <span className="text-[10px] font-semibold text-slate-400">Sin actividad todavía</span>}
+      </div>
+    </Card>
+  );
+}
+
+// Avance por turno (A/B) — comparación de equipo, no de persona: la idea
+// es motivar sin que nadie se sienta comparado uno a uno con un
+// compañero. Turno se infiere automático por hora (07:00-19:00 = A,
+// resto = B; ver app/api/actividad/ranking/route.js). El detalle nombre
+// por nombre sigue existiendo pero solo llega en la respuesta si quien
+// pregunta es Admin.
 export default function RankingView({ user }) {
   const [period, setPeriod] = useState('semana');
   const [data, setData] = useState(null);
@@ -73,17 +134,19 @@ export default function RankingView({ user }) {
     return () => { cancelled = true; };
   }, [period]);
 
-  const ranking = data?.ranking || [];
-  const totalAcciones = ranking.reduce((sum, r) => sum + r.total, 0);
-  const lider = ranking[0];
-  const chartData = ranking.slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
+  const porTurno = data?.porTurno;
+  const porDia = data?.porDia || [];
+  const porPersona = data?.porPersona;
+  const sinActividad = porTurno && porTurno.A.total === 0 && porTurno.B.total === 0;
+  const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos }));
+  const personaChartData = (porPersona || []).slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
 
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
       <PageHeader
         eyebrow="Actividad del equipo"
-        title="Ranking"
-        subtitle="Quién hace más cosas en la bodega — un marcador de volumen para motivar al equipo, no una evaluación de desempeño."
+        title="Avance por Turno"
+        subtitle="Turno A (día) contra Turno B (noche) — un marcador de equipo para motivar, sin comparar a nadie uno a uno."
         actions={
           <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
             {PERIODS.map((p) => (
@@ -106,94 +169,96 @@ export default function RankingView({ user }) {
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-sm font-semibold text-slate-500 dark:text-slate-400">
-          Calculando ranking…
+          Calculando avance…
         </div>
       ) : error ? (
-        <EmptyState icon={Trophy} title="No se pudo cargar el ranking" subtitle={error} />
-      ) : ranking.length === 0 ? (
-        <EmptyState icon={Trophy} title="Todavía no hay actividad en este período" subtitle="El ranking se arma solo, a medida que se registran recepciones, despachos, reubicaciones y protocolos." />
+        <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle={error} />
+      ) : sinActividad ? (
+        <EmptyState icon={Trophy} title="Todavía no hay actividad en este período" subtitle="El marcador se arma solo, a medida que se registran recepciones, despachos, reubicaciones y protocolos." />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-            <Card padding="p-4" rounded="rounded-xl" shadow="shadow-none" className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                <Trophy size={22} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-450">Líder del período</span>
-                <p className="truncate font-mono text-lg font-extrabold text-slate-900 dark:text-white">{lider?.name || '—'}</p>
-              </div>
-            </Card>
-            <Card padding="p-4" rounded="rounded-xl" shadow="shadow-none" className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 border border-blue-500/20">
-                <Flame size={22} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-450">Acciones totales</span>
-                <p className="font-mono text-lg font-extrabold text-slate-900 dark:text-white">{totalAcciones.toLocaleString('es-CL')}</p>
-              </div>
-            </Card>
-            <Card padding="p-4" rounded="rounded-xl" shadow="shadow-none" className="hidden lg:flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                <Users2 size={22} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-450">Participantes</span>
-                <p className="font-mono text-lg font-extrabold text-slate-900 dark:text-white">{ranking.length}</p>
-              </div>
-            </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <TurnoCard turno="A" stats={porTurno.A} leading={porTurno.A.puntos > porTurno.B.puntos} />
+            <TurnoCard turno="B" stats={porTurno.B} leading={porTurno.B.puntos > porTurno.A.puntos} />
           </div>
 
-          <ChartPanel title="Top puntaje" subtitle="Recepción/despacho/reubicación = 1 pt · protocolo finalizado = 3 pts" isEmpty={false} height={Math.max(160, chartData.length * 34)}>
-            <ResponsiveContainer width="100%" height={Math.max(160, chartData.length * 34)}>
-              <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 16, left: 15, bottom: 0 }}>
-                <CartesianGridThemed />
-                <XAxis type="number" tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} allowDecimals={false} />
-                <YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 9, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(100,116,139,0.05)' }} />
-                <Bar dataKey="puntos" name="Puntos" radius={[0, 4, 4, 0]} fill="#3b82f6" maxBarSize={18} />
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartPanel>
+          {dailyChartData.length > 1 && (
+            <ChartPanel title="Avance día a día" subtitle="Puntos por turno, por fecha" isEmpty={false} height={240}>
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={dailyChartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                  <CartesianGridThemed />
+                  <XAxis dataKey="fecha" tick={{ fontSize: 10, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip content={<DailyTooltip />} cursor={{ fill: 'rgba(100,116,139,0.05)' }} />
+                  <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} iconType="circle" iconSize={8} />
+                  <Bar dataKey="Turno A" fill={TURNOS.A.color} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                  <Bar dataKey="Turno B" fill={TURNOS.B.color} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartPanel>
+          )}
 
-          <div className="space-y-2.5">
-            {ranking.map((r, i) => (
-              <Card key={r.username} padding="p-3.5 sm:p-4" rounded="rounded-xl" shadow="shadow-none" className={`flex items-center gap-3 ${r.username === user?.username ? 'border-blue-300 dark:border-blue-700' : ''}`}>
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center text-lg font-black text-slate-400 dark:text-slate-500">
-                  {MEDALS[i] || <span className="text-sm font-mono">#{i + 1}</span>}
-                </div>
-                <div className="relative shrink-0">
-                  {r.avatar ? (
-                    <img src={r.avatar} alt={r.name} className="h-9 w-9 rounded-full object-cover" />
-                  ) : (
-                    <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-200 dark:bg-slate-800 text-xs font-black text-slate-600 dark:text-slate-300">
-                      {String(r.name).slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-200">
-                      {r.name}{r.username === user?.username ? ' (tú)' : ''}
-                    </p>
-                    {r.role && (
-                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${ROLE_LABEL_STYLES[r.role] || 'bg-slate-500/10 text-slate-500 border-slate-500/20'}`}>
-                        {roleLabel(r.role)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                    {BREAKDOWN_CHIPS.filter((c) => r[c.key] > 0).map((c) => (
-                      <span key={c.key} className="text-[10px] font-semibold text-slate-450">
-                        {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{r[c.key]}</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <p className="shrink-0 font-mono text-lg font-extrabold text-blue-600 dark:text-blue-400">{r.puntos}<span className="text-[10px] font-bold text-slate-400 ml-0.5">pts</span></p>
-              </Card>
-            ))}
-          </div>
+          {porPersona && (
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
+                <Users2 size={16} className="text-slate-450" />
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Detalle por persona — solo vos lo ves, sos Admin</p>
+              </div>
+
+              {personaChartData.length > 0 && (
+                <ChartPanel title="Top puntaje individual" subtitle="Recepción/despacho/reubicación = 1 pt · protocolo finalizado = 3 pts" isEmpty={false} height={Math.max(160, personaChartData.length * 34)}>
+                  <ResponsiveContainer width="100%" height={Math.max(160, personaChartData.length * 34)}>
+                    <BarChart data={personaChartData} layout="vertical" margin={{ top: 4, right: 16, left: 15, bottom: 0 }}>
+                      <CartesianGridThemed />
+                      <XAxis type="number" tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} allowDecimals={false} />
+                      <YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 9, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                      <Tooltip content={<PersonaTooltip />} cursor={{ fill: 'rgba(100,116,139,0.05)' }} />
+                      <Bar dataKey="puntos" name="Puntos" radius={[0, 4, 4, 0]} fill="#3b82f6" maxBarSize={18} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartPanel>
+              )}
+
+              <div className="space-y-2.5">
+                {porPersona.map((r, i) => (
+                  <Card key={r.username} padding="p-3.5 sm:p-4" rounded="rounded-xl" shadow="shadow-none" className={`flex items-center gap-3 ${r.username === user?.username ? 'border-blue-300 dark:border-blue-700' : ''}`}>
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center text-lg font-black text-slate-400 dark:text-slate-500">
+                      {MEDALS[i] || <span className="text-sm font-mono">#{i + 1}</span>}
+                    </div>
+                    <div className="relative shrink-0">
+                      {r.avatar ? (
+                        <img src={r.avatar} alt={r.name} className="h-9 w-9 rounded-full object-cover" />
+                      ) : (
+                        <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-200 dark:bg-slate-800 text-xs font-black text-slate-600 dark:text-slate-300">
+                          {String(r.name).slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-200">
+                          {r.name}{r.username === user?.username ? ' (tú)' : ''}
+                        </p>
+                        {r.role && (
+                          <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${ROLE_LABEL_STYLES[r.role] || 'bg-slate-500/10 text-slate-500 border-slate-500/20'}`}>
+                            {roleLabel(r.role)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                        {BREAKDOWN_CHIPS.filter((c) => r[c.key] > 0).map((c) => (
+                          <span key={c.key} className="text-[10px] font-semibold text-slate-450">
+                            {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{r[c.key]}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="shrink-0 font-mono text-lg font-extrabold text-blue-600 dark:text-blue-400">{r.puntos}<span className="text-[10px] font-bold text-slate-400 ml-0.5">pts</span></p>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
