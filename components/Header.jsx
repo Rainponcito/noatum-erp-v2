@@ -260,7 +260,7 @@ export default function Header({
                   <>
                     <div className="border-b px-3 py-2 border-slate-100 dark:border-slate-800/80">
                       <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
-                      <p className="text-[9px] text-slate-500 dark:text-slate-400 font-mono font-bold uppercase mt-0.5">{roleLabel(user?.role)}</p>
+                      <p className="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase mt-0.5">{roleLabel(user?.role)}</p>
                     </div>
                     <button
                       type="button"
