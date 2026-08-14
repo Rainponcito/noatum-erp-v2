@@ -22,7 +22,7 @@ import Modal from '@/components/ui/Modal';
 import Field from '@/components/ui/Field';
 import { DEFAULT_HEADERS } from '@/lib/constants';
 import { formatDisplay } from '@/lib/helpers';
-import { ASSIGNABLE_ROLES } from '@/lib/permissions';
+import { ASSIGNABLE_ROLES, hasAdminAccess } from '@/lib/permissions';
 import { focusFirstError } from '@/lib/formFocus';
 
 const ROLE_BADGE_STYLES = {
@@ -837,7 +837,7 @@ function AdminView({
                   )}
                   <td className="px-3.5 py-3 text-center w-36 border-l border-slate-150 dark:border-slate-800">
                     <div className="flex items-center justify-center gap-2.5 h-full">
-                      {user?.role === 'admin' ? (
+                      {hasAdminAccess(user?.role) ? (
                         <>
                           <button 
                             onClick={() => setEditingItem(s.item)} 

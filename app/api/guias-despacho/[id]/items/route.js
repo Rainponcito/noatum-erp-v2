@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
+import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
 // Solo quien tomó la guía (o un Admin) puede tocar su checklist — evita
@@ -13,7 +13,7 @@ async function assertPuedeEditar(supabase, guiaId, user) {
     return { ok: false, response: NextResponse.json({ error: 'Esta guía ya fue finalizada.' }, { status: 409 }) };
   }
   const nombre = user.name || user.username;
-  if (user.role !== ROLES.ADMIN && guia.tomada_por !== nombre) {
+  if (!hasAdminAccess(user.role) && guia.tomada_por !== nombre) {
     return { ok: false, response: NextResponse.json({ error: 'Solo quien tomó esta guía puede editar su chequeo.' }, { status: 403 }) };
   }
   return { ok: true };

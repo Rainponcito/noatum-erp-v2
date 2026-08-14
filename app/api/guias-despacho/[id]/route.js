@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
+import { MODULE_ACCESS, ROLES, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { deleteFromR2, getSignedReadUrl } from '@/lib/storage/r2';
 
@@ -105,7 +105,7 @@ export async function PUT(req, { params }) {
     if (guia.estado !== 'EN_PROCESO') {
       return NextResponse.json({ error: 'Solo se puede editar mientras el chequeo está en proceso.' }, { status: 409 });
     }
-    if (auth.user.role !== ROLES.ADMIN && guia.tomada_por !== usuario) {
+    if (!hasAdminAccess(auth.user.role) && guia.tomada_por !== usuario) {
       return NextResponse.json({ error: 'Solo quien tomó esta guía puede completar sus datos.' }, { status: 403 });
     }
 

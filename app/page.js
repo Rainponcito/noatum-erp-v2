@@ -31,7 +31,7 @@ import { useRealtimeSync } from '@/lib/hooks/useRealtimeSync';
 import { catalogosService } from '@/lib/services/catalogosService';
 import { excelService } from '@/lib/services/excelService';
 import { todayISO, enrichMovimientosConStock, computeItemStatus } from '@/lib/helpers';
-import { canAccessModule, getDefaultViewForRole } from '@/lib/permissions';
+import { canAccessModule, getDefaultViewForRole, hasAdminAccess } from '@/lib/permissions';
 
 // Reporta la vista actual al canal de Presence compartido, para que el
 // indicador de "conectados" del Header pueda mostrar en qué pantalla
@@ -408,7 +408,7 @@ export default function App() {
         closeLabel="Entendido"
         onClose={() => { clearBlockedDelete(); setForceDeleteChecked(false); }}
       >
-        {user?.role === 'admin' && blockedDelete && (
+        {hasAdminAccess(user?.role) && blockedDelete && (
           <div className="rounded-xl border-2 border-rose-300 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/20 p-3.5 space-y-3">
             <p className="text-xs font-bold text-rose-800 dark:text-rose-300">
               Zona de riesgo (solo Admin): podés eliminar este material igual, junto con su(s)

@@ -9,6 +9,7 @@ import ProtocolBadge from '@/components/ui/ProtocolBadge';
 import { formatDisplay, formatDias } from '@/lib/helpers';
 import { STOCK_STYLES } from '@/lib/constants';
 import { clasificacionService } from '@/lib/services/clasificacionService';
+import { hasAdminAccess } from '@/lib/permissions';
 
 function ActividadesTags({ codes = [] }) {
   if (!codes || !codes.length) return <span className="text-slate-400 dark:text-slate-500">—</span>;
@@ -181,7 +182,7 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
             </div>
 
             {/* ID Interno (UUID) for Admin only */}
-            {user?.role === 'admin' && (
+            {hasAdminAccess(user?.role) && (
               <div className="border-t border-slate-100 dark:border-slate-800/60 pt-4">
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-550 mb-0.5">ID interno (UUID)</p>
                 <p className="text-xs font-mono text-slate-500 select-all">{item.id}</p>

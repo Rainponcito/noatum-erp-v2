@@ -25,7 +25,7 @@ import {
 import { DEFAULT_HEADERS, STOCK_STYLES, STATUS_ORDER } from '@/lib/constants';
 import { useDebouncedValue } from '@/lib/hooks';
 import { exportMaterialesXlsx, parseMaterialesXlsx } from '@/lib/excel/materialesExcel';
-import { MODULE_ACCESS } from '@/lib/permissions';
+import { MODULE_ACCESS, hasAdminAccess, canAccessModule } from '@/lib/permissions';
 import { useQuickActionContext } from '@/components/ui/QuickActionContext';
 
 const EDITABLE_IMPORT_FIELDS = ['guia', 'descripcion', 'proveedor', 'tag', 'itemCode', 'ordenCompra', 'ubicacion', 'unidad', 'custodia', 'observaciones'];
@@ -560,7 +560,7 @@ function ItemsView({
       ) : (
         <>
           {/* Botones de acción masiva en la lista principal (solo Admin) */}
-          {user?.role === 'admin' && selectedIds.length > 0 && (
+          {hasAdminAccess(user?.role) && selectedIds.length > 0 && (
             <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/20 px-3.5 py-2.5 rounded-xl animate-fade-in select-none max-w-max mb-2">
               <span className="text-xs font-bold text-rose-600 dark:text-rose-455">
                 {selectedIds.length} seleccionado(s)
@@ -635,8 +635,8 @@ function ItemsView({
             <ItemsGrid
               rows={filtered}
               columns={gridColumns}
-              isAdmin={user?.role === 'admin'}
-              canDeleteSingle={MODULE_ACCESS.items.includes(user?.role)}
+              isAdmin={hasAdminAccess(user?.role)}
+              canDeleteSingle={canAccessModule(user?.role, 'items')}
               threshold={threshold}
               selectedIds={selectedIds}
               onSelectionChange={setSelectedIds}
@@ -672,18 +672,18 @@ function ItemsView({
               <SwipeableRow
                 key={s.item.id}
                 className="rounded-2xl"
-                disabled={!MODULE_ACCESS.items.includes(user?.role)}
-                actions={MODULE_ACCESS.items.includes(user?.role) ? [
+                disabled={!canAccessModule(user?.role, 'items')}
+                actions={canAccessModule(user?.role, 'items') ? [
                   { label: 'Eliminar', icon: Trash2, tone: 'danger', onClick: () => setDeleteTarget(s.item) },
                 ] : undefined}
-                onLongPress={user?.role === 'admin' ? () => {
+                onLongPress={hasAdminAccess(user?.role) ? () => {
                   setSelectedIds(prev =>
                     prev.includes(s.item.id) ? prev.filter(id => id !== s.item.id) : [...prev, s.item.id]
                   );
                 } : undefined}
               >
               <Card hoverable onClick={() => setDetailItem(s.item.id)} padding="p-4" className="cursor-pointer text-slate-800 dark:text-slate-100">
-                {MODULE_ACCESS.items.includes(user?.role) && (
+                {canAccessModule(user?.role, 'items') && (
                   <div className="flex items-center justify-between border-b border-slate-105 dark:border-slate-800/80 pb-2 mb-2" onClick={(e) => e.stopPropagation()}>
                     <span className="text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wider">Acciones</span>
                     <div className="flex items-center gap-3">
@@ -694,7 +694,7 @@ function ItemsView({
                       >
                         <Trash2 size={14} />
                       </button>
-                      {user?.role === 'admin' && (
+                      {hasAdminAccess(user?.role) && (
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(s.item.id)}

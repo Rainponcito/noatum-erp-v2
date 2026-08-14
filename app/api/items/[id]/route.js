@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
+import { MODULE_ACCESS, ROLES, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
 export async function PUT(req, { params }) {
@@ -120,7 +120,7 @@ export async function DELETE(req, { params }) {
       // el camino por defecto) — borra también el/los protocolo(s) de
       // preservación asociados (evidencias, firmas, PDFs, historial) en
       // cascada. Es irreversible y se pierde ese historial de auditoría.
-      if (auth.user.role !== ROLES.ADMIN) {
+      if (!hasAdminAccess(auth.user.role)) {
         return NextResponse.json(
           { error: 'Solo un Administrador puede forzar la eliminación de un material con protocolos asociados.' },
           { status: 403 }

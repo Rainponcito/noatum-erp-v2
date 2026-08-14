@@ -13,6 +13,7 @@ import { guiasDespachoService } from '@/lib/services/guiasDespachoService';
 import { useGuiasRealtime } from '@/lib/hooks/useGuiasRealtime';
 import { formatDisplay } from '@/lib/helpers';
 import { isPushSupported, getCurrentPushSubscription, subscribeToPush, unsubscribeFromPush } from '@/lib/push/subscribeClient';
+import { hasAdminAccess } from '@/lib/permissions';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
@@ -189,7 +190,7 @@ export default function GuiasDespachoView({ user, showToast }) {
   };
 
   const nombre = user?.name || user?.username;
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = hasAdminAccess(user?.role);
   const filtered = filtro === 'TODAS' ? guias : guias.filter((g) => g.estado === filtro);
 
   return (

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS } from '@/lib/permissions';
+import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { nowChile, addDaysISO, diffDaysISO } from '@/lib/helpers';
@@ -109,13 +109,37 @@ export async function GET(req) {
       fetchAllRows(() => supabase.from('movimientos').select('usuario, tipo, fecha, hora').gte('fecha', desde)),
       fetchAllRows(() => supabase.from('cambios_ubicacion').select('usuario, created_at').gte('created_at', margenUTC)),
       fetchAllRows(() =>
-        supabase.from('protocolo_historial').select('usuario, created_at, tipo_evento').eq('tipo_evento', 'FINALIZACION').gte('created_at', margenUTC)
+        supabase
+          .from('protocolo_historial')
+          .select('protocolo_id, usuario, created_at, tipo_evento')
+          .eq('tipo_evento', 'FINALIZACION')
+          .gte('created_at', margenUTC)
       ),
       fetchAllRows(() =>
         supabase.from('guias_despacho').select('finalizada_por, finalizada_en').eq('estado', 'FINALIZADO').gte('finalizada_en', margenUTC)
       ),
       fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, created_at').gte('created_at', margenUTC)),
     ]);
+
+    // Reabrir un protocolo (ver /api/protocolos/[id]/reabrir) inserta un
+    // evento REAPERTURA en el historial pero NUNCA borra ni invalida el
+    // FINALIZACION anterior — sin este filtro, un protocolo reabierto
+    // seguía sumando puntos de un cierre que ya no es válido. Solo cuenta
+    // si el protocolo sigue FINALIZADO/APROBADO ahora mismo; si está
+    // REABIERTO (o cualquier otro estado), su vieja finalización se
+    // descarta acá.
+    const protocoloIds = [...new Set(historial.map((h) => h.protocolo_id).filter(Boolean))];
+    const protocolosFinalizadosAhora = new Set();
+    if (protocoloIds.length) {
+      const { data: protocolosActuales, error: protocolosErr } = await supabase
+        .from('protocolos_preservacion')
+        .select('id, estado')
+        .in('id', protocoloIds);
+      if (protocolosErr) throw new Error(protocolosErr.message);
+      for (const p of protocolosActuales || []) {
+        if (p.estado === 'FINALIZADO' || p.estado === 'APROBADO') protocolosFinalizadosAhora.add(p.id);
+      }
+    }
 
     const usuariosByUsername = new Map(usuarios.map((u) => [u.username, u]));
     // `guias_despacho.finalizada_por` guarda el NOMBRE (no el username,
@@ -138,6 +162,7 @@ export async function GET(req) {
       if (fecha >= desde) eventos.push({ usuario: c.usuario, fecha, hora, tipo: 'materialesMovidos' });
     }
     for (const h of historial) {
+      if (!protocolosFinalizadosAhora.has(h.protocolo_id)) continue;
       const { fecha, hora } = nowChile(new Date(h.created_at));
       if (fecha >= desde) eventos.push({ usuario: h.usuario, fecha, hora, tipo: 'protocolos' });
     }
@@ -192,7 +217,7 @@ export async function GET(req) {
 
     // El detalle nombre por nombre solo viaja al cliente si quien pregunta
     // es Admin — el resto del equipo solo ve el marcador por turno.
-    if (auth.user.role === 'admin') {
+    if (hasAdminAccess(auth.user.role)) {
       respuesta.porPersona = Array.from(porPersonaMap.entries())
         .map(([username, s]) => {
           const u = usuariosByUsername.get(username);

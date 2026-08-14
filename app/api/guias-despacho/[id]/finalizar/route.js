@@ -1,6 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
+import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { sendPushNotification } from '@/lib/push/webpush';
 
@@ -24,7 +24,7 @@ export async function POST(req, { params }) {
     if (guia.estado !== 'EN_PROCESO') {
       return NextResponse.json({ error: 'Esta guía todavía no fue tomada, o ya se finalizó.' }, { status: 409 });
     }
-    if (auth.user.role !== ROLES.ADMIN && guia.tomada_por !== usuario) {
+    if (!hasAdminAccess(auth.user.role) && guia.tomada_por !== usuario) {
       return NextResponse.json({ error: 'Solo quien tomó esta guía puede finalizar el chequeo.' }, { status: 403 });
     }
     if (!guia.numero_guia || !guia.camion) {

@@ -12,6 +12,7 @@ import { guiasDespachoService } from '@/lib/services/guiasDespachoService';
 import { useGuiasRealtime } from '@/lib/hooks/useGuiasRealtime';
 import { formatDisplay } from '@/lib/helpers';
 import LiveLocationBadge from '@/components/business/LiveLocationBadge';
+import { hasAdminAccess } from '@/lib/permissions';
 
 // Campo editable de "Datos de la guía" — no controlado a propósito
 // (defaultValue + onBlur): guarda solo al salir del campo, no en cada
@@ -155,7 +156,7 @@ export default function ChequeoGuiaModal({ guiaId, user, showToast, onClose, onC
   useGuiasRealtime({ enabled: !!guiaId, onChange: cargar });
 
   const nombre = user?.name || user?.username;
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = hasAdminAccess(user?.role);
   const puedeEditar = !!guia && guia.estado !== 'FINALIZADO' && (isAdmin || guia.tomada_por === nombre);
 
   const archivos = guia ? [

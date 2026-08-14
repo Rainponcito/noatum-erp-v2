@@ -44,6 +44,7 @@ export const VIEW_LABELS = {
   ejecuciones: 'Centro de Preservación',
   movimientos: 'Historial',
   ranking: 'Avance por Turno',
+  'historial-actividad': 'Historial de Actividad',
   auditoria: 'Auditoría',
   admin: 'Administración',
   perfil: 'Perfil',

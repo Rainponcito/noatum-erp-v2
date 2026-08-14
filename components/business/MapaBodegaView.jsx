@@ -22,6 +22,7 @@ import { usePresenceContext } from '@/lib/context/PresenceContext';
 import { useLiveLocation } from '@/lib/context/LiveLocationContext';
 import { useDeviceHeading } from '@/lib/hooks/useDeviceHeading';
 import LiveLocationBadge from '@/components/business/LiveLocationBadge';
+import { hasAdminAccess } from '@/lib/permissions';
 
 function normalizedUbicacion(item) {
   return String(item?.ubicacion || '').trim().toUpperCase();
@@ -512,7 +513,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
             >
               {compassMode ? 'Modo brújula activo — tocar para detener' : 'Modo brújula'}
             </Button>
-            {user?.role === 'admin' && (
+            {hasAdminAccess(user?.role) && (
               <>
                 <Button variant="secondary" size="sm" icon={Satellite} onClick={() => setTrazarOpen(true)}>
                   Trazar patios (GPS) ({tracedZoneCount}/{materialZoneKeys.length})
@@ -534,7 +535,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
         {tracedZoneCount === 0 && calibratedCount >= 3 && !transform && (
           <div className="rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
             Hay {calibratedCount} puntos marcados, pero quedaron demasiado juntos o en línea recta entre sí — con eso el mapa no puede calcular bien la posición.
-            {user?.role === 'admin'
+            {hasAdminAccess(user?.role)
               ? ' Probá en cambio "Trazar patios (GPS)" — caminando el borde real de cada patio en vez de marcar puntos sueltos suele ser más confiable.'
               : ' Pídele a un administrador que trace los patios caminando su borde real (más confiable que marcar puntos sueltos).'}
           </div>

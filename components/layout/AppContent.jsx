@@ -10,6 +10,7 @@ import GuiasDespachoView from '@/components/business/GuiasDespachoView';
 import MapaBodegaView from '@/components/business/MapaBodegaView';
 import CargaDescargaView from '@/components/business/CargaDescargaView';
 import RankingView from '@/components/business/RankingView';
+import HistorialActividadView from '@/components/business/HistorialActividadView';
 import AdminView from '@/components/business/AdminView';
 import PerfilView from '@/components/business/PerfilView';
 import EmptyState from '@/components/ui/EmptyState';
@@ -227,6 +228,9 @@ function AppContent({
 
     case 'ranking':
       return <RankingView user={user} />;
+
+    case 'historial-actividad':
+      return <HistorialActividadView showToast={showToast} />;
 
     case 'auditoria':
       return <AuditoriaView user={user} />;
