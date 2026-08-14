@@ -150,7 +150,7 @@ export default function AppShell({
         sidebarCollapsed ? 'md:ml-[76px]' : 'md:ml-[248px]'
       }`}>
         <div className={`mx-auto w-full ${
-          ['items','recepciones','despachos','stock','admin','movimientos','ejecuciones','guias-despacho','mapa-bodega'].includes(view)
+          ['items','recepciones','despachos','stock','admin','movimientos','ejecuciones','guias-despacho','mapa-bodega','carga-descarga'].includes(view)
             ? 'max-w-none' 
             : 'max-w-7xl'
         }`}>

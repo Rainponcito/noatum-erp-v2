@@ -20,6 +20,7 @@ import {
   Sun,
   Moon,
   ChevronRight,
+  ChevronDown,
   User,
   Users,
   LogOut,
@@ -33,22 +34,34 @@ import UserSwitcherList from '@/components/ui/UserSwitcherList';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
 import { reorderByKeys } from '@/lib/layoutOrder';
 
+// `group` agrupa el menú de escritorio en secciones plegables (ver
+// GROUPS más abajo) — es metadata fija por módulo, no algo que Soporte
+// reordene: lo único personalizable es el ORDEN dentro de cada grupo
+// (ver navOrder/reorderByKeys). `undefined` = fuera de cualquier grupo,
+// siempre arriba de todo (hoy solo "Inicio").
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
-  { key: 'items', label: 'Materiales', icon: Warehouse },
-  { key: 'recepciones', label: 'Recepciones', icon: PackagePlus },
-  { key: 'despachos', label: 'Despachos', icon: PackageMinus },
-  { key: 'stock', label: 'Stock', icon: Boxes },
-  { key: 'mapa-bodega', label: 'Mapa de Bodega', icon: MapPin },
-  { key: 'guias-despacho', label: 'Guías a chequear', icon: ClipboardCheck },
-  { key: 'carga-descarga', label: 'Carga/Descarga Camión', icon: Truck },
-  { key: 'preservacion-resumen', label: 'Resumen', icon: LayoutDashboard },
-  { key: 'ejecuciones', label: 'Centro de Preservación', icon: Sparkles },
-  { key: 'movimientos', label: 'Historial', icon: History },
-  { key: 'ranking', label: 'Avance por Turno', icon: Trophy },
-  { key: 'historial-actividad', label: 'Historial de Actividad', icon: ShieldCheck },
-  { key: 'auditoria', label: 'Auditoría', icon: ListChecks },
-  { key: 'admin', label: 'Administración', icon: Settings2 },
+  { key: 'items', label: 'Materiales', icon: Warehouse, group: 'operaciones' },
+  { key: 'recepciones', label: 'Recepciones', icon: PackagePlus, group: 'operaciones' },
+  { key: 'despachos', label: 'Despachos', icon: PackageMinus, group: 'operaciones' },
+  { key: 'stock', label: 'Stock', icon: Boxes, group: 'operaciones' },
+  { key: 'mapa-bodega', label: 'Mapa de Bodega', icon: MapPin, group: 'operaciones' },
+  { key: 'guias-despacho', label: 'Guías a chequear', icon: ClipboardCheck, group: 'operaciones' },
+  { key: 'carga-descarga', label: 'Carga/Descarga Camión', icon: Truck, group: 'operaciones' },
+  { key: 'preservacion-resumen', label: 'Resumen', icon: LayoutDashboard, group: 'preservacion' },
+  { key: 'ejecuciones', label: 'Centro de Preservación', icon: Sparkles, group: 'preservacion' },
+  { key: 'movimientos', label: 'Historial', icon: History, group: 'reportes' },
+  { key: 'ranking', label: 'Avance por Turno', icon: Trophy, group: 'reportes' },
+  { key: 'historial-actividad', label: 'Historial de Actividad', icon: ShieldCheck, group: 'reportes' },
+  { key: 'auditoria', label: 'Auditoría', icon: ListChecks, group: 'reportes' },
+  { key: 'admin', label: 'Administración', icon: Settings2, group: 'sistema' },
+];
+
+const GROUPS = [
+  { key: 'operaciones', label: 'Operaciones' },
+  { key: 'preservacion', label: 'Preservación' },
+  { key: 'reportes', label: 'Reportes y control' },
+  { key: 'sistema', label: 'Sistema' },
 ];
 
 // Fila de un módulo mientras Soporte está reordenando el menú: agarradera
@@ -78,9 +91,35 @@ function NavItemRow({ item, collapsed }) {
   );
 }
 
+// Botón de un módulo en el menú normal (no-edición) — extraído para no
+// repetir el mismo JSX una vez por ítem suelto y otra vez por cada grupo.
+function NavButton({ item, active, collapsed, onNavigate }) {
+  const Icon = item.icon;
+  return (
+    <button
+      onClick={() => onNavigate(item.key)}
+      title={collapsed ? item.label : undefined}
+      className={`group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-bold transition-colors duration-75 cursor-pointer font-sans border-2
+        ${
+          active
+            ? 'bg-blue-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 border-blue-500 dark:border-blue-500 shadow-sm'
+            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-900 border-transparent'
+        }`}
+    >
+      <Icon size={20} strokeWidth={active ? 2.5 : 2} className="shrink-0" />
+      {!collapsed && <span className="truncate">{item.label}</span>}
+    </button>
+  );
+}
+
 export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, theme, onToggleTheme, onLogout, onUpdateUser }) {
   const { navOrder, canEdit, setNavOrder } = useLayoutConfigContext();
   const [editingNav, setEditingNav] = useState(false);
+  // Secciones plegables (Operaciones, Preservación, ...) — todas
+  // arrancan abiertas; plegar una es una preferencia liviana de sesión,
+  // no hace falta persistirla.
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const toggleGroup = (key) => setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   const orderedItems = reorderByKeys(NAV_ITEMS, navOrder);
   const visibleItems = orderedItems.filter((item) => canAccessModule(user?.role, item.key));
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
@@ -169,24 +208,34 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
         </Reorder.Group>
       ) : (
         <nav className="flex-1 space-y-1.5 overflow-y-auto p-3 scrollbar-none" aria-label="Navegación principal">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            const active = view === item.key;
+          {visibleItems.filter((item) => !item.group).map((item) => (
+            <NavButton key={item.key} item={item} active={view === item.key} collapsed={collapsed} onNavigate={onNavigate} />
+          ))}
+
+          {GROUPS.map((g) => {
+            const groupItems = visibleItems.filter((item) => item.group === g.key);
+            if (groupItems.length === 0) return null;
+            const isCollapsed = !!collapsedGroups[g.key];
             return (
-              <button
-                key={item.key}
-                onClick={() => onNavigate(item.key)}
-                title={collapsed ? item.label : undefined}
-                className={`group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-bold transition-colors duration-75 cursor-pointer font-sans border-2
-                  ${
-                    active
-                      ? 'bg-blue-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 border-blue-500 dark:border-blue-500 shadow-sm'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-900 border-transparent'
-                  }`}
-              >
-                <Icon size={20} strokeWidth={active ? 2.5 : 2} className="shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </button>
+              <div key={g.key} className="pt-2 first:pt-0">
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(g.key)}
+                    className="flex w-full items-center justify-between rounded-md px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-450 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 cursor-pointer transition-colors"
+                  >
+                    <span>{g.label}</span>
+                    <ChevronDown size={12} className={`transition-transform duration-150 ${isCollapsed ? '-rotate-90' : ''}`} />
+                  </button>
+                )}
+                {(!isCollapsed || collapsed) && (
+                  <div className="mt-0.5 space-y-1.5">
+                    {groupItems.map((item) => (
+                      <NavButton key={item.key} item={item} active={view === item.key} collapsed={collapsed} onNavigate={onNavigate} />
+                    ))}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>

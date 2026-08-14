@@ -7,6 +7,7 @@ import { usePresenceContext } from '@/lib/context/PresenceContext';
 import { roleLabel } from '@/lib/permissions';
 import { useAIAssistantContext, VIEW_LABELS } from '@/components/ui/AIAssistantContext';
 import { actividadService } from '@/lib/services/actividadService';
+import TurnoBadge from '@/components/ui/TurnoBadge';
 
 const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -14,15 +15,6 @@ const ROLE_LABEL_STYLES = {
   preservacion: 'bg-violet-500/10 text-violet-500 border-violet-500/20',
   operador_grua: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
 };
-
-// "Turno A/B" son dos cuadrillas que rotan 8 días trabajando / 6
-// descansando (no es turno día/noche) — mismo criterio que
-// RankingView.jsx. Acá se muestra compacto: el detalle completo ("vuelve
-// en X días") ya está en Avance por Turno para quien lo necesite.
-function turnoTexto(estado) {
-  if (!estado) return '…';
-  return estado.enTurno ? `Día ${estado.dia}/${estado.deDias}` : 'Descansa';
-}
 
 export default function Header({
   saving,
@@ -320,22 +312,7 @@ export default function Header({
               Personalización). Solo en desktop/tablet: en mobile el
               header ya está lleno y esta misma info está a un tap en
               Avance por Turno. */}
-          <div
-            title="Estado de la rotación de turnos 8x6"
-            className="hidden items-center gap-3 rounded-md border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold sm:flex"
-          >
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-              <span className="text-slate-700 dark:text-slate-200">A</span>
-              <span className="text-slate-450">{turnoTexto(turno?.A)}</span>
-            </span>
-            <span className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-indigo-500" />
-              <span className="text-slate-700 dark:text-slate-200">B</span>
-              <span className="text-slate-450">{turnoTexto(turno?.B)}</span>
-            </span>
-          </div>
+          <TurnoBadge turno={turno} className="hidden sm:flex" />
         </div>
       </div>
     </header>
