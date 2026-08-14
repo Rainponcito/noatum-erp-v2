@@ -206,9 +206,10 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                 onTouchCancel={hasQuickAction ? handleItemTouchEnd : undefined}
                 className="relative z-[42] flex w-full min-h-12 items-center justify-center transition active:scale-90 active:duration-75"
                 aria-current={active ? "page" : undefined}>
-                <span className="relative flex items-center justify-center rounded-full px-4 py-2">
+                <span className="relative flex h-10 items-center justify-center rounded-full px-4">
                   {active && (
                     <motion.span
+                      layout="position"
                       layoutId="bottomNavPill"
                       className="absolute inset-0 rounded-full bg-slate-700/80"
                       transition={{ type: "spring", stiffness: 500, damping: 34 }}
@@ -227,9 +228,10 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
         })}
         <button type="button" onClick={() => setMoreOpen(true)}
           className="flex min-h-12 items-center justify-center transition active:scale-90 active:duration-75">
-          <span className="relative flex items-center justify-center rounded-full px-4 py-2">
+          <span className="relative flex h-10 items-center justify-center rounded-full px-4">
             {isMoreActive && (
               <motion.span
+                layout="position"
                 layoutId="bottomNavPill"
                 className="absolute inset-0 rounded-full bg-slate-700/80"
                 transition={{ type: "spring", stiffness: 500, damping: 34 }}
