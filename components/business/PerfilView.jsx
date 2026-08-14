@@ -725,7 +725,13 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                               <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(s.lastActiveAt)}</span>
-                              {s.ip && <span className="flex items-center gap-1"><MapPin size={11} />{s.ip}</span>}
+                              {s.ip && (
+                                <span className="flex items-center gap-1">
+                                  <MapPin size={11} />
+                                  {s.ip}
+                                  {[s.ciudad, s.pais].filter(Boolean).length > 0 && ` · ${[s.ciudad, s.pais].filter(Boolean).join(', ')}`}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

@@ -12,17 +12,29 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   try {
-    const { data, error } = await auth.supabase
+    const baseQuery = () => auth.supabase
       .from('sesiones_activas')
-      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at')
       .eq('username', auth.user.username)
       .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
 
-    // Tabla todavía no migrada: se responde con lista vacía en vez de un
-    // error — la pestaña "Sesiones" simplemente no tiene nada que mostrar
-    // todavía, no es una falla de la cuenta del usuario.
-    if (error) return NextResponse.json({ sessions: [] });
+    // Ciudad/país (2026_sesiones_activas_geo.sql) es una migración
+    // aparte de la tabla base (2026_sesiones_activas.sql) — si esa
+    // segunda todavía no se corrió, se cae de vuelta a la consulta sin
+    // esas 3 columnas en vez de perder toda la lista.
+    let { data, error } = await baseQuery()
+      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais');
+    let geoMigrated = true;
+    if (error) {
+      geoMigrated = false;
+      ({ data, error } = await baseQuery()
+        .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at'));
+    }
+
+    // Tabla base todavía no migrada: se responde con lista vacía en vez
+    // de un error — la pestaña "Sesiones" simplemente no tiene nada que
+    // mostrar todavía, no es una falla de la cuenta del usuario.
+    if (error) return NextResponse.json({ sessions: [], geoMigrated: false });
 
     const sessions = (data || []).map((row) => ({
       id: row.id,
@@ -32,12 +44,14 @@ export async function GET() {
       // también en sesiones viejas, sin tocar la base de datos.
       dispositivo: row.user_agent ? parseDispositivo(row.user_agent) : (row.dispositivo || 'Dispositivo desconocido'),
       ip: row.ip,
+      ciudad: row.geo_ciudad || null,
+      pais: row.geo_pais || null,
       createdAt: row.created_at,
       lastActiveAt: row.last_active_at,
       actual: row.session_id === auth.sid,
     }));
 
-    return NextResponse.json({ sessions });
+    return NextResponse.json({ sessions, geoMigrated });
   } catch (err) {
     return serverError(err, 'No se pudieron cargar las sesiones activas.');
   }

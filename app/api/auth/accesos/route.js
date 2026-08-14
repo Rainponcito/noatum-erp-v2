@@ -30,12 +30,14 @@ export async function GET() {
     // historial completo vacío.
     let { data: rows, error } = await baseQuery()
       .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais');
+    let geoMigrated = true;
     if (error) {
+      geoMigrated = false;
       ({ data: rows, error } = await baseQuery()
         .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at'));
     }
-    // Tabla todavía no migrada en este ambiente: historial vacío, no un error.
-    if (error) return NextResponse.json({ accesos: [] });
+    // Tabla base todavía no migrada en este ambiente: historial vacío, no un error.
+    if (error) return NextResponse.json({ accesos: [], geoMigrated: false });
 
     const usernames = [...new Set((rows || []).map((r) => r.username))];
     const { data: users } = usernames.length
@@ -62,7 +64,7 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ accesos });
+    return NextResponse.json({ accesos, geoMigrated });
   } catch (err) {
     return serverError(err, 'No se pudo cargar el historial de accesos.');
   }

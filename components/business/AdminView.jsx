@@ -214,6 +214,7 @@ function AdminView({
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
   const [accesos, setAccesos] = useState([]);
   const [accesosLoading, setAccesosLoading] = useState(false);
+  const [accesosGeoMigrated, setAccesosGeoMigrated] = useState(true);
   const [revokingSessionId, setRevokingSessionId] = useState(null);
 
   const fetchAccesos = useCallback(async () => {
@@ -221,7 +222,10 @@ function AdminView({
     try {
       const res = await fetch('/api/auth/accesos');
       const data = await res.json();
-      if (res.ok) setAccesos(data.accesos || []);
+      if (res.ok) {
+        setAccesos(data.accesos || []);
+        setAccesosGeoMigrated(data.geoMigrated !== false);
+      }
     } catch (err) {
       console.error('Error fetching accesos:', err);
     } finally {
@@ -1467,6 +1471,11 @@ function AdminView({
           subtitle="Quién inició sesión, desde qué IP y con qué dispositivo — todas las cuentas, sin importar si la sesión sigue abierta."
         >
           <div className="space-y-4 font-sans">
+            {!accesosGeoMigrated && (
+              <div className="rounded-xl border-2 border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                Falta correr una migración en Supabase para ver ciudad/país junto a la IP — SQL Editor → pegar y ejecutar <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">supabase/migrations/2026_sesiones_activas_geo.sql</code>. Mientras tanto, IP y dispositivo se siguen viendo normal.
+              </div>
+            )}
             <div className="flex justify-end">
               <button
                 type="button"
