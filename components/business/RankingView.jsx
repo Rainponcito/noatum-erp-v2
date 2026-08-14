@@ -37,6 +37,8 @@ const BREAKDOWN_CHIPS = [
   { key: 'despachos', label: 'Despachos' },
   { key: 'materialesMovidos', label: 'Materiales movidos' },
   { key: 'protocolos', label: 'Protocolos' },
+  { key: 'chequeos', label: 'Chequeos' },
+  { key: 'cargaDescarga', label: 'Carga/Descarga camión' },
 ];
 
 function fechaCorta(iso) {

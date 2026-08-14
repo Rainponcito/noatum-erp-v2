@@ -8,10 +8,11 @@ import { nowChile, addDaysISO } from '@/lib/helpers';
 // Cuántos días hacia atrás cubre cada período (0 = solo hoy).
 const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
 
-// 1 punto por movimiento simple (recepción/despacho/reubicación) — un
-// protocolo de preservación completo implica bastante más trabajo
-// (checklist, instrumentos, evidencias, firma), así que pesa más.
-const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3 };
+// 1 punto por movimiento simple (recepción/despacho/reubicación/chequeo/
+// carga/descarga) — un protocolo de preservación completo implica
+// bastante más trabajo (checklist, instrumentos, evidencias, firma), así
+// que pesa más.
+const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaDescarga: 1 };
 
 const TURNO_INICIO_DIA = 7; // 07:00 arranca Turno A (día)
 const TURNO_INICIO_NOCHE = 19; // 19:00 arranca Turno B (noche)
@@ -30,7 +31,7 @@ function clasificarTurno(fecha, hora) {
 }
 
 function statsVacio() {
-  return { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0 };
+  return { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaDescarga: 0 };
 }
 
 function puntosDe(s) {
@@ -38,12 +39,14 @@ function puntosDe(s) {
     s.recepciones * POINTS.recepciones +
     s.despachos * POINTS.despachos +
     s.materialesMovidos * POINTS.materialesMovidos +
-    s.protocolos * POINTS.protocolos
+    s.protocolos * POINTS.protocolos +
+    s.chequeos * POINTS.chequeos +
+    s.cargaDescarga * POINTS.cargaDescarga
   );
 }
 
 function totalDe(s) {
-  return s.recepciones + s.despachos + s.materialesMovidos + s.protocolos;
+  return s.recepciones + s.despachos + s.materialesMovidos + s.protocolos + s.chequeos + s.cargaDescarga;
 }
 
 // Avance por turno (A/B) — reemplaza el ranking nombre por nombre: comparar
@@ -69,16 +72,29 @@ export async function GET(req) {
     // puede pertenecer al turno del día anterior) y se filtra exacto en JS.
     const margenUTC = new Date(Date.now() - (days + 2) * 86400000).toISOString();
 
-    const [usuarios, movimientos, cambios, historial] = await Promise.all([
+    const [usuarios, movimientos, cambios, historial, guias, cargasDescargas] = await Promise.all([
       fetchAllRows(() => supabase.from('usuarios').select('username, name, role, avatar')),
       fetchAllRows(() => supabase.from('movimientos').select('usuario, tipo, fecha, hora').gte('fecha', desde)),
       fetchAllRows(() => supabase.from('cambios_ubicacion').select('usuario, created_at').gte('created_at', margenUTC)),
       fetchAllRows(() =>
         supabase.from('protocolo_historial').select('usuario, created_at, tipo_evento').eq('tipo_evento', 'FINALIZACION').gte('created_at', margenUTC)
       ),
+      fetchAllRows(() =>
+        supabase.from('guias_despacho').select('finalizada_por, finalizada_en').eq('estado', 'FINALIZADO').gte('finalizada_en', margenUTC)
+      ),
+      fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, created_at').gte('created_at', margenUTC)),
     ]);
 
-    // Normaliza las 3 fuentes a una sola lista de eventos {usuario, fecha,
+    const usuariosByUsername = new Map(usuarios.map((u) => [u.username, u]));
+    // `guias_despacho.finalizada_por` guarda el NOMBRE (no el username,
+    // a diferencia de movimientos/cambios_ubicacion/protocolo_historial
+    // — así lo usa la lógica de permisos de Guías a Chequear, no se toca
+    // acá). Se resuelve a username para que el chequeo se sume a la
+    // misma persona que sus otras acciones, en vez de crear una entrada
+    // duplicada en el detalle por admin.
+    const usernameByName = new Map(usuarios.map((u) => [u.name, u.username]));
+
+    // Normaliza las fuentes a una sola lista de eventos {usuario, fecha,
     // hora, tipo}, ya en hora Chile, para clasificarlos todos igual.
     const eventos = [];
     for (const m of movimientos) {
@@ -92,6 +108,16 @@ export async function GET(req) {
     for (const h of historial) {
       const { fecha, hora } = nowChile(new Date(h.created_at));
       if (fecha >= desde) eventos.push({ usuario: h.usuario, fecha, hora, tipo: 'protocolos' });
+    }
+    for (const g of guias) {
+      if (!g.finalizada_por || !g.finalizada_en) continue;
+      const { fecha, hora } = nowChile(new Date(g.finalizada_en));
+      const usuario = usernameByName.get(g.finalizada_por) || g.finalizada_por;
+      if (fecha >= desde) eventos.push({ usuario, fecha, hora, tipo: 'chequeos' });
+    }
+    for (const cd of cargasDescargas) {
+      const { fecha, hora } = nowChile(new Date(cd.created_at));
+      if (fecha >= desde) eventos.push({ usuario: cd.usuario, fecha, hora, tipo: 'cargaDescarga' });
     }
 
     const porTurno = { A: statsVacio(), B: statsVacio() };
@@ -111,8 +137,6 @@ export async function GET(req) {
       if (!porPersonaMap.has(ev.usuario)) porPersonaMap.set(ev.usuario, statsVacio());
       porPersonaMap.get(ev.usuario)[ev.tipo] += 1;
     }
-
-    const usuariosByUsername = new Map(usuarios.map((u) => [u.username, u]));
 
     const respuesta = {
       period,

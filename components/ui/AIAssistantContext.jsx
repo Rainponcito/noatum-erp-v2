@@ -40,6 +40,7 @@ export const VIEW_LABELS = {
   despachos: 'Despachos',
   stock: 'Stock',
   'guias-despacho': 'Guías a chequear',
+  'carga-descarga': 'Carga/Descarga Camión',
   ejecuciones: 'Centro de Preservación',
   movimientos: 'Historial',
   ranking: 'Avance por Turno',

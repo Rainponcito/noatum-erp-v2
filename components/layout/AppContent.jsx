@@ -8,6 +8,7 @@ import AuditoriaView from '@/components/business/AuditoriaView';
 import MovimientosView from '@/components/business/MovimientosView';
 import GuiasDespachoView from '@/components/business/GuiasDespachoView';
 import MapaBodegaView from '@/components/business/MapaBodegaView';
+import CargaDescargaView from '@/components/business/CargaDescargaView';
 import RankingView from '@/components/business/RankingView';
 import AdminView from '@/components/business/AdminView';
 import PerfilView from '@/components/business/PerfilView';
@@ -220,6 +221,9 @@ function AppContent({
 
     case 'mapa-bodega':
       return <MapaBodegaView user={user} statuses={statuses} showToast={showToast} />;
+
+    case 'carga-descarga':
+      return <CargaDescargaView showToast={showToast} />;
 
     case 'ranking':
       return <RankingView user={user} />;
