@@ -6,6 +6,7 @@ import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfil
 import { usePresenceContext } from '@/lib/context/PresenceContext';
 import { ASSIGNABLE_ROLES } from '@/lib/permissions';
 import { useAIAssistantContext, VIEW_LABELS } from '@/components/ui/AIAssistantContext';
+import { actividadService } from '@/lib/services/actividadService';
 
 const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -16,6 +17,15 @@ const ROLE_LABEL_STYLES = {
 
 function roleLabel(role) {
   return ASSIGNABLE_ROLES.find((r) => r.value === role)?.label || role;
+}
+
+// "Turno A/B" son dos cuadrillas que rotan 8 días trabajando / 6
+// descansando (no es turno día/noche) — mismo criterio que
+// RankingView.jsx. Acá se muestra compacto: el detalle completo ("vuelve
+// en X días") ya está en Avance por Turno para quien lo necesite.
+function turnoTexto(estado) {
+  if (!estado) return '…';
+  return estado.enTurno ? `Día ${estado.dia}/${estado.deDias}` : 'Descansa';
 }
 
 export default function Header({
@@ -43,6 +53,19 @@ export default function Header({
   const profileAccent = getProfileAccent(profilePreferences);
   const { online: onlineUsers } = usePresenceContext();
   const { open: aiOpen, setOpen: setAiOpen } = useAIAssistantContext();
+
+  // Estado de la rotación 8x6 (Turno A/B) — ocupa el espacio que antes
+  // tenía el selector de tamaño de celda. Se pide una vez al montar: solo
+  // cambia una vez al día (a las 13:00, en la entrega de turno), así que
+  // no hace falta refrescarlo en vivo.
+  const [turno, setTurno] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    actividadService.getTurnoActual()
+      .then((res) => { if (!cancelled) setTurno(res); })
+      .catch(() => {}); // pastilla informativa, no crítica: si falla, simplemente no se muestra
+    return () => { cancelled = true; };
+  }, []);
 
   // Semáforo de sincronización en tiempo real (Supabase Realtime): sin
   // conexión de red le gana a todo, después el estado del canal manda.
@@ -296,6 +319,27 @@ export default function Header({
             )}
           </div>
 
+          {/* Estado de la rotación 8x6 — reemplaza el selector de tamaño
+              de celda que vivía acá (se movió a Perfil >
+              Personalización). Solo en desktop/tablet: en mobile el
+              header ya está lleno y esta misma info está a un tap en
+              Avance por Turno. */}
+          <div
+            title="Estado de la rotación de turnos 8x6"
+            className="hidden items-center gap-3 rounded-md border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold sm:flex"
+          >
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              <span className="text-slate-700 dark:text-slate-200">A</span>
+              <span className="text-slate-450">{turnoTexto(turno?.A)}</span>
+            </span>
+            <span className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-indigo-500" />
+              <span className="text-slate-700 dark:text-slate-200">B</span>
+              <span className="text-slate-450">{turnoTexto(turno?.B)}</span>
+            </span>
+          </div>
         </div>
       </div>
     </header>

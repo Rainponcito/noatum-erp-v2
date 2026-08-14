@@ -3,7 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
-import { nowChile, addDaysISO, diffDaysISO } from '@/lib/helpers';
+import { nowChile } from '@/lib/helpers';
+import { ANCLA_TURNO_A, ANCLA_TURNO_B, turnoDeEvento, estadoDeCuadrilla } from '@/lib/turnoRotacion';
 
 // Cuántos días hacia atrás cubre cada período (0 = solo hoy).
 const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
@@ -13,55 +14,6 @@ const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
 // bastante más trabajo (checklist, instrumentos, evidencias, firma), así
 // que pesa más.
 const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaDescarga: 1 };
-
-// Rotación real de la bodega: 8x6 (8 días trabajando, 6 descansando),
-// jornada 07:00-19:00 — NO es turno día/noche, son dos cuadrillas que se
-// turnan qué días trabajan. El día de entrega de turno es COMPARTIDO
-// entre ambas: la cuadrilla saliente trabaja esa mañana hasta las 13:00
-// (termina ahí su día 8) y la entrante arranca su día 1 a las 13:00 ese
-// mismo día calendario — confirmado con el cliente: Turno A arrancó el
-// 12 de agosto, entregó el turno el 19 a las 13:00. Si la rotación real
-// alguna vez se desincroniza de este cálculo (cambios excepcionales,
-// feriados, etc.), hay que avisar para actualizar ANCLA_TURNO_A.
-const ANCLA_TURNO_A = '2026-08-12';
-const DIAS_TRABAJO = 8;
-const CICLO_TOTAL = 14; // 8 trabajo + 6 descanso
-const HORA_ENTREGA_TURNO = 13;
-// El día 8 de un bloque ES el día 1 del otro (se comparten, no son
-// fechas separadas) — por eso el desfase entre anclas es DIAS_TRABAJO-1
-// y no DIAS_TRABAJO: Turno B "día 1" cae el 19/8, el mismo día en que
-// Turno A tiene su "día 8".
-const ANCLA_TURNO_B = addDaysISO(ANCLA_TURNO_A, DIAS_TRABAJO - 1);
-
-function diaDeCiclo(fecha, ancla) {
-  const diff = diffDaysISO(fecha, ancla);
-  return ((diff % CICLO_TOTAL) + CICLO_TOTAL) % CICLO_TOTAL;
-}
-
-// A qué cuadrilla le corresponde un evento puntual (fecha + hora). Los
-// 12 días "de en medio" de cada bloque son inequívocos; los 2 días de
-// entrega de turno por ciclo (el día 8 de un lado = día 1 del otro) se
-// resuelven por hora: antes de las 13:00 es la cuadrilla saliente,
-// desde las 13:00 la entrante.
-function turnoDeEvento(fecha, hora) {
-  const dia = diaDeCiclo(fecha, ANCLA_TURNO_A); // 0 = día 1 de A, 7 = día 8 de A (== día 1 de B)
-  const h = Number(String(hora).slice(0, 2));
-  if (dia >= 1 && dia <= 6) return 'A'; // días 2-7 de A, sin ambigüedad
-  if (dia >= 8 && dia <= 13) return 'B'; // días 2-7 de B, sin ambigüedad
-  if (dia === 7) return h < HORA_ENTREGA_TURNO ? 'A' : 'B'; // entrega A -> B
-  return h < HORA_ENTREGA_TURNO ? 'B' : 'A'; // dia === 0: entrega B -> A
-}
-
-// Para mostrar en pantalla algo como "Turno A · día 3 de 8" o "Turno B ·
-// descansa, vuelve en 4 días" — el mismo dato que el cliente ya usa para
-// saber si hoy le toca trabajar, expresado en días en vez de en bruto.
-function estadoDeCuadrilla(fecha, ancla) {
-  const dia = diaDeCiclo(fecha, ancla);
-  if (dia < DIAS_TRABAJO) {
-    return { enTurno: true, dia: dia + 1, deDias: DIAS_TRABAJO };
-  }
-  return { enTurno: false, diasParaVolver: CICLO_TOTAL - dia };
-}
 
 function statsVacio() {
   return { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaDescarga: 0 };
