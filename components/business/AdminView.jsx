@@ -1515,7 +1515,7 @@ function AdminView({
                               <span className="flex items-center gap-1">
                                 <MapPin size={11} />
                                 {a.ip}
-                                {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
+                                {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${a.bandera ? `${a.bandera} ` : ''}${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
                               </span>
                             )}
                             <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(a.createdAt)}</span>

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 import { parseDispositivo } from '@/lib/auth/sessions';
+import { bandera } from '@/lib/geoip';
 
 // Lista las sesiones activas (revoked_at is null) de la cuenta que está
 // pidiendo — nunca de otra: el filtro por username viene siempre de
@@ -23,7 +24,7 @@ export async function GET() {
     // segunda todavía no se corrió, se cae de vuelta a la consulta sin
     // esas 3 columnas en vez de perder toda la lista.
     let { data, error } = await baseQuery()
-      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais');
+      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo');
     let geoMigrated = true;
     if (error) {
       geoMigrated = false;
@@ -46,6 +47,7 @@ export async function GET() {
       ip: row.ip,
       ciudad: row.geo_ciudad || null,
       pais: row.geo_pais || null,
+      bandera: bandera(row.geo_pais_codigo),
       createdAt: row.created_at,
       lastActiveAt: row.last_active_at,
       actual: row.session_id === auth.sid,

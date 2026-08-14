@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { parseDispositivo } from '@/lib/auth/sessions';
+import { bandera } from '@/lib/geoip';
 
 const LIMIT = 150;
 
@@ -29,7 +30,7 @@ export async function GET() {
     // vuelta a la consulta sin esas 3 columnas en vez de mostrar el
     // historial completo vacío.
     let { data: rows, error } = await baseQuery()
-      .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais');
+      .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo');
     let geoMigrated = true;
     if (error) {
       geoMigrated = false;
@@ -58,6 +59,7 @@ export async function GET() {
         ciudad: r.geo_ciudad || null,
         region: r.geo_region || null,
         pais: r.geo_pais || null,
+        bandera: bandera(r.geo_pais_codigo),
         createdAt: r.created_at,
         lastActiveAt: r.last_active_at,
         activa: !r.revoked_at,

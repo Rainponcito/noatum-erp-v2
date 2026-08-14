@@ -729,7 +729,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                                 <span className="flex items-center gap-1">
                                   <MapPin size={11} />
                                   {s.ip}
-                                  {[s.ciudad, s.pais].filter(Boolean).length > 0 && ` · ${[s.ciudad, s.pais].filter(Boolean).join(', ')}`}
+                                  {[s.ciudad, s.pais].filter(Boolean).length > 0 && ` · ${s.bandera ? `${s.bandera} ` : ''}${[s.ciudad, s.pais].filter(Boolean).join(', ')}`}
                                 </span>
                               )}
                             </div>
