@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { ROLES } from '@/lib/permissions';
+import { ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
 // Ver y cerrar remotamente las sesiones de CUALQUIER usuario — exclusivo
-// de administrador. Reutiliza la misma tabla `sesiones_activas` que ya
-// alimenta la pestaña "Sesiones" del propio Perfil, pero acá el filtro
-// por username viene del parámetro de ruta (cualquier cuenta), no de
-// auth.user, porque quien pregunta es un admin gestionando a otra persona.
+// de Soporte (Admin ya no entra acá, a propósito). Reutiliza la misma
+// tabla `sesiones_activas` que ya alimenta la pestaña "Sesiones" del
+// propio Perfil, pero acá el filtro por username viene del parámetro de
+// ruta (cualquier cuenta), no de auth.user, porque quien pregunta está
+// gestionando a otra persona.
 export async function GET(request, { params }) {
-  const auth = await requireRole([ROLES.ADMIN]);
+  const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
 
   try {
@@ -47,7 +48,7 @@ export async function GET(request, { params }) {
 // parámetro cierra todas las activas ("Cerrar todas las sesiones" desde
 // Administración, útil ante un dispositivo perdido o robado).
 export async function DELETE(request, { params }) {
-  const auth = await requireRole([ROLES.ADMIN]);
+  const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
 
   try {

@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { PRIMARY_ROLES, ROLES } from '@/lib/permissions';
+import { PRIMARY_ROLES, ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { hashPassword } from '@/lib/auth/password';
 
-// Gestión de usuarios: exclusiva de administrador. La sesión y el rol se
-// releen siempre desde `usuarios` vía requireRole — nunca se confía en un
-// rol que venga del cliente.
+// Gestión de usuarios: exclusiva de Soporte (Admin ya no entra acá, a
+// propósito — ver ONLY_SOPORTE). La sesión y el rol se releen siempre
+// desde `usuarios` vía requireRole — nunca se confía en un rol que venga
+// del cliente.
 export async function GET() {
-  const auth = await requireRole([ROLES.ADMIN]);
+  const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
     const { data: users, error } = await auth.supabase
@@ -28,7 +29,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const WHATSAPP_REGEX = /^\+\d{8,15}$/;
 
 export async function POST(req) {
-  const auth = await requireRole([ROLES.ADMIN]);
+  const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
     const { username, password, name, role, email, whatsapp } = await req.json();
@@ -84,7 +85,7 @@ export async function POST(req) {
 }
 
 export async function PUT(req) {
-  const auth = await requireRole([ROLES.ADMIN]);
+  const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
     const { username, name, role, password, email, whatsapp } = await req.json();
@@ -180,7 +181,7 @@ export async function PUT(req) {
 }
 
 export async function DELETE(req) {
-  const auth = await requireRole([ROLES.ADMIN]);
+  const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(req.url);
