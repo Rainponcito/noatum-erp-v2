@@ -10,20 +10,29 @@ const LIMIT = 150;
 // /api/auth/users/[username]/sessions (esa es "sesiones de ESTA
 // persona"; esta es "quién entró, en general"). Reutiliza la misma
 // tabla sesiones_activas que ya se llena en cada login (ver
-// lib/auth/sessions.js) — no hace falta ninguna migración nueva. Se
-// listan también las sesiones ya cerradas (no solo revoked_at IS NULL):
-// acá interesa el registro histórico de accesos, no solo quién sigue
-// conectado ahora mismo.
+// lib/auth/sessions.js). Se listan también las sesiones ya cerradas (no
+// solo revoked_at IS NULL): acá interesa el registro histórico de
+// accesos, no solo quién sigue conectado ahora mismo.
 export async function GET() {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
 
   try {
-    const { data: rows, error } = await auth.supabase
+    const baseQuery = () => auth.supabase
       .from('sesiones_activas')
-      .select('id, username, dispositivo, ip, created_at, last_active_at, revoked_at')
       .order('created_at', { ascending: false })
       .limit(LIMIT);
+
+    // Ciudad/país (ver 2026_sesiones_activas_geo.sql) es una migración
+    // aparte de la tabla base — si todavía no se corrió, se cae de
+    // vuelta a la consulta sin esas 3 columnas en vez de mostrar el
+    // historial completo vacío.
+    let { data: rows, error } = await baseQuery()
+      .select('id, username, dispositivo, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais');
+    if (error) {
+      ({ data: rows, error } = await baseQuery()
+        .select('id, username, dispositivo, ip, created_at, last_active_at, revoked_at'));
+    }
     // Tabla todavía no migrada en este ambiente: historial vacío, no un error.
     if (error) return NextResponse.json({ accesos: [] });
 
@@ -43,6 +52,9 @@ export async function GET() {
         avatar: u?.avatar || null,
         dispositivo: r.dispositivo || 'Dispositivo desconocido',
         ip: r.ip || null,
+        ciudad: r.geo_ciudad || null,
+        region: r.geo_region || null,
+        pais: r.geo_pais || null,
         createdAt: r.created_at,
         lastActiveAt: r.last_active_at,
         activa: !r.revoked_at,

@@ -1533,7 +1533,13 @@ function AdminView({
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 sm:justify-end">
                       <span className="flex items-center gap-1"><DeviceIcon size={12} />{a.dispositivo}</span>
-                      {a.ip && <span className="flex items-center gap-1"><MapPin size={12} />{a.ip}</span>}
+                      {a.ip && (
+                        <span className="flex items-center gap-1">
+                          <MapPin size={12} />
+                          {a.ip}
+                          {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
+                        </span>
+                      )}
                       <span className="flex items-center gap-1"><Clock size={12} />{timeAgo(a.createdAt)}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${a.activa ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
                         {a.activa ? 'Activa' : 'Cerrada'}
