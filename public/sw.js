@@ -58,7 +58,17 @@ self.addEventListener('fetch', (event) => {
     (async () => {
       const cache = await caches.open(CACHE_NAME);
       try {
-        const fresh = await fetch(request);
+        // La navegación (el documento HTML) SIEMPRE se pide con
+        // cache: 'no-store' — sin esto, `fetch()` acá adentro puede
+        // devolver una respuesta de la caché HTTP normal del navegador
+        // (no de este Service Worker, de la del propio Chrome/Safari)
+        // sin tocar la red para nada, y esta lógica "network-first"
+        // termina sirviendo HTML viejo (con referencias a JS/CSS de un
+        // build anterior) creyendo que es fresco. Justo el bug real
+        // detrás de "cerré y volví a abrir el acceso directo y sigue
+        // igual" — un PWA instalado no tiene botón de recargar para
+        // forzar esto a mano, así que tiene que ser automático acá.
+        const fresh = await fetch(request, isNavigation ? { cache: 'no-store' } : undefined);
         // Solo se guarda una respuesta exitosa real — un 4xx/5xx no
         // reemplaza una copia buena anterior en cache.
         if (fresh && fresh.ok) {
