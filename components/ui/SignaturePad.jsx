@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eraser, Trash2, PenLine, Check, Upload, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Eraser, Trash2, PenLine, Check, Upload, X, Maximize2, Minimize2 } from 'lucide-react';
 import Button from './Button';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -8,7 +9,12 @@ const MODES = [
   { key: 'upload', label: 'Subir imagen', icon: Upload },
 ];
 
-const CANVAS_HEIGHT = 70;
+// Alto del lienzo dentro de la ventana de firma: compacto por defecto,
+// bastante más alto al maximizar (fracción del alto real de pantalla, no
+// un número fijo, para que se sienta "a pantalla casi completa" tanto en
+// un celular chico como en una tablet).
+const CANVAS_HEIGHT_NORMAL = 170;
+const CANVAS_HEIGHT_MAX_VH = 0.45;
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -48,13 +54,13 @@ function normalizarFirma(dataUrl, maxDim = 380) {
   });
 }
 
-// Firma por responsable. El lienzo para dibujar está siempre visible y
-// listo (no hace falta tocar un botón "Firmar" antes) — solo cuando ya hay
-// una firma guardada se resume a una vista compacta con "Reemplazar" y
-// "Borrar firma", para no perder una firma real por error. Guardar nunca
-// se bloquea por si el lienzo quedó vacío después de "Limpiar": eso
-// también es una forma válida de dejar la firma en blanco.
-export default function SignaturePad({ value, disabled, onSave, onDelete, saving, compact = false }) {
+// Firma por responsable. Cuando todavía no hay firma (o se pidió
+// "Reemplazar"), en vez de dibujar directo en la fila compacta del listado
+// (quedaba un lienzo minúsculo, difícil de usar con el dedo) se abre una
+// ventana propia dedicada a firmar, con lienzo grande y un botón para
+// maximizarla a casi pantalla completa — mejor todavía para firmar con
+// precisión — y volver a minimizarla sin perder el trazo.
+export default function SignaturePad({ value, disabled, onSave, onDelete, saving, compact = false, label }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const ctxRef = useRef(null);
@@ -63,43 +69,44 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
   const fileInputRef = useRef(null);
   const [hasStroke, setHasStroke] = useState(false);
   const [reemplazando, setReemplazando] = useState(false);
+  const [abierto, setAbierto] = useState(false);
+  const [maximizado, setMaximizado] = useState(false);
   const [mode, setMode] = useState('draw');
   const [pendingDataUrl, setPendingDataUrl] = useState(null);
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
 
-  // Se dibuja directo cuando no hay firma todavía, o cuando el usuario
-  // pidió explícitamente reemplazar la que ya existe.
+  // Se necesita una firma nueva cuando no hay ninguna todavía, o cuando el
+  // usuario pidió explícitamente reemplazar la que ya existe.
   const mostrandoLienzo = !value || reemplazando;
-
-  const canvasHeight = compact ? 52 : CANVAS_HEIGHT;
 
   const setupCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
     const width = container.clientWidth;
+    const height = maximizado ? Math.round(window.innerHeight * CANVAS_HEIGHT_MAX_VH) : CANVAS_HEIGHT_NORMAL;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = width * dpr;
-    canvas.height = canvasHeight * dpr;
+    canvas.height = height * dpr;
     canvas.style.width = `${width}px`;
-    canvas.style.height = `${canvasHeight}px`;
+    canvas.style.height = `${height}px`;
     const ctx = canvas.getContext('2d');
     ctx.scale(dpr, dpr);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#0f172a';
     ctxRef.current = ctx;
-  }, [canvasHeight]);
+  }, [maximizado]);
 
   useEffect(() => {
-    if (!mostrandoLienzo || mode !== 'draw') return;
+    if (!abierto || mode !== 'draw') return;
     setupCanvas();
     pointsRef.current = [];
     setHasStroke(false);
     const onResize = () => setupCanvas();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [mostrandoLienzo, mode, setupCanvas]);
+  }, [abierto, mode, setupCanvas]);
 
   // Safari en iOS interpreta el arrastre del dedo sobre el canvas como un
   // gesto de scroll/swipe (incluso navega "atrás" si empieza cerca del
@@ -109,7 +116,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
   // Hace falta un listener nativo no-pasivo para que el navegador respete
   // el bloqueo del gesto.
   useEffect(() => {
-    if (!mostrandoLienzo || mode !== 'draw') return;
+    if (!abierto || mode !== 'draw') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const stopScroll = (e) => e.preventDefault();
@@ -119,7 +126,21 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
       canvas.removeEventListener('touchstart', stopScroll);
       canvas.removeEventListener('touchmove', stopScroll);
     };
-  }, [mostrandoLienzo, mode]);
+  }, [abierto, mode]);
+
+  // Cerrar con Escape y bloquear el scroll de fondo mientras la ventana de
+  // firma está abierta — mismo criterio que el Modal genérico de la app.
+  useEffect(() => {
+    if (!abierto) return;
+    const onKey = (e) => { if (e.key === 'Escape') handleCancelar(); };
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto]);
 
   const getPos = (e) => {
     const canvas = canvasRef.current;
@@ -174,12 +195,20 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
     setHasStroke(false);
   };
 
+  const cerrarVentana = () => {
+    setAbierto(false);
+    setMaximizado(false);
+    setMode('draw');
+    setPendingDataUrl(null);
+  };
+
   const handleGuardarTrazo = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dataUrl = hasStroke ? await normalizarFirma(canvas.toDataURL('image/png')) : null;
     onSave?.(dataUrl);
     setReemplazando(false);
+    cerrarVentana();
   };
 
   const handleFileChange = async (e) => {
@@ -198,6 +227,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
   const handleGuardarCapturada = () => {
     onSave?.(pendingDataUrl || null);
     setReemplazando(false);
+    cerrarVentana();
   };
 
   const handleSwitchMode = (m) => {
@@ -205,16 +235,15 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
     setPendingDataUrl(null);
   };
 
-  const handleReemplazar = () => {
-    setReemplazando(true);
-    setMode('draw');
-    setPendingDataUrl(null);
+  const handleAbrir = () => {
+    if (disabled) return;
+    setReemplazando(!!value);
+    setAbierto(true);
   };
 
   const handleCancelar = () => {
     setReemplazando(false);
-    setMode('draw');
-    setPendingDataUrl(null);
+    cerrarVentana();
   };
 
   if (!mostrandoLienzo) {
@@ -228,7 +257,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
         </span>
         {!disabled && (
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" size="sm" icon={PenLine} onClick={handleReemplazar}>Reemplazar</Button>
+            <Button type="button" variant="secondary" size="sm" icon={PenLine} onClick={handleAbrir}>Reemplazar</Button>
             <Button type="button" variant="danger" size="sm" icon={Trash2} onClick={() => setConfirmandoBorrado(true)} loading={saving}>Borrar firma</Button>
           </div>
         )}
@@ -248,69 +277,127 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
   }
 
   return (
-    <div className="space-y-2 overscroll-contain" ref={containerRef}>
-      <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
-        {MODES.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => handleSwitchMode(key)}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-              mode === key
-                ? 'bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-400'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-            }`}
-          >
-            <Icon size={12} /> {label}
-          </button>
-        ))}
-      </div>
-
-      {mode === 'draw' && (
-        <>
-          <canvas
-            ref={canvasRef}
-            className="w-full touch-none rounded-xl border border-slate-300 bg-white shadow-inner cursor-crosshair select-none dark:border-slate-700"
-            style={{ touchAction: 'none', overscrollBehavior: 'none' }}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={endStroke}
-            onPointerLeave={endStroke}
-            onPointerCancel={endStroke}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" icon={Eraser} onClick={handleClear}>Limpiar</Button>
-            <Button type="button" variant="confirm" size="sm" icon={Check} onClick={handleGuardarTrazo} loading={saving}>Guardar firma</Button>
-            {value && <Button type="button" variant="ghost" size="sm" icon={X} onClick={handleCancelar}>Cancelar</Button>}
-          </div>
-        </>
+    <>
+      {disabled ? (
+        <span className="text-xs font-semibold text-slate-450">Sin firma</span>
+      ) : (
+        <button
+          type="button"
+          onClick={handleAbrir}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-4 py-3.5 text-xs font-bold text-slate-500 transition-colors hover:border-blue-400 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-400 cursor-pointer"
+        >
+          <PenLine size={15} /> Toca para firmar
+        </button>
       )}
 
-      {mode === 'upload' && (
-        <>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className={`flex ${compact ? 'h-[58px]' : 'h-[70px]'} w-full items-center justify-center rounded-xl border border-dashed text-xs font-semibold transition-colors cursor-pointer ${
-              pendingDataUrl
-                ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10'
-                : 'border-slate-300 dark:border-slate-700 text-slate-450 hover:border-blue-400 hover:text-blue-500'
+      {abierto && createPortal(
+        <div
+          // z-[90]: por encima del Protocolo Digital (z-[80], ver
+          // ProtocoloDigitalModal.jsx), que es donde vive hoy el único
+          // lugar que usa este componente — la firma tiene que poder
+          // abrirse por encima de ese modal, no quedar atrapada debajo.
+          className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 sm:items-center sm:p-4 animate-fade-in"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) handleCancelar(); }}
+        >
+          <div
+            ref={containerRef}
+            className={`w-full rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-premium-xl flex flex-col overflow-hidden animate-scale-in pb-[env(safe-area-inset-bottom)] sm:pb-0 transition-[max-width] duration-200 ${
+              maximizado ? 'max-w-3xl max-h-[95vh]' : 'max-w-md max-h-[92vh]'
             }`}
           >
-            {pendingDataUrl ? (
-              <img src={pendingDataUrl} alt="Firma cargada" className="h-full object-contain p-1.5" />
-            ) : (
-              <span className="flex items-center gap-1.5"><Upload size={14} /> Elegir un archivo PNG o JPG</span>
-            )}
-          </button>
-          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={handleFileChange} />
-          <div className="flex flex-wrap gap-2">
-            {pendingDataUrl && <Button type="button" variant="secondary" size="sm" icon={Eraser} onClick={() => setPendingDataUrl(null)}>Quitar</Button>}
-            <Button type="button" variant="confirm" size="sm" icon={Check} onClick={handleGuardarCapturada} disabled={!pendingDataUrl} loading={saving}>Guardar firma</Button>
-            {value && <Button type="button" variant="ghost" size="sm" icon={X} onClick={handleCancelar}>Cancelar</Button>}
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 px-5 py-4">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 select-none">
+                {label ? `Firma — ${label}` : 'Firma'}
+              </h3>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMaximizado((v) => !v)}
+                  aria-label={maximizado ? 'Minimizar' : 'Maximizar'}
+                  title={maximizado ? 'Minimizar' : 'Maximizar'}
+                  className="rounded-full p-1.5 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  {maximizado ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelar}
+                  aria-label="Cerrar"
+                  className="rounded-full p-1.5 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-3">
+              <div className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
+                {MODES.map(({ key, label: modeLabel, icon: Icon }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => handleSwitchMode(key)}
+                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                      mode === key
+                        ? 'bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-400'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon size={12} /> {modeLabel}
+                  </button>
+                ))}
+              </div>
+
+              {mode === 'draw' && (
+                <>
+                  <canvas
+                    ref={canvasRef}
+                    className="w-full touch-none rounded-xl border border-slate-300 bg-white shadow-inner cursor-crosshair select-none dark:border-slate-700"
+                    style={{ touchAction: 'none', overscrollBehavior: 'none' }}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={endStroke}
+                    onPointerLeave={endStroke}
+                    onPointerCancel={endStroke}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="secondary" size="sm" icon={Eraser} onClick={handleClear}>Limpiar</Button>
+                    <Button type="button" variant="confirm" size="sm" icon={Check} onClick={handleGuardarTrazo} loading={saving}>Guardar firma</Button>
+                    <Button type="button" variant="ghost" size="sm" icon={X} onClick={handleCancelar}>Cancelar</Button>
+                  </div>
+                </>
+              )}
+
+              {mode === 'upload' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`flex ${maximizado ? 'h-[40vh]' : 'h-[170px]'} w-full items-center justify-center rounded-xl border border-dashed text-xs font-semibold transition-colors cursor-pointer ${
+                      pendingDataUrl
+                        ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/10'
+                        : 'border-slate-300 dark:border-slate-700 text-slate-450 hover:border-blue-400 hover:text-blue-500'
+                    }`}
+                  >
+                    {pendingDataUrl ? (
+                      <img src={pendingDataUrl} alt="Firma cargada" className="h-full object-contain p-1.5" />
+                    ) : (
+                      <span className="flex items-center gap-1.5"><Upload size={14} /> Elegir un archivo PNG o JPG</span>
+                    )}
+                  </button>
+                  <input ref={fileInputRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={handleFileChange} />
+                  <div className="flex flex-wrap gap-2">
+                    {pendingDataUrl && <Button type="button" variant="secondary" size="sm" icon={Eraser} onClick={() => setPendingDataUrl(null)}>Quitar</Button>}
+                    <Button type="button" variant="confirm" size="sm" icon={Check} onClick={handleGuardarCapturada} disabled={!pendingDataUrl} loading={saving}>Guardar firma</Button>
+                    <Button type="button" variant="ghost" size="sm" icon={X} onClick={handleCancelar}>Cancelar</Button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </>
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 }

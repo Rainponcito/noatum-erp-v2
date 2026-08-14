@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MoreHorizontal, Bot, Plus, User, X, FileUp, AlertTriangle } from "lucide-react";
+import { MoreHorizontal, Plus, User, X, FileUp, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/components/Sidebar";
 import { canAccessModule } from "@/lib/permissions";
-import { useAIAssistantContext } from "@/components/ui/AIAssistantContext";
 import { useQuickActionContext } from "@/components/ui/QuickActionContext";
 
 const LONG_PRESS_MS = 480;
@@ -49,11 +48,6 @@ type BottomNavBarProps = {
 // "Perfil") queda en la hoja "Más".
 export function BottomNavBar({ className, stickyBottom = false, activeKey = "dashboard", onChange, userRole = "operador", badges = {} }: BottomNavBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
-  // El botón de IA vive acá (no como círculo flotando sobre el
-  // contenido): esta barra es la única zona que el resto de la app ya
-  // respeta siempre, así que anclarlo acá garantiza que nunca más tape
-  // una tarjeta corta, sin importar qué tan poco contenido tenga la lista.
-  const { open: aiOpen, setOpen: setAiOpen } = useAIAssistantContext();
 
   // Acción rápida (ej. "Registrar recepción"): en vez de un FAB flotando
   // sobre la lista, aparece al mantener presionado el ícono de esa misma
@@ -128,7 +122,7 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
         ref={navRef}
         initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
         role="navigation" aria-label="Navegación principal móvil"
-        style={{ gridTemplateColumns: `repeat(${primaryItems.length + 2}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${primaryItems.length + 1}, minmax(0, 1fr))` }}
         className={cn(
           "mobile-bottom-nav grid items-center border border-slate-700/70 bg-slate-950/92 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 shadow-2xl",
           stickyBottom && "fixed inset-x-2 bottom-2 z-40 mx-auto max-w-lg rounded-2xl",
@@ -218,10 +212,10 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
           </span>
           <span>Más</span>
         </button>
-        <button type="button" onClick={() => { vibrate(8); setAiOpen((v: boolean) => !v); }} aria-label={aiOpen ? "Cerrar asistente de IA" : "Abrir asistente de IA"}
-          className={cn("flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition active:scale-90 active:duration-75 active:bg-slate-800", aiOpen ? "bg-blue-500/15 text-blue-400" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>
-          <Bot size={19} strokeWidth={aiOpen ? 2.4 : 2} /><span>IA</span>
-        </button>
+        {/* El botón de IA ya no vive acá: ahora es un círculo flotante
+            arrastrable en toda la pantalla (ver AIFabButton en
+            components/ui/AIAssistantWidget.jsx), así que este slot fijo ya
+            no hace falta. */}
       </motion.nav>
 
       <AnimatePresence>

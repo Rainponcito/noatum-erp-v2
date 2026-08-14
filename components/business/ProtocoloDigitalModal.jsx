@@ -1284,6 +1284,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
                         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-900/40">
                           <SignaturePad
                             compact
+                            label={f.rol}
                             value={f.firma_url}
                             disabled={isFinalizado}
                             saving={firmandoRol === f.rol}

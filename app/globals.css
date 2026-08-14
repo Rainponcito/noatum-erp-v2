@@ -110,6 +110,20 @@ td.font-mono,
   background: #3F3F46;
 }
 
+/* En mobile la barra de scroll de la página se ve más como ruido visual
+   que como una ayuda real (nadie la arrastra con el dedo) — se oculta
+   solo ahí, el scroll sigue funcionando normal con el dedo. En desktop
+   se deja igual: ahí sí se usa para arrastrar con el mouse. */
+@media (max-width: 767px) {
+  html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Custom 3D loader for Spline scenes */
 .noatum-spline-loader {
   width: 42px;

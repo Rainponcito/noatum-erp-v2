@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { motion, useMotionValue } from 'framer-motion';
 import { Send, Bot, X, AlertTriangle, Clock, Ban, Loader2, RotateCcw, FileSearch, ListChecks, MessageSquare, Lightbulb, FileText, Keyboard, Eraser } from 'lucide-react';
 import { displayNoatumCode } from '@/lib/helpers';
 import { protocolosService } from '@/lib/services/protocolosService';
@@ -139,6 +140,78 @@ function AnalisisContenido({ analisis, campo }) {
         </div>
       ))}
     </div>
+  );
+}
+
+const AI_FAB_SIZE = 56; // h-14/w-14
+const AI_FAB_MARGIN = 8;
+const AI_FAB_STORAGE_KEY = 'noatum_erp_ai_fab_pos';
+
+function clampFabPos(p) {
+  const maxLeft = Math.max(AI_FAB_MARGIN, window.innerWidth - AI_FAB_SIZE - AI_FAB_MARGIN);
+  const maxTop = Math.max(AI_FAB_MARGIN, window.innerHeight - AI_FAB_SIZE - AI_FAB_MARGIN);
+  return {
+    left: Math.min(Math.max(p.left, AI_FAB_MARGIN), maxLeft),
+    top: Math.min(Math.max(p.top, AI_FAB_MARGIN), maxTop),
+  };
+}
+
+// Botón de IA en mobile: círculo flotante que se arrastra y se queda
+// donde el usuario lo suelte (tipo AssistiveTouch de iPhone), recordado
+// por dispositivo. Reemplaza al botón fijo dentro de BottomNavBar — como
+// ahora la persona misma elige dónde ponerlo, ya no hace falta un lugar
+// "seguro" fijo que garantice no taparlo nunca: si tapa algo, se arrastra
+// una vez a otro lado y queda ahí para siempre.
+function AIFabButton({ open, setOpen }) {
+  const [pos, setPos] = useState(null);
+  const draggedRef = useRef(false);
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+
+  useEffect(() => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(AI_FAB_STORAGE_KEY) || 'null'); } catch { /* ignora */ }
+    const defaultPos = { left: window.innerWidth - AI_FAB_SIZE - 16, top: window.innerHeight - AI_FAB_SIZE - 160 };
+    setPos(clampFabPos(saved || defaultPos));
+    const onResize = () => setPos((prev) => (prev ? clampFabPos(prev) : prev));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  if (!pos) return null;
+
+  const constraints = {
+    left: AI_FAB_MARGIN - pos.left,
+    right: window.innerWidth - AI_FAB_SIZE - AI_FAB_MARGIN - pos.left,
+    top: AI_FAB_MARGIN - pos.top,
+    bottom: window.innerHeight - AI_FAB_SIZE - AI_FAB_MARGIN - pos.top,
+  };
+
+  return (
+    <motion.button
+      type="button"
+      drag
+      dragMomentum={false}
+      dragElastic={0}
+      dragConstraints={constraints}
+      style={{ x, y, left: pos.left, top: pos.top, touchAction: 'none' }}
+      onDragStart={() => { draggedRef.current = false; }}
+      onDrag={(_e, info) => {
+        if (Math.hypot(info.offset.x, info.offset.y) > 6) draggedRef.current = true;
+      }}
+      onDragEnd={() => {
+        const next = clampFabPos({ left: pos.left + x.get(), top: pos.top + y.get() });
+        x.set(0);
+        y.set(0);
+        setPos(next);
+        try { localStorage.setItem(AI_FAB_STORAGE_KEY, JSON.stringify(next)); } catch { /* ignora */ }
+      }}
+      onClick={() => { if (!draggedRef.current) setOpen((v) => !v); }}
+      aria-label={open ? 'Cerrar asistente de IA' : 'Abrir asistente de IA'}
+      className="md:hidden fixed z-[60] flex h-14 w-14 min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-premium-xl active:scale-90"
+    >
+      {open ? <X size={22} /> : <Bot size={22} className="relative" />}
+    </motion.button>
   );
 }
 
@@ -315,24 +388,20 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
   // posicionarse contra la pantalla real (mismo bug que tenía Modal.jsx).
   return createPortal((
     <>
-      {/* Ningún botón flotante libre sobre el contenido en mobile: no
-          importa la esquina ni cuánto se compacten los filtros, un
-          círculo fijo por posición SIEMPRE termina cayendo encima de
-          alguna tarjeta corta tarde o temprano. El botón real de mobile
-          vive anclado dentro de BottomNavBar (ver components/ui/bottom-
-          nav-bar.tsx), en la franja que el contenido ya respeta siempre.
-          Acá solo queda: (a) en escritorio, el círculo de siempre, abajo
-          a la derecha — ahí nunca hubo superposición; (b) con un
-          Protocolo Digital abierto, la barra de navegación queda tapada
-          por el modal (z-40 contra z-50), así que ahí sí hace falta un
-          botón flotante propio, por encima de todo (z-[60]), en todos
-          los tamaños de pantalla. */}
+      {/* Mobile: círculo flotante arrastrable (AIFabButton, arriba), en
+          todos los casos — reemplaza tanto al botón que antes vivía
+          anclado en BottomNavBar como al de "Protocolo Digital abierto".
+          Escritorio: sin cambios, sigue siendo un círculo fijo (ahí nunca
+          hubo problema de superposición, así que no hace falta que se
+          pueda mover). */}
+      <AIFabButton open={open} setOpen={setOpen} />
+
       {activeProtocolo ? (
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? 'Cerrar asistente de IA' : 'Abrir asistente de IA'}
-          className="fixed z-[60] flex h-14 w-14 min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-premium-xl hover:from-blue-600 hover:to-indigo-700 transition-all active:scale-90 left-4 top-[calc(1rem+env(safe-area-inset-top))] md:right-6 md:left-auto md:top-6"
+          className="hidden md:flex fixed z-[60] h-14 w-14 min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-premium-xl hover:from-blue-600 hover:to-indigo-700 transition-all active:scale-90 md:right-6 md:top-6"
         >
           {open ? <X size={22} /> : <Bot size={22} className="relative" />}
         </button>

@@ -142,8 +142,11 @@ export default function AppShell({
         onNavigate={handleBottomNavChange}
       />
       
-      {/* Transición de margen ultra-rápida */}
-      <main className={`relative px-4 py-6 transition-[margin] duration-75 ${
+      {/* Transición de margen ultra-rápida. Padding lateral más chico en
+          mobile (px-2.5) que en desktop (md:px-4) — en una pantalla
+          angosta ese margen se sentía como espacio desperdiciado a los
+          costados del contenido real. */}
+      <main className={`relative px-2.5 py-6 md:px-4 transition-[margin] duration-75 ${
         sidebarCollapsed ? 'md:ml-[76px]' : 'md:ml-[248px]'
       }`}>
         <div className={`mx-auto w-full ${
