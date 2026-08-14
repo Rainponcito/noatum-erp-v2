@@ -193,9 +193,12 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                 )}
               </AnimatePresence>
               {/* Estilo Instagram: sin texto debajo, el ítem activo se
-                  marca con una píldora de fondo pegada al ícono (no todo
-                  el ancho de la columna) en vez de un color de fondo
-                  plano ocupando toda la celda. */}
+                  marca con una píldora de fondo pegada al ícono. La
+                  píldora es un solo elemento compartido (layoutId) entre
+                  los 5 botones — al cambiar de activo, framer-motion la
+                  desliza de un ícono al siguiente en vez de que
+                  simplemente aparezca/desaparezca de golpe (eso era lo
+                  que se sentía "sin animación, poco interactivo"). */}
               <button type="button" onClick={() => navigate(item.key)}
                 onTouchStart={hasQuickAction ? handleItemTouchStart(item.key) : undefined}
                 onTouchMove={hasQuickAction ? handleItemTouchMove : undefined}
@@ -203,10 +206,17 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                 onTouchCancel={hasQuickAction ? handleItemTouchEnd : undefined}
                 className="relative z-[42] flex w-full min-h-12 items-center justify-center transition active:scale-90 active:duration-75"
                 aria-current={active ? "page" : undefined}>
-                <span className={cn("relative flex items-center justify-center rounded-full px-4 py-2 transition-colors", active ? "bg-slate-700/80 text-white" : "text-slate-400")}>
-                  <Icon size={22} strokeWidth={active ? 2.3 : 1.8} />
+                <span className="relative flex items-center justify-center rounded-full px-4 py-2">
+                  {active && (
+                    <motion.span
+                      layoutId="bottomNavPill"
+                      className="absolute inset-0 rounded-full bg-slate-700/80"
+                      transition={{ type: "spring", stiffness: 500, damping: 34 }}
+                    />
+                  )}
+                  <Icon size={22} strokeWidth={active ? 2.3 : 1.8} className={cn("relative z-10 transition-colors", active ? "text-white" : "text-slate-400")} />
                   {badgeCount > 0 && (
-                    <span className="absolute -right-1 -top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
+                    <span className="absolute -right-1 -top-0.5 z-10 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
                       {badgeCount > 9 ? "9+" : badgeCount}
                     </span>
                   )}
@@ -217,10 +227,17 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
         })}
         <button type="button" onClick={() => setMoreOpen(true)}
           className="flex min-h-12 items-center justify-center transition active:scale-90 active:duration-75">
-          <span className={cn("relative flex items-center justify-center rounded-full px-4 py-2 transition-colors", isMoreActive ? "bg-slate-700/80 text-white" : "text-slate-400")}>
-            <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.3 : 1.8} />
+          <span className="relative flex items-center justify-center rounded-full px-4 py-2">
+            {isMoreActive && (
+              <motion.span
+                layoutId="bottomNavPill"
+                className="absolute inset-0 rounded-full bg-slate-700/80"
+                transition={{ type: "spring", stiffness: 500, damping: 34 }}
+              />
+            )}
+            <MoreHorizontal size={22} strokeWidth={isMoreActive ? 2.3 : 1.8} className={cn("relative z-10 transition-colors", isMoreActive ? "text-white" : "text-slate-400")} />
             {moreBadgeTotal > 0 && (
-              <span className="absolute -right-1 -top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
+              <span className="absolute -right-1 -top-0.5 z-10 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-[3px] text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-950">
                 {moreBadgeTotal > 9 ? "9+" : moreBadgeTotal}
               </span>
             )}
