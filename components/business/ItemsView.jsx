@@ -533,15 +533,15 @@ function ItemsView({
             </div>
 
             {/* Estado Preservación como Segmented Toggle Premium */}
-            <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
+            <div className="flex max-w-full overflow-x-auto rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 p-0.5 scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]" role="group">
               {['Todos', 'Atrasado', 'Próximo', 'En Plazo', 'Sin Protocolo'].map((e) => (
-                <button 
-                  key={e} 
+                <button
+                  key={e}
                   type="button"
                   onClick={() => setFilterEstado(e)}
-                  className={`px-3 py-1.5 text-xs font-bold transition-all rounded-md cursor-pointer ${
-                    filterEstado === e 
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40' 
+                  className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-bold transition-all rounded-md cursor-pointer ${
+                    filterEstado === e
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
                   }`}
                 >
