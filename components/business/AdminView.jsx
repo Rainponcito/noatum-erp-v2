@@ -321,6 +321,11 @@ function AdminView({
   const validateUserForm = (isEdit) => {
     const e = {};
     if (!userForm.username.trim()) e.username = 'El nombre de usuario es obligatorio';
+    // Error recurrente: cargar el correo completo como username (ej.
+    // "j.perez@gmail.com" en vez de "j.perez") — se corta acá antes de
+    // crear la cuenta, no después, porque una vez creada el username ya
+    // no se puede editar (ver `disabled={!!editingUser}` en el campo).
+    else if (userForm.username.includes('@')) e.username = 'No uses tu correo como nombre de usuario — usa algo corto, ej: j.perez (el correo va en el campo de abajo)';
     if (!userForm.name.trim()) e.name = 'El nombre completo es obligatorio';
     if (!isEdit && !userForm.password) e.password = 'La contraseña es obligatoria';
     else if (userForm.password && userForm.password.length < 6) e.password = 'Mínimo 6 caracteres';
@@ -349,7 +354,14 @@ function AdminView({
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username: userForm.username,
+          // Al editar, `username` sigue siendo la cuenta ORIGINAL (para
+          // que el servidor sepa cuál fila buscar) y el valor nuevo que
+          // se haya escrito en el campo va aparte, en `newUsername` — así
+          // se puede corregir un username mal cargado (ej. alguien puso
+          // su correo completo por error) sin perder de vista cuál
+          // cuenta se está editando.
+          username: isEdit ? editingUser.username : userForm.username,
+          newUsername: isEdit ? userForm.username : undefined,
           name: userForm.name,
           // Editando una cuenta Soporte: no se manda `role` (ver el bloque
           // bloqueado arriba) para no pisarlo con lo que haya quedado en
@@ -1539,13 +1551,18 @@ function AdminView({
           subtitle={editingUser ? "Modifica los datos del usuario o reestablece su contraseña." : "Registra un nuevo operador, encargado de preservación o administrador en el sistema."}
         >
           <form onSubmit={handleSaveUser} className="space-y-4 font-sans text-slate-800 dark:text-slate-200">
-            <Field label="Nombre de Usuario (Username)" required hint="Identificador único, ej. m.miqueles" error={userErrors.username} name="username">
+            <Field
+              label="Nombre de Usuario (Username)"
+              required
+              hint={editingUser ? 'Si lo cambiás, esa persona tiene que cerrar sesión y volver a entrar con el nuevo username.' : 'Identificador único, corto, SIN correo — ej. m.miqueles (el correo va en su propio campo, más abajo)'}
+              error={userErrors.username}
+              name="username"
+            >
               <TextInput
                 value={userForm.username}
                 onChange={(e) => setUserForm(prev => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s/g, '') }))}
                 placeholder="ej: j.perez"
                 error={userErrors.username}
-                disabled={!!editingUser}
               />
             </Field>
 

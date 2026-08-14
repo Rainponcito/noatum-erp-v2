@@ -37,6 +37,13 @@ export async function POST(req) {
     if (!username || !password || !name || !role || !email) {
       return NextResponse.json({ error: 'Todos los campos son obligatorios, incluido el correo electrónico.' }, { status: 400 });
     }
+    // Mismo error recurrente que se corta en el frontend (cargar el
+    // correo completo como username) — se revalida acá también porque el
+    // username, a diferencia de otros campos, no se puede editar después
+    // de creado.
+    if (String(username).includes('@')) {
+      return NextResponse.json({ error: 'El nombre de usuario no puede ser un correo electrónico. Usa algo corto, ej: j.perez.' }, { status: 400 });
+    }
     if (String(password).length < 6) {
       return NextResponse.json({ error: 'La contraseña debe tener al menos 6 caracteres' }, { status: 400 });
     }
@@ -88,10 +95,24 @@ export async function PUT(req) {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
-    const { username, name, role, password, email, whatsapp } = await req.json();
+    const { username, newUsername, name, role, password, email, whatsapp } = await req.json();
 
     if (!username) {
       return NextResponse.json({ error: 'El nombre de usuario es obligatorio' }, { status: 400 });
+    }
+    let cleanNewUsername;
+    if (newUsername !== undefined) {
+      cleanNewUsername = String(newUsername).trim().toLowerCase();
+      if (!cleanNewUsername) {
+        return NextResponse.json({ error: 'El nombre de usuario no puede quedar vacío.' }, { status: 400 });
+      }
+      // Mismo error recurrente que se corta al crear un usuario (cargar
+      // el correo completo como username) — se revalida acá porque esta
+      // es justamente la vía para corregir una cuenta que ya quedó mal
+      // creada.
+      if (cleanNewUsername.includes('@')) {
+        return NextResponse.json({ error: 'El nombre de usuario no puede ser un correo electrónico. Usa algo corto, ej: j.perez.' }, { status: 400 });
+      }
     }
     if (role !== undefined && !PRIMARY_ROLES.includes(role)) {
       return NextResponse.json({ error: `Rol inválido. Los únicos roles válidos son: ${PRIMARY_ROLES.join(', ')}` }, { status: 400 });
@@ -138,7 +159,20 @@ export async function PUT(req) {
       }
     }
 
+    const renombrando = cleanNewUsername !== undefined && cleanNewUsername !== cleanUsername;
+    if (renombrando) {
+      const { data: existingUsername, error: existingUsernameError } = await supabase
+        .from('usuarios')
+        .select('username')
+        .eq('username', cleanNewUsername);
+      if (existingUsernameError) throw existingUsernameError;
+      if (existingUsername && existingUsername.length > 0) {
+        return NextResponse.json({ error: 'Ese nombre de usuario ya existe.' }, { status: 400 });
+      }
+    }
+
     const updatePayload = { name: name.trim(), role };
+    if (renombrando) updatePayload.username = cleanNewUsername;
     if (password) updatePayload.password = hashPassword(password);
     if (email !== undefined) {
       updatePayload.email = cleanEmail || null;
@@ -165,7 +199,7 @@ export async function PUT(req) {
     // rechazando el token viejo en el próximo request). Cambios
     // cosméticos (nombre, correo, WhatsApp) no fuerzan reingreso — no
     // afectan cómo esa persona ya está autenticada.
-    if (password || (role !== undefined && role !== existing[0].role)) {
+    if (password || renombrando || (role !== undefined && role !== existing[0].role)) {
       const { error: revokeError } = await supabase
         .from('sesiones_activas')
         .update({ revoked_at: new Date().toISOString() })

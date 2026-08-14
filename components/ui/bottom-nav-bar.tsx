@@ -148,12 +148,18 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                   // Menú en abanico tipo "+" de Google Drive: una pastilla
                   // por acción (no un solo botón), apiladas de abajo hacia
                   // arriba con entrada escalonada, sobre un fondo
-                  // oscurecido que dimensiona el resto de la pantalla.
+                  // oscurecido que dimensiona el resto de la pantalla. Sin
+                  // backdrop-blur: un blur a pantalla completa animando su
+                  // propia opacidad a la vez que 3-5 pastillas con spring
+                  // physics era la causa real de que este menú se sintiera
+                  // a los tirones — el oscurecido solo (sin blur) se ve
+                  // prácticamente igual y no fuerza recomponer toda la
+                  // pantalla en cada frame.
                   <motion.div
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                     className="fixed inset-0 z-[41]" onClick={() => setPopupKey(null)}
                   >
-                    <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px]" />
+                    <div className="absolute inset-0 bg-slate-950/55" />
                   </motion.div>
                 )}
               </AnimatePresence>
