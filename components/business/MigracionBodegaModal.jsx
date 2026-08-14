@@ -1,0 +1,255 @@
+import React, { useState, useRef } from 'react';
+import { Upload, Loader2, ShieldAlert, CheckCircle2, XCircle, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import Modal from '@/components/ui/Modal';
+import Button from '@/components/ui/Button';
+import { parseBodegaLegadaXlsx, agruparEntradasPorProtocolo, simularMigracion } from '@/lib/excel/bodegaMigracion';
+
+const LOTE_GRUPOS_ENTRADA = 10;
+const LOTE_FILAS_SALIDA = 100;
+
+function StatCard({ label, value, tone = 'neutral' }) {
+  const toneClass = {
+    neutral: 'text-slate-900 dark:text-white',
+    good: 'text-emerald-600 dark:text-emerald-400',
+    warn: 'text-amber-600 dark:text-amber-400',
+    bad: 'text-red-600 dark:text-red-400',
+  }[tone];
+  return (
+    <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5">
+      <p className={`text-2xl font-black leading-none ${toneClass}`}>{value}</p>
+      <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</p>
+    </div>
+  );
+}
+
+function CollapsibleList({ title, items, renderItem, tone }) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
+    <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-bold cursor-pointer ${tone === 'bad' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}
+      >
+        <span>{title} ({items.length})</span>
+        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+      </button>
+      {open && (
+        <div className="max-h-[280px] overflow-y-auto scrollbar-thin border-t border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+          {items.slice(0, 300).map((item, idx) => (
+            <div key={idx} className="px-3.5 py-2 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              {renderItem(item)}
+            </div>
+          ))}
+          {items.length > 300 && (
+            <div className="px-3.5 py-2 text-[11px] font-semibold text-slate-400">…y {items.length - 300} más.</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function MigracionBodegaModal({ open, onClose, showToast }) {
+  const fileInputRef = useRef(null);
+  const [parsing, setParsing] = useState(false);
+  const [datos, setDatos] = useState(null); // { entradas, salidas, controlStock }
+  const [simulacion, setSimulacion] = useState(null);
+  const [error, setError] = useState('');
+
+  const [migrando, setMigrando] = useState(false);
+  const [progreso, setProgreso] = useState(null); // { fase, hechos, total }
+  const [reporte, setReporte] = useState(null); // resumen final
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setParsing(true);
+    setError('');
+    setDatos(null);
+    setSimulacion(null);
+    setReporte(null);
+    try {
+      const parsed = await parseBodegaLegadaXlsx(file);
+      if (!parsed.diagnostico.entradaHeaderEncontrado && !parsed.diagnostico.salidaHeaderEncontrado) {
+        throw new Error('No se reconoció ninguna hoja de Entrada ni Salida en este archivo — revisá que tenga esas pestañas.');
+      }
+      setDatos(parsed);
+      setSimulacion(simularMigracion(parsed));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const handleConfirmar = async () => {
+    if (!datos) return;
+    setMigrando(true);
+    const grupos = agruparEntradasPorProtocolo(datos.entradas);
+    const resultadosEntrada = [];
+    setProgreso({ fase: 'Recepciones', hechos: 0, total: grupos.length });
+    for (let i = 0; i < grupos.length; i += LOTE_GRUPOS_ENTRADA) {
+      const lote = grupos.slice(i, i + LOTE_GRUPOS_ENTRADA);
+      try {
+        const res = await fetch('/api/migracion/bodega/entrada', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ grupos: lote }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al procesar el lote de recepciones');
+        resultadosEntrada.push(...(data.resultados || []));
+      } catch (err) {
+        setMigrando(false);
+        setProgreso(null);
+        showToast?.(`Se detuvo en el lote de recepciones ${i / LOTE_GRUPOS_ENTRADA + 1}: ${err.message}`, 'error');
+        return;
+      }
+      setProgreso({ fase: 'Recepciones', hechos: Math.min(i + LOTE_GRUPOS_ENTRADA, grupos.length), total: grupos.length });
+    }
+
+    const salidasValidas = datos.salidas; // el endpoint decide fila por fila si hay stock migrado suficiente
+    const resultadosSalida = [];
+    setProgreso({ fase: 'Despachos', hechos: 0, total: salidasValidas.length });
+    for (let i = 0; i < salidasValidas.length; i += LOTE_FILAS_SALIDA) {
+      const lote = salidasValidas.slice(i, i + LOTE_FILAS_SALIDA);
+      try {
+        const res = await fetch('/api/migracion/bodega/salida', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filas: lote }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al procesar el lote de despachos');
+        resultadosSalida.push(...(data.resultados || []));
+      } catch (err) {
+        setMigrando(false);
+        setProgreso(null);
+        showToast?.(`Recepciones migradas OK. Se detuvo en el lote de despachos ${i / LOTE_FILAS_SALIDA + 1}: ${err.message}`, 'error');
+        setReporte({
+          entradaOk: resultadosEntrada.filter((r) => r.ok).length,
+          entradaError: resultadosEntrada.filter((r) => !r.ok).length,
+          salidaOk: resultadosSalida.filter((r) => r.ok).length,
+          salidaError: resultadosSalida.filter((r) => !r.ok).length,
+          salidaErrores: resultadosSalida.filter((r) => !r.ok),
+          incompleto: true,
+        });
+        return;
+      }
+      setProgreso({ fase: 'Despachos', hechos: Math.min(i + LOTE_FILAS_SALIDA, salidasValidas.length), total: salidasValidas.length });
+    }
+
+    setMigrando(false);
+    setProgreso(null);
+    setReporte({
+      entradaOk: resultadosEntrada.filter((r) => r.ok).length,
+      entradaError: resultadosEntrada.filter((r) => !r.ok).length,
+      entradaErrores: resultadosEntrada.filter((r) => !r.ok),
+      salidaOk: resultadosSalida.filter((r) => r.ok).length,
+      salidaError: resultadosSalida.filter((r) => !r.ok).length,
+      salidaErrores: resultadosSalida.filter((r) => !r.ok),
+      incompleto: false,
+    });
+    showToast?.('Migración completa — revisá el reporte final.', 'success');
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={migrando ? () => {} : onClose}
+      title="Migración de bodega desde Excel"
+      subtitle="Reconstruye el historial real de recepciones y despachos a partir de una planilla legada (hojas Entrada/Salida/ControlStock)."
+    >
+      <div className="space-y-4 font-sans">
+        {!datos && (
+          <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+            <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.xlsm" className="hidden" onChange={handleFile} />
+            <Button onClick={() => fileInputRef.current?.click()} disabled={parsing} className="mx-auto">
+              {parsing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+              <span className="ml-1.5">{parsing ? 'Leyendo archivo…' : 'Elegir archivo .xlsx / .xlsm'}</span>
+            </Button>
+            {error && (
+              <p className="mt-3 flex items-center justify-center gap-1.5 text-xs font-bold text-red-600 dark:text-red-400">
+                <ShieldAlert size={14} /> {error}
+              </p>
+            )}
+          </div>
+        )}
+
+        {datos && simulacion && !migrando && !reporte && (
+          <>
+            <div className="rounded-xl border-2 border-blue-500/30 bg-blue-500/5 p-3 text-xs font-semibold text-blue-700 dark:text-blue-400">
+              Esto es una <strong>simulación</strong> — nada se guardó todavía. Revisá los números antes de confirmar.
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <StatCard label="Recepciones a crear" value={simulacion.totalRecepciones} />
+              <StatCard label="Líneas de entrada" value={simulacion.totalLineasEntrada} />
+              <StatCard label="Materiales únicos" value={simulacion.itemCodesUnicos} />
+              <StatCard label="Despachos migrables" value={simulacion.totalDespachosOk} tone="good" />
+              <StatCard label="Despachos sin stock" value={simulacion.totalDespachosFallidos} tone={simulacion.totalDespachosFallidos ? 'warn' : 'good'} />
+              <StatCard label="No calzan c/ ControlStock" value={simulacion.totalMismatches} tone={simulacion.totalMismatches ? 'warn' : 'good'} />
+            </div>
+
+            <CollapsibleList
+              title="Despachos que NO se van a crear (sin stock migrado suficiente)"
+              items={simulacion.despachosFallidos}
+              tone="warn"
+              renderItem={(d) => `${d.fecha} · ${d.itemCode || '(sin código)'} · ${d.descripcion || ''} · pidió ${d.cantidadSolicitada}, cubre ${d.cantidadCubierta} (faltan ${d.faltante})`}
+            />
+            <CollapsibleList
+              title="Materiales cuyo stock proyectado no calza con ControlStock"
+              items={simulacion.mismatches}
+              tone="warn"
+              renderItem={(m) => `${m.itemCode} · proyectado ${m.stockProyectado} vs. declarado ${m.stockDeclarado}`}
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => { setDatos(null); setSimulacion(null); }}>Elegir otro archivo</Button>
+              <Button onClick={handleConfirmar} className="bg-emerald-600 hover:bg-emerald-700">
+                Confirmar migración real
+              </Button>
+            </div>
+          </>
+        )}
+
+        {migrando && progreso && (
+          <div className="space-y-3 py-6 text-center">
+            <Loader2 size={28} className="mx-auto animate-spin text-blue-500" />
+            <p className="text-sm font-bold text-slate-900 dark:text-white">Migrando {progreso.fase.toLowerCase()}…</p>
+            <div className="mx-auto h-2 w-full max-w-sm overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div className="h-full bg-blue-500 transition-all" style={{ width: `${(progreso.hechos / Math.max(1, progreso.total)) * 100}%` }} />
+            </div>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{progreso.hechos} / {progreso.total} — no cierres esta ventana.</p>
+          </div>
+        )}
+
+        {reporte && (
+          <div className="space-y-3">
+            <div className={`rounded-xl border-2 p-3 text-xs font-bold ${reporte.incompleto ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'}`}>
+              {reporte.incompleto ? <AlertTriangle size={14} className="inline mr-1.5" /> : <CheckCircle2 size={14} className="inline mr-1.5" />}
+              {reporte.incompleto ? 'Migración incompleta — se cortó a mitad de camino.' : 'Migración terminada.'}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <StatCard label="Recepciones creadas" value={reporte.entradaOk} tone="good" />
+              <StatCard label="Recepciones con error" value={reporte.entradaError} tone={reporte.entradaError ? 'bad' : 'good'} />
+              <StatCard label="Despachos creados" value={reporte.salidaOk} tone="good" />
+              <StatCard label="Despachos con error" value={reporte.salidaError} tone={reporte.salidaError ? 'bad' : 'good'} />
+            </div>
+            {!!reporte.entradaErrores?.length && (
+              <CollapsibleList title="Errores en recepciones" items={reporte.entradaErrores} tone="bad" renderItem={(r) => `${r.clientRequestId}: ${r.error}`} />
+            )}
+            {!!reporte.salidaErrores?.length && (
+              <CollapsibleList title="Errores en despachos" items={reporte.salidaErrores} tone="bad" renderItem={(r) => `${r.fila?.fecha} · ${r.fila?.itemCode}: ${r.error}`} />
+            )}
+            <div className="flex justify-end pt-2">
+              <Button variant="secondary" onClick={onClose}>Cerrar</Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

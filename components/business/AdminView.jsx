@@ -3,10 +3,11 @@ import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, FileUp,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
+import MigracionBodegaModal from './MigracionBodegaModal';
 import TextInput from '@/components/ui/TextInput';
 import SearchInput from '@/components/ui/SearchInput';
 import Button from '@/components/ui/Button';
@@ -212,6 +213,7 @@ function AdminView({
   // recarga al abrir el modal o con el botón manual, mismo criterio que
   // el resto de Administración.
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
+  const [showMigracionModal, setShowMigracionModal] = useState(false);
   const [accesos, setAccesos] = useState([]);
   const [accesosLoading, setAccesosLoading] = useState(false);
   const [accesosGeoMigrated, setAccesosGeoMigrated] = useState(true);
@@ -1273,6 +1275,9 @@ function AdminView({
               >
                 <RefreshCw size={15} className={usersLoading ? 'animate-spin' : ''} />
               </button>
+              <Button variant="secondary" size="md" icon={FileUp} onClick={() => setShowMigracionModal(true)} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
+                Migración de bodega
+              </Button>
               <Button variant="secondary" size="md" icon={ArrowDownToLine} onClick={handleExportUsers} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
                 Exportar
               </Button>
@@ -1461,6 +1466,14 @@ function AdminView({
             </>
           )}
         </div>
+      )}
+
+      {showMigracionModal && (
+        <MigracionBodegaModal
+          open={showMigracionModal}
+          onClose={() => setShowMigracionModal(false)}
+          showToast={showToast}
+        />
       )}
 
       {sessionsModalOpen && (
