@@ -146,9 +146,11 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
     setProgreso(null);
     setReporte({
       entradaOk: resultadosEntrada.filter((r) => r.ok).length,
+      entradaIdempotente: resultadosEntrada.filter((r) => r.ok && r.idempotent).length,
       entradaError: resultadosEntrada.filter((r) => !r.ok).length,
       entradaErrores: resultadosEntrada.filter((r) => !r.ok),
       salidaOk: resultadosSalida.filter((r) => r.ok).length,
+      salidaYaMigrada: resultadosSalida.filter((r) => r.ok && r.yaMigrada).length,
       salidaError: resultadosSalida.filter((r) => !r.ok).length,
       salidaErrores: resultadosSalida.filter((r) => !r.ok),
       incompleto: false,
@@ -182,22 +184,23 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
         {datos && simulacion && !migrando && !reporte && (
           <>
             <div className="rounded-xl border-2 border-blue-500/30 bg-blue-500/5 p-3 text-xs font-semibold text-blue-700 dark:text-blue-400">
-              Esto es una <strong>simulación</strong> — nada se guardó todavía. Revisá los números antes de confirmar.
+              Esto es una <strong>simulación</strong> — nada se guardó todavía. Se va a cargar el 100% del historial: los despachos sin stock migrado suficiente igual se crean y quedan en negativo (visible en Materiales), no se descartan.
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <StatCard label="Recepciones a crear" value={simulacion.totalRecepciones} />
               <StatCard label="Líneas de entrada" value={simulacion.totalLineasEntrada} />
               <StatCard label="Materiales únicos" value={simulacion.itemCodesUnicos} />
-              <StatCard label="Despachos migrables" value={simulacion.totalDespachosOk} tone="good" />
-              <StatCard label="Despachos sin stock" value={simulacion.totalDespachosFallidos} tone={simulacion.totalDespachosFallidos ? 'warn' : 'good'} />
+              <StatCard label="Despachos totales" value={simulacion.totalDespachos} />
+              <StatCard label="Con descuadre (quedan en negativo)" value={simulacion.totalDespachosConDescuadre} tone={simulacion.totalDespachosConDescuadre ? 'warn' : 'good'} />
+              <StatCard label="Ítems placeholder a crear" value={simulacion.totalPlaceholdersNecesarios} tone={simulacion.totalPlaceholdersNecesarios ? 'warn' : 'good'} />
               <StatCard label="No calzan c/ ControlStock" value={simulacion.totalMismatches} tone={simulacion.totalMismatches ? 'warn' : 'good'} />
             </div>
 
             <CollapsibleList
-              title="Despachos que NO se van a crear (sin stock migrado suficiente)"
-              items={simulacion.despachosFallidos}
+              title="Despachos que van a dejar stock negativo (sin suficiente entrada migrada)"
+              items={simulacion.despachosConDescuadre}
               tone="warn"
-              renderItem={(d) => `${d.fecha} · ${d.itemCode || '(sin código)'} · ${d.descripcion || ''} · pidió ${d.cantidadSolicitada}, cubre ${d.cantidadCubierta} (faltan ${d.faltante})`}
+              renderItem={(d) => `${d.fecha} · ${d.itemCode || '(sin código)'} · ${d.descripcion || ''} · pidió ${d.cantidadSolicitada}, cubre ${d.cantidadCubierta} (${d.faltante} quedan en negativo)`}
             />
             <CollapsibleList
               title="Materiales cuyo stock proyectado no calza con ControlStock"
@@ -205,7 +208,6 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
               tone="warn"
               renderItem={(m) => `${m.itemCode} · proyectado ${m.stockProyectado} vs. declarado ${m.stockDeclarado}`}
             />
-
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => { setDatos(null); setSimulacion(null); }}>Elegir otro archivo</Button>
               <Button onClick={handleConfirmar} className="bg-emerald-600 hover:bg-emerald-700">
@@ -234,8 +236,10 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <StatCard label="Recepciones creadas" value={reporte.entradaOk} tone="good" />
+              <StatCard label="...ya existían de antes" value={reporte.entradaIdempotente} />
               <StatCard label="Recepciones con error" value={reporte.entradaError} tone={reporte.entradaError ? 'bad' : 'good'} />
-              <StatCard label="Despachos creados" value={reporte.salidaOk} tone="good" />
+              <StatCard label="Despachos creados/OK" value={reporte.salidaOk} tone="good" />
+              <StatCard label="...ya migrados de antes" value={reporte.salidaYaMigrada} />
               <StatCard label="Despachos con error" value={reporte.salidaError} tone={reporte.salidaError ? 'bad' : 'good'} />
             </div>
             {!!reporte.entradaErrores?.length && (
