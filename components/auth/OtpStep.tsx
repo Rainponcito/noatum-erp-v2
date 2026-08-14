@@ -140,6 +140,12 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
         </div>
       )}
 
+      {/* autoComplete="one-time-code" en el primer casillero (antes) hacía
+          que algunos navegadores Android le metieran su propio chrome
+          nativo de "código por SMS" encima, pisando el borde/fondo
+          personalizados — el input funcionaba igual, pero se veía sin
+          casillero. El código llega por correo, no por SMS, así que ese
+          atributo no aportaba autocompletado real y era solo riesgo. */}
       <div className="flex items-center justify-center gap-3 sm:gap-4 mb-5 sm:mb-8" onPaste={handlePaste}>
         {digitos.map((d, i) => (
           <div key={i} className="relative size-14 sm:size-16">
@@ -147,14 +153,14 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
               ref={(el) => { inputsRef.current[i] = el }}
               type="text"
               inputMode="numeric"
-              autoComplete={i === 0 ? "one-time-code" : "off"}
+              autoComplete="off"
               maxLength={1}
               value={d}
               disabled={verificando}
               onChange={(e) => setDigito(i, e.target.value)}
               onKeyDown={(e) => handleKeyDown(i, e)}
               className={cn(
-                "relative z-10 size-14 sm:size-16 rounded-2xl border text-center text-[22px] sm:text-[26px] font-bold outline-none transition-all disabled:opacity-60",
+                "relative z-10 size-14 sm:size-16 rounded-2xl border text-center text-[22px] sm:text-[26px] font-bold outline-none transition-all appearance-none disabled:opacity-60",
                 theme === "dark"
                   ? "border-white/25 bg-white/[0.04] text-white focus:border-transparent"
                   : "border-[#cbd5e1] bg-transparent text-slate-900 focus:border-transparent"
