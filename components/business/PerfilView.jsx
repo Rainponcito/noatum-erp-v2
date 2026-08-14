@@ -1,8 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff } from 'lucide-react';
+import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
 import { roleLabel } from '@/lib/permissions';
 import { timeAgo } from '@/lib/helpers';
+import { NAV_ITEMS as SIDEBAR_NAV_ITEMS, GROUPS } from '@/components/Sidebar';
+import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
+import { reorderByKeys } from '@/lib/layoutOrder';
 
 const NAV_ITEMS = [
   { key: 'seguridad', label: 'Mi cuenta', icon: User },
@@ -40,6 +43,26 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
 
   const [knownAccounts, setKnownAccounts] = useState([]);
   const [switchingUsername, setSwitchingUsername] = useState(null);
+
+  // Reordenar el menú desde mobile (Soporte): mismo dato que el
+  // "Editar orden del menú" arrastrable del Sidebar de escritorio (ver
+  // LayoutConfigContext) — acá con flechas arriba/abajo en vez de
+  // arrastre, porque en una pantalla chica arrastrar es incómodo.
+  const { navOrder, canEdit, setNavOrder } = useLayoutConfigContext();
+  const orderedNavItems = reorderByKeys(SIDEBAR_NAV_ITEMS, navOrder);
+  const tabs = canEdit ? [...NAV_ITEMS, { key: 'menu', label: 'Menú', icon: ArrowUpDown }] : NAV_ITEMS;
+  const moveNavItem = (itemKey, direction) => {
+    const groupKey = orderedNavItems.find((i) => i.key === itemKey)?.group;
+    const groupIndices = orderedNavItems.reduce((acc, i, idx) => { if (i.group === groupKey) acc.push(idx); return acc; }, []);
+    const posInGroup = groupIndices.findIndex((idx) => orderedNavItems[idx].key === itemKey);
+    const swapPos = direction === 'up' ? posInGroup - 1 : posInGroup + 1;
+    if (swapPos < 0 || swapPos >= groupIndices.length) return;
+    const idxA = groupIndices[posInGroup];
+    const idxB = groupIndices[swapPos];
+    const newOrder = [...orderedNavItems];
+    [newOrder[idxA], newOrder[idxB]] = [newOrder[idxB], newOrder[idxA]];
+    setNavOrder(newOrder.map((i) => i.key));
+  };
 
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -287,7 +310,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
 
       {/* Tabs horizontales — solo mobile/tablet, donde un nav vertical no entra cómodo */}
       <div className="flex gap-2 overflow-x-auto rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg md:hidden">
-        {NAV_ITEMS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.key;
           return (
@@ -309,7 +332,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
             una tarjeta de avatar fija (el avatar vive dentro de "Mi
             cuenta", como en la pantalla de ajustes real de Discord). */}
         <nav className="hidden md:block md:sticky md:top-4 space-y-0.5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg">
-          {NAV_ITEMS.map((tab) => {
+          {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
             return (
@@ -770,6 +793,55 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                   No hay otras cuentas guardadas en este dispositivo.
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === 'menu' && canEdit && (
+            <div className="tab-transition-panel rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 sm:p-8 shadow-lg space-y-5">
+              <div className="flex items-center gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-4">
+                <ArrowUpDown className="text-blue-500" size={20} />
+                <div>
+                  <h3 className="text-md font-extrabold text-slate-900 dark:text-white">Orden del menú</h3>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Se aplica para todo el equipo, en cualquier dispositivo</p>
+                </div>
+              </div>
+
+              {GROUPS.map((g) => {
+                const groupItems = orderedNavItems.filter((i) => i.group === g.key);
+                if (groupItems.length === 0) return null;
+                return (
+                  <div key={g.key} className="space-y-1.5">
+                    <p className="px-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-450">{g.label}</p>
+                    {groupItems.map((item, idx) => {
+                      const Icon = item.icon;
+                      return (
+                        <div key={item.key} className="flex items-center gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5">
+                          <Icon size={16} className="shrink-0 text-slate-450" />
+                          <span className="min-w-0 flex-1 truncate text-xs font-bold text-slate-800 dark:text-slate-200">{item.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => moveNavItem(item.key, 'up')}
+                            disabled={idx === 0}
+                            aria-label={`Mover ${item.label} arriba`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 disabled:opacity-30 enabled:hover:bg-slate-100 dark:enabled:hover:bg-slate-900 enabled:cursor-pointer"
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveNavItem(item.key, 'down')}
+                            disabled={idx === groupItems.length - 1}
+                            aria-label={`Mover ${item.label} abajo`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 disabled:opacity-30 enabled:hover:bg-slate-100 dark:enabled:hover:bg-slate-900 enabled:cursor-pointer"
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

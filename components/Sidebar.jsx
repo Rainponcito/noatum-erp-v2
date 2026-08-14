@@ -57,7 +57,7 @@ export const NAV_ITEMS = [
   { key: 'admin', label: 'Administración', icon: Settings2, group: 'sistema' },
 ];
 
-const GROUPS = [
+export const GROUPS = [
   { key: 'operaciones', label: 'Operaciones' },
   { key: 'preservacion', label: 'Preservación' },
   { key: 'reportes', label: 'Reportes y control' },
