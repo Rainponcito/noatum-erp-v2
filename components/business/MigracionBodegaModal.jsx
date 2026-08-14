@@ -158,6 +158,51 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
     showToast?.('Migración completa — revisá el reporte final.', 'success');
   };
 
+  // Backfill de comentarios para recepciones que YA existen (creadas
+  // antes de que el comentario por línea se incluyera en el payload) —
+  // no crea nada nuevo, solo actualiza recepcion_lineas.observaciones
+  // matcheando por contenido dentro de la misma recepción (ver
+  // app/api/migracion/bodega/comentarios/route.js). Mismo archivo,
+  // mismo agrupamiento por protocolo de siempre.
+  const handleAgregarComentarios = async () => {
+    if (!datos) return;
+    setMigrando(true);
+    const grupos = agruparEntradasPorProtocolo(datos.entradas);
+    const resultados = [];
+    setProgreso({ fase: 'Comentarios', hechos: 0, total: grupos.length });
+    for (let i = 0; i < grupos.length; i += LOTE_GRUPOS_ENTRADA) {
+      const lote = grupos.slice(i, i + LOTE_GRUPOS_ENTRADA);
+      try {
+        const res = await fetch('/api/migracion/bodega/comentarios', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ grupos: lote }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al procesar el lote de comentarios');
+        resultados.push(...(data.resultados || []));
+      } catch (err) {
+        setMigrando(false);
+        setProgreso(null);
+        showToast?.(`Se detuvo en el lote de comentarios ${i / LOTE_GRUPOS_ENTRADA + 1}: ${err.message}`, 'error');
+        return;
+      }
+      setProgreso({ fase: 'Comentarios', hechos: Math.min(i + LOTE_GRUPOS_ENTRADA, grupos.length), total: grupos.length });
+    }
+    setMigrando(false);
+    setProgreso(null);
+    const actualizadas = resultados.reduce((sum, r) => sum + (r.actualizadas || 0), 0);
+    const noEncontradas = resultados.filter((r) => !r.ok).length;
+    setReporte({
+      soloComentarios: true,
+      comentariosActualizados: actualizadas,
+      comentariosRecepcionesNoEncontradas: noEncontradas,
+      comentariosErrores: resultados.filter((r) => !r.ok),
+      incompleto: false,
+    });
+    showToast?.(`Comentarios actualizados en ${actualizadas} línea(s).`, 'success');
+  };
+
   return (
     <Modal
       open={open}
@@ -210,6 +255,9 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
             />
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => { setDatos(null); setSimulacion(null); }}>Elegir otro archivo</Button>
+              <Button variant="secondary" onClick={handleAgregarComentarios} title="Solo actualiza el comentario de recepciones que ya existen — no crea nada nuevo.">
+                Agregar comentarios a lo ya migrado
+              </Button>
               <Button onClick={handleConfirmar} className="bg-emerald-600 hover:bg-emerald-700">
                 Confirmar migración real
               </Button>
@@ -228,7 +276,25 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
           </div>
         )}
 
-        {reporte && (
+        {reporte && reporte.soloComentarios && (
+          <div className="space-y-3">
+            <div className="rounded-xl border-2 border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 size={14} className="inline mr-1.5" /> Comentarios actualizados.
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <StatCard label="Líneas con comentario agregado" value={reporte.comentariosActualizados} tone="good" />
+              <StatCard label="Recepciones no encontradas" value={reporte.comentariosRecepcionesNoEncontradas} tone={reporte.comentariosRecepcionesNoEncontradas ? 'warn' : 'good'} />
+            </div>
+            {!!reporte.comentariosErrores?.length && (
+              <CollapsibleList title="Sin actualizar" items={reporte.comentariosErrores} tone="warn" renderItem={(r) => `${r.clientRequestId}: ${r.motivo}`} />
+            )}
+            <div className="flex justify-end pt-2">
+              <Button variant="secondary" onClick={onClose}>Cerrar</Button>
+            </div>
+          </div>
+        )}
+
+        {reporte && !reporte.soloComentarios && (
           <div className="space-y-3">
             <div className={`rounded-xl border-2 p-3 text-xs font-bold ${reporte.incompleto ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'}`}>
               {reporte.incompleto ? <AlertTriangle size={14} className="inline mr-1.5" /> : <CheckCircle2 size={14} className="inline mr-1.5" />}
