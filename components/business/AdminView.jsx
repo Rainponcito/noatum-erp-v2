@@ -230,12 +230,15 @@ function AdminView({
     loadUserSessions(u.username);
   };
 
-  // Historial global de accesos (pestaña "Accesos"): quién entró, desde
-  // qué IP y con qué dispositivo, sin importar la cuenta — ver
-  // /api/auth/accesos. No se auto-refresca solo: se recarga al entrar a
-  // la pestaña o con el botón manual, mismo criterio que el resto de
-  // Administración (nada de polling corriendo de fondo sin que la
-  // persona lo esté mirando).
+  // Historial global de accesos: quién entró, desde qué IP y con qué
+  // dispositivo, sin importar la cuenta — ver /api/auth/accesos. Vive
+  // como modal (mismo look que el de "Sesiones" por usuario, ver más
+  // abajo) en vez de pestaña propia: es el mismo concepto que esa
+  // pantalla, solo sin filtrar a un usuario — separarlo en su propia
+  // pestaña era duplicar la idea de "Sesiones" con otro nombre. No se
+  // auto-refresca solo: se recarga al abrir el modal o con el botón
+  // manual, mismo criterio que el resto de Administración.
+  const [showAccesosModal, setShowAccesosModal] = useState(false);
   const [accesos, setAccesos] = useState([]);
   const [accesosLoading, setAccesosLoading] = useState(false);
 
@@ -251,6 +254,11 @@ function AdminView({
       setAccesosLoading(false);
     }
   }, []);
+
+  const handleOpenAccesos = () => {
+    setShowAccesosModal(true);
+    fetchAccesos();
+  };
 
   const handleRevokeUserSession = async (id) => {
     if (!sessionsModalUser) return;
@@ -320,10 +328,8 @@ function AdminView({
       fetchRules();
     } else if (activeTab === 'usuarios') {
       fetchUsers();
-    } else if (activeTab === 'accesos') {
-      fetchAccesos();
     }
-  }, [activeTab, fetchAccesos]);
+  }, [activeTab]);
 
   const handleOpenAddUser = () => {
     setUserForm({ username: '', name: '', role: 'operador', password: '', email: '' });
@@ -686,7 +692,6 @@ function AdminView({
             { key: 'validaciones', label: 'Reglas', icon: ShieldCheck, count: rules.length },
             { key: 'catalogos', label: 'Catálogos', icon: FolderKanban },
             { key: 'usuarios', label: 'Usuarios', icon: Users, count: usersList.length },
-            { key: 'accesos', label: 'Accesos', icon: Globe },
             { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -1302,6 +1307,9 @@ function AdminView({
               >
                 <RefreshCw size={15} className={usersLoading ? 'animate-spin' : ''} />
               </button>
+              <Button variant="secondary" size="md" icon={Globe} onClick={handleOpenAccesos} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
+                Accesos
+              </Button>
               <Button variant="secondary" size="md" icon={ArrowDownToLine} onClick={handleExportUsers} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
                 Exportar
               </Button>
@@ -1492,69 +1500,73 @@ function AdminView({
         </div>
       )}
 
-      {activeTab === 'accesos' && (
-        <div className="tab-transition-panel space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              Quién inició sesión, desde qué IP y con qué dispositivo — de cualquier cuenta, sin importar si la sesión sigue abierta.
-            </p>
-            <button
-              type="button"
-              onClick={fetchAccesos}
-              disabled={accesosLoading}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 transition hover:bg-slate-100 dark:hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-            >
-              {accesosLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-              <span>Actualizar</span>
-            </button>
-          </div>
-
-          {accesosLoading && accesos.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 py-14 text-xs font-bold text-slate-500 dark:text-slate-400">
-              <Loader2 size={16} className="animate-spin" />
-              Cargando accesos...
+      {showAccesosModal && (
+        <Modal
+          open={showAccesosModal}
+          onClose={() => setShowAccesosModal(false)}
+          title="Accesos"
+          subtitle="Quién inició sesión, desde qué IP y con qué dispositivo — todas las cuentas, sin importar si la sesión sigue abierta."
+        >
+          <div className="space-y-4 font-sans">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={fetchAccesos}
+                disabled={accesosLoading}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 transition hover:bg-slate-100 dark:hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              >
+                {accesosLoading ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                <span>Actualizar</span>
+              </button>
             </div>
-          ) : accesos.length > 0 ? (
-            <div className="space-y-2 max-h-[560px] overflow-y-auto scrollbar-thin pr-1">
-              {accesos.map((a) => {
-                const isMobileDevice = /android|ios/i.test(a.dispositivo || '');
-                const DeviceIcon = isMobileDevice ? Smartphone : Monitor;
-                return (
-                  <div key={a.id} className="flex flex-col gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <UserAvatar u={{ name: a.name, username: a.username, avatar: a.avatar }} size="sm" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{a.name}</p>
-                          {a.role && <RoleBadge role={a.role} />}
+
+            {accesosLoading && accesos.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-14 text-xs font-bold text-slate-500 dark:text-slate-400">
+                <Loader2 size={16} className="animate-spin" />
+                Cargando accesos...
+              </div>
+            ) : accesos.length > 0 ? (
+              <div className="space-y-2 max-h-[420px] overflow-y-auto scrollbar-thin pr-1">
+                {accesos.map((a) => {
+                  const isMobileDevice = /android|ios|iphone|ipad|ipod/i.test(a.dispositivo || '');
+                  const DeviceIcon = isMobileDevice ? Smartphone : Monitor;
+                  return (
+                    <div key={a.id} className="flex flex-col gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <UserAvatar u={{ name: a.name, username: a.username, avatar: a.avatar }} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{a.name}</p>
+                            {a.role && <RoleBadge role={a.role} />}
+                          </div>
+                          <p className="truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">@{a.username}</p>
                         </div>
-                        <p className="truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">@{a.username}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 sm:justify-end">
+                        <span className="flex items-center gap-1"><DeviceIcon size={12} />{a.dispositivo}</span>
+                        {a.ip && (
+                          <span className="flex items-center gap-1">
+                            <MapPin size={12} />
+                            {a.ip}
+                            {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1"><Clock size={12} />{timeAgo(a.createdAt)}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${a.activa ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
+                          {a.activa ? 'Activa' : 'Cerrada'}
+                        </span>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 sm:justify-end">
-                      <span className="flex items-center gap-1"><DeviceIcon size={12} />{a.dispositivo}</span>
-                      {a.ip && (
-                        <span className="flex items-center gap-1">
-                          <MapPin size={12} />
-                          {a.ip}
-                          {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
-                        </span>
-                      )}
-                      <span className="flex items-center gap-1"><Clock size={12} />{timeAgo(a.createdAt)}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${a.activa ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
-                        {a.activa ? 'Activa' : 'Cerrada'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-              Todavía no hay accesos registrados.
-            </div>
-          )}
-        </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                Todavía no hay accesos registrados.
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
 
       {!!sessionsModalUser && (

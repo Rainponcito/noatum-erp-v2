@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
+import { parseDispositivo } from '@/lib/auth/sessions';
 
 // Lista las sesiones activas (revoked_at is null) de la cuenta que está
 // pidiendo — nunca de otra: el filtro por username viene siempre de
@@ -13,7 +14,7 @@ export async function GET() {
   try {
     const { data, error } = await auth.supabase
       .from('sesiones_activas')
-      .select('id, session_id, dispositivo, ip, created_at, last_active_at')
+      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at')
       .eq('username', auth.user.username)
       .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
@@ -25,7 +26,11 @@ export async function GET() {
 
     const sessions = (data || []).map((row) => ({
       id: row.id,
-      dispositivo: row.dispositivo || 'Dispositivo desconocido',
+      // Recalculado desde el user_agent guardado, no el texto fijo que
+      // haya quedado en `dispositivo` al momento del login — así una
+      // corrección al detector (ver parseDispositivo) se ve reflejada
+      // también en sesiones viejas, sin tocar la base de datos.
+      dispositivo: row.user_agent ? parseDispositivo(row.user_agent) : (row.dispositivo || 'Dispositivo desconocido'),
       ip: row.ip,
       createdAt: row.created_at,
       lastActiveAt: row.last_active_at,

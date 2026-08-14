@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
+import { parseDispositivo } from '@/lib/auth/sessions';
 
 const LIMIT = 150;
 
@@ -28,10 +29,10 @@ export async function GET() {
     // vuelta a la consulta sin esas 3 columnas en vez de mostrar el
     // historial completo vacío.
     let { data: rows, error } = await baseQuery()
-      .select('id, username, dispositivo, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais');
+      .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais');
     if (error) {
       ({ data: rows, error } = await baseQuery()
-        .select('id, username, dispositivo, ip, created_at, last_active_at, revoked_at'));
+        .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at'));
     }
     // Tabla todavía no migrada en este ambiente: historial vacío, no un error.
     if (error) return NextResponse.json({ accesos: [] });
@@ -50,7 +51,7 @@ export async function GET() {
         name: u?.name || r.username,
         role: u?.role || null,
         avatar: u?.avatar || null,
-        dispositivo: r.dispositivo || 'Dispositivo desconocido',
+        dispositivo: r.user_agent ? parseDispositivo(r.user_agent) : (r.dispositivo || 'Dispositivo desconocido'),
         ip: r.ip || null,
         ciudad: r.geo_ciudad || null,
         region: r.geo_region || null,

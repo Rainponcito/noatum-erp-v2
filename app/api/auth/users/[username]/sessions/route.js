@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
+import { parseDispositivo } from '@/lib/auth/sessions';
 
 // Ver y cerrar remotamente las sesiones de CUALQUIER usuario — exclusivo
 // de Soporte (Admin ya no entra acá, a propósito). Reutiliza la misma
@@ -22,7 +23,7 @@ export async function GET(request, { params }) {
 
     const { data, error } = await auth.supabase
       .from('sesiones_activas')
-      .select('id, session_id, dispositivo, ip, created_at, last_active_at')
+      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at')
       .eq('username', cleanUsername)
       .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
@@ -32,7 +33,7 @@ export async function GET(request, { params }) {
 
     const sessions = (data || []).map((row) => ({
       id: row.id,
-      dispositivo: row.dispositivo || 'Dispositivo desconocido',
+      dispositivo: row.user_agent ? parseDispositivo(row.user_agent) : (row.dispositivo || 'Dispositivo desconocido'),
       ip: row.ip,
       createdAt: row.created_at,
       lastActiveAt: row.last_active_at,
