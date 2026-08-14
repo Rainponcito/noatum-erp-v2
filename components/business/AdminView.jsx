@@ -3,7 +3,7 @@ import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, Globe,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
@@ -203,44 +203,18 @@ function AdminView({
     exportToExcel(data, 'noatum_usuarios_export.xls', headers);
   };
 
-  // Sesiones activas de un usuario cualquiera, vistas desde Administración
-  // (endpoint /api/auth/users/[username]/sessions, exclusivo de admin).
-  const [sessionsModalUser, setSessionsModalUser] = useState(null);
-  const [userSessions, setUserSessions] = useState([]);
-  const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [revokingSessionId, setRevokingSessionId] = useState(null);
-  const [revokingAllSessions, setRevokingAllSessions] = useState(false);
-
-  const loadUserSessions = useCallback(async (username) => {
-    setSessionsLoading(true);
-    try {
-      const res = await fetch(`/api/auth/users/${encodeURIComponent(username)}/sessions`);
-      const data = await res.json();
-      if (res.ok) setUserSessions(data.sessions || []);
-    } catch (err) {
-      console.error('Error fetching user sessions:', err);
-    } finally {
-      setSessionsLoading(false);
-    }
-  }, []);
-
-  const handleOpenSessions = (u) => {
-    setSessionsModalUser(u);
-    setUserSessions([]);
-    loadUserSessions(u.username);
-  };
-
-  // Historial global de accesos: quién entró, desde qué IP y con qué
-  // dispositivo, sin importar la cuenta — ver /api/auth/accesos. Vive
-  // como modal (mismo look que el de "Sesiones" por usuario, ver más
-  // abajo) en vez de pestaña propia: es el mismo concepto que esa
-  // pantalla, solo sin filtrar a un usuario — separarlo en su propia
-  // pestaña era duplicar la idea de "Sesiones" con otro nombre. No se
-  // auto-refresca solo: se recarga al abrir el modal o con el botón
-  // manual, mismo criterio que el resto de Administración.
-  const [showAccesosModal, setShowAccesosModal] = useState(false);
+  // "Sesiones": historial global de accesos, quién entró, desde qué IP y
+  // con qué dispositivo — TODAS las cuentas, no una sola (ver
+  // /api/auth/accesos). Se abre desde el botón de cualquier fila de
+  // Usuarios (mismo gesto de siempre — "Ver sesiones activas"), pero ya
+  // no filtra a esa persona: es un único listado global, mismo modal
+  // para cualquier fila que lo dispare. No se auto-refresca solo: se
+  // recarga al abrir el modal o con el botón manual, mismo criterio que
+  // el resto de Administración.
+  const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
   const [accesos, setAccesos] = useState([]);
   const [accesosLoading, setAccesosLoading] = useState(false);
+  const [revokingSessionId, setRevokingSessionId] = useState(null);
 
   const fetchAccesos = useCallback(async () => {
     setAccesosLoading(true);
@@ -255,40 +229,28 @@ function AdminView({
     }
   }, []);
 
-  const handleOpenAccesos = () => {
-    setShowAccesosModal(true);
+  const handleOpenSessions = () => {
+    setSessionsModalOpen(true);
     fetchAccesos();
   };
 
-  const handleRevokeUserSession = async (id) => {
-    if (!sessionsModalUser) return;
-    setRevokingSessionId(id);
+  // Cierra UNA fila puntual (puede ser de cualquier cuenta, no solo la
+  // que abrió el modal) — el endpoint ya recibe el username de la fila
+  // en la URL, no de quién está mirando. No se saca de la lista: se dan
+  // vuelta el badge a "Cerrada", porque esto es un registro histórico,
+  // no solo "sesiones activas ahora".
+  const handleRevokeAccesoSession = async (row) => {
+    setRevokingSessionId(row.id);
     try {
-      const res = await fetch(`/api/auth/users/${encodeURIComponent(sessionsModalUser.username)}/sessions?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(row.username)}/sessions?id=${row.id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo cerrar esa sesión.');
-      setUserSessions((prev) => prev.filter((s) => s.id !== id));
+      setAccesos((prev) => prev.map((a) => (a.id === row.id ? { ...a, activa: false } : a)));
       showToast?.('Sesión cerrada.');
     } catch (err) {
       showToast?.(err.message, 'error');
     } finally {
       setRevokingSessionId(null);
-    }
-  };
-
-  const handleRevokeAllUserSessions = async () => {
-    if (!sessionsModalUser) return;
-    setRevokingAllSessions(true);
-    try {
-      const res = await fetch(`/api/auth/users/${encodeURIComponent(sessionsModalUser.username)}/sessions`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudieron cerrar las sesiones.');
-      setUserSessions([]);
-      showToast?.(`Se cerraron todas las sesiones de @${sessionsModalUser.username}.`);
-    } catch (err) {
-      showToast?.(err.message, 'error');
-    } finally {
-      setRevokingAllSessions(false);
     }
   };
 
@@ -1307,9 +1269,6 @@ function AdminView({
               >
                 <RefreshCw size={15} className={usersLoading ? 'animate-spin' : ''} />
               </button>
-              <Button variant="secondary" size="md" icon={Globe} onClick={handleOpenAccesos} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
-                Accesos
-              </Button>
               <Button variant="secondary" size="md" icon={ArrowDownToLine} onClick={handleExportUsers} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
                 Exportar
               </Button>
@@ -1430,9 +1389,9 @@ function AdminView({
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
-                              onClick={() => handleOpenSessions(u)}
+                              onClick={handleOpenSessions}
                               className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-blue-500/10 hover:text-blue-600 dark:hover:text-blue-400 transition cursor-pointer text-slate-600 dark:text-slate-400"
-                              title="Ver sesiones activas"
+                              title="Ver sesiones"
                             >
                               <Monitor size={14} />
                             </button>
@@ -1475,7 +1434,7 @@ function AdminView({
                       <RoleBadge role={u.role} />
                     </div>
                     <div className="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-800/80 pt-3">
-                      <Button variant="secondary" size="sm" icon={Monitor} onClick={() => handleOpenSessions(u)} className="flex-1">
+                      <Button variant="secondary" size="sm" icon={Monitor} onClick={handleOpenSessions} className="flex-1">
                         Sesiones
                       </Button>
                       <Button variant="secondary" size="sm" icon={Pencil} onClick={() => handleOpenEditUser(u)} className="flex-1">
@@ -1500,11 +1459,11 @@ function AdminView({
         </div>
       )}
 
-      {showAccesosModal && (
+      {sessionsModalOpen && (
         <Modal
-          open={showAccesosModal}
-          onClose={() => setShowAccesosModal(false)}
-          title="Accesos"
+          open={sessionsModalOpen}
+          onClose={() => setSessionsModalOpen(false)}
+          title="Sesiones"
           subtitle="Quién inició sesión, desde qué IP y con qué dispositivo — todas las cuentas, sin importar si la sesión sigue abierta."
         >
           <div className="space-y-4 font-sans">
@@ -1523,13 +1482,14 @@ function AdminView({
             {accesosLoading && accesos.length === 0 ? (
               <div className="flex items-center justify-center gap-2 py-14 text-xs font-bold text-slate-500 dark:text-slate-400">
                 <Loader2 size={16} className="animate-spin" />
-                Cargando accesos...
+                Cargando sesiones...
               </div>
             ) : accesos.length > 0 ? (
               <div className="space-y-2 max-h-[420px] overflow-y-auto scrollbar-thin pr-1">
                 {accesos.map((a) => {
                   const isMobileDevice = /android|ios|iphone|ipad|ipod/i.test(a.dispositivo || '');
                   const DeviceIcon = isMobileDevice ? Smartphone : Monitor;
+                  const revoking = revokingSessionId === a.id;
                   return (
                     <div key={a.id} className="flex flex-col gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex min-w-0 items-center gap-3">
@@ -1540,105 +1500,42 @@ function AdminView({
                             {a.role && <RoleBadge role={a.role} />}
                           </div>
                           <p className="truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">@{a.username}</p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 sm:justify-end">
-                        <span className="flex items-center gap-1"><DeviceIcon size={12} />{a.dispositivo}</span>
-                        {a.ip && (
-                          <span className="flex items-center gap-1">
-                            <MapPin size={12} />
-                            {a.ip}
-                            {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1"><Clock size={12} />{timeAgo(a.createdAt)}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${a.activa ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
-                          {a.activa ? 'Activa' : 'Cerrada'}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-                Todavía no hay accesos registrados.
-              </div>
-            )}
-          </div>
-        </Modal>
-      )}
-
-      {!!sessionsModalUser && (
-        <Modal
-          open={!!sessionsModalUser}
-          onClose={() => setSessionsModalUser(null)}
-          title={`Sesiones de @${sessionsModalUser.username}`}
-          subtitle="Dispositivos donde esta cuenta tiene una sesión iniciada actualmente."
-        >
-          <div className="space-y-4 font-sans">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <UserAvatar u={sessionsModalUser} size="sm" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{sessionsModalUser.name}</p>
-                  <RoleBadge role={sessionsModalUser.role} />
-                </div>
-              </div>
-              {userSessions.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleRevokeAllUserSessions}
-                  disabled={revokingAllSessions}
-                  className="flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                >
-                  {revokingAllSessions ? <Loader2 size={13} className="animate-spin" /> : <ShieldOff size={13} />}
-                  <span>Cerrar todas</span>
-                </button>
-              )}
-            </div>
-
-            {sessionsLoading ? (
-              <div className="flex items-center justify-center gap-2 py-10 text-xs font-bold text-slate-500 dark:text-slate-400">
-                <Loader2 size={16} className="animate-spin" />
-                Cargando sesiones...
-              </div>
-            ) : userSessions.length > 0 ? (
-              <div className="space-y-2 max-h-[360px] overflow-y-auto scrollbar-thin pr-1">
-                {userSessions.map((s) => {
-                  const isMobileDevice = /android|ios/i.test(s.dispositivo || '');
-                  const DeviceIcon = isMobileDevice ? Smartphone : Monitor;
-                  const revoking = revokingSessionId === s.id;
-                  return (
-                    <div key={s.id} className="flex flex-col gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                          <DeviceIcon size={18} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{s.dispositivo}</p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(s.lastActiveAt)}</span>
-                            {s.ip && <span className="flex items-center gap-1"><MapPin size={11} />{s.ip}</span>}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            <span className="flex items-center gap-1"><DeviceIcon size={11} />{a.dispositivo}</span>
+                            {a.ip && (
+                              <span className="flex items-center gap-1">
+                                <MapPin size={11} />
+                                {a.ip}
+                                {[a.ciudad, a.pais].filter(Boolean).length > 0 && ` · ${[a.ciudad, a.pais].filter(Boolean).join(', ')}`}
+                              </span>
+                            )}
+                            <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(a.createdAt)}</span>
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRevokeUserSession(s.id)}
-                        disabled={revoking}
-                        className="flex shrink-0 items-center gap-1.5 self-end rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer sm:self-auto"
-                      >
-                        {revoking ? <Loader2 size={13} className="animate-spin" /> : <ShieldX size={13} />}
-                        <span>Cerrar sesión</span>
-                      </button>
+                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${a.activa ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
+                          {a.activa ? 'Activa' : 'Cerrada'}
+                        </span>
+                        {a.activa && (
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeAccesoSession(a)}
+                            disabled={revoking}
+                            className="flex items-center gap-1.5 rounded-lg border-2 border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-bold text-red-600 dark:text-red-400 transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                          >
+                            {revoking ? <Loader2 size={13} className="animate-spin" /> : <ShieldX size={13} />}
+                            <span>Cerrar sesión</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
             ) : (
               <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-                No hay sesiones activas registradas para este usuario.
+                Todavía no hay sesiones registradas.
               </div>
             )}
           </div>
