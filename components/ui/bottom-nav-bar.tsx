@@ -234,7 +234,13 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
         {moreOpen && (
           <div className="fixed inset-0 z-50 md:hidden">
             <motion.button aria-label="Cerrar menú" className="absolute inset-0 bg-slate-950/70" onClick={() => setMoreOpen(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-            <motion.section initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 320 }}
+            {/* Antes usaba una spring (recalcula la posición con física
+                cada frame) para entrar — sobre 10 tarjetas montándose de
+                golpe se sentía a los tirones. Un tween simple con
+                easing es una sola interpolación por frame, mucho más
+                liviano, y para una hoja que sube desde abajo no se nota
+                la diferencia de "sensación". */}
+            <motion.section initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "tween", duration: 0.22, ease: "easeOut" }}
               drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
               onDragEnd={(_e, info) => { if (info.offset.y > 90 || info.velocity.y > 500) setMoreOpen(false); }}
               className="absolute inset-x-0 bottom-0 touch-none rounded-t-3xl border-t border-slate-700 bg-slate-900 p-4 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl">
@@ -248,7 +254,7 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                   <button key={item.key} onClick={() => navigate(item.key)} className={cn("relative flex items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.96] active:duration-75 min-h-[44px]", active ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700")}>
                     <span className="grid h-9 w-9 place-items-center rounded-xl bg-slate-800"><Icon size={18} /></span><span className="text-xs font-semibold">{item.label}</span>
                     {itemBadge > 0 && (
-                      <span className="absolute -left-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold leading-none text-white shadow-lg">
+                      <span className="absolute left-1.5 top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-extrabold leading-none text-white shadow-lg">
                         {itemBadge > 9 ? "9+" : itemBadge}
                       </span>
                     )}
@@ -267,7 +273,7 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                         onClick={(e) => { e.stopPropagation(); setMoreOpen(false); requestQuickAction(item.key); navigate(item.key); }}
                         aria-label={itemQuickAction.label}
                         className={cn(
-                          "absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-white shadow-lg active:scale-90 transition-transform",
+                          "absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full text-white shadow-lg active:scale-90 transition-transform",
                           itemQuickAction.tone === "danger" ? "bg-rose-600" : "bg-blue-600",
                         )}
                       >
