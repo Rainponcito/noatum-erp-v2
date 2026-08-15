@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import LoadingScreen from '@/components/ui/LoadingScreen';
+import LoadTimingsOverlay from '@/components/ui/LoadTimingsOverlay';
 import { NoatumSplineLogin } from '@/components/auth/noatum-spline-login';
 import { AIAssistantProvider } from '@/components/ui/AIAssistantContext';
 import { QuickActionProvider } from '@/components/ui/QuickActionContext';
@@ -77,6 +78,7 @@ export default function App() {
     validaciones,
     loadError,
     showingCachedSnapshot,
+    loadTimings,
     refreshData
   } = useAppData();
 
@@ -336,15 +338,20 @@ export default function App() {
 
   if (!user) {
     return (
-      <NoatumSplineLogin
-        onLogin={login}
-        theme={theme}
-        toggleTheme={toggleTheme}
-      />
+      <>
+        <NoatumSplineLogin
+          onLogin={login}
+          theme={theme}
+          toggleTheme={toggleTheme}
+        />
+        <LoadTimingsOverlay timings={loadTimings} />
+      </>
     );
   }
 
   return (
+    <>
+    <LoadTimingsOverlay timings={loadTimings} />
     <OfflineProvider online={online} syncQueue={syncQueue} handleOfflineSave={handleOfflineSave} cancelQueuedTask={cancelQueuedTask}>
     <PresenceProvider enabled={!!user && online} user={user}>
     <ViewPresenceSync view={view} />
@@ -541,5 +548,6 @@ export default function App() {
     </LiveLocationProvider>
     </PresenceProvider>
     </OfflineProvider>
+    </>
   );
 }
