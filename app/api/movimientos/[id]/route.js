@@ -130,12 +130,51 @@ export async function DELETE(req, { params }) {
     const { error: evidErr } = await supabase.from('evidencias').delete().eq('recordId', id);
     if (evidErr) throw new Error(evidErr.message);
 
+    // Si esta Entrada era el único movimiento del material (nada más lo
+    // justifica: ni otra entrada que lo reabasteció, ni un despacho que ya
+    // se hizo con él), el material tampoco tiene motivo para seguir
+    // apareciendo en Materiales — se borra en cadena, igual que borrar el
+    // material desde Materiales ya borra sus movimientos. Si tiene un
+    // protocolo de preservación asociado (ON DELETE RESTRICT a propósito,
+    // ver items/[id]/route.js) se deja el material como está: ese registro
+    // de auditoría nunca debe desaparecer solo porque se borró un
+    // movimiento.
+    let itemTambienEliminado = false;
+    if (actual.tipo === 'Entrada' && actual.itemId) {
+      const { count: movsRestantes, error: countErr } = await supabase
+        .from('movimientos')
+        .select('id', { count: 'exact', head: true })
+        .eq('itemId', actual.itemId);
+      if (countErr) throw new Error(countErr.message);
+
+      if (!movsRestantes) {
+        const { data: protocolos, error: protoErr } = await supabase
+          .from('protocolos_preservacion')
+          .select('id')
+          .eq('item_id', actual.itemId);
+        if (protoErr) throw new Error(protoErr.message);
+
+        if (!(protocolos || []).length) {
+          const { error: ejeDelErr } = await supabase.from('ejecuciones').delete().eq('itemId', actual.itemId);
+          if (ejeDelErr) throw new Error(ejeDelErr.message);
+
+          const { error: fotoItemErr } = await supabase.from('fotos').delete().eq('tipo', 'item').eq('recordId', actual.itemId);
+          if (fotoItemErr) throw new Error(fotoItemErr.message);
+
+          const { error: itemDelErr } = await supabase.from('items').delete().eq('id', actual.itemId);
+          if (itemDelErr) throw new Error(itemDelErr.message);
+
+          itemTambienEliminado = true;
+        }
+      }
+    }
+
     await registrarAuditoria(
       supabase, usuario, 'Eliminó un movimiento',
-      `${id} · ${actual.tipo || ''} · cantidad ${actual.cantidad ?? '—'} · ${actual.detalle || ''} — copia completa guardada en movimientos_backup`
+      `${id} · ${actual.tipo || ''} · cantidad ${actual.cantidad ?? '—'} · ${actual.detalle || ''}${itemTambienEliminado ? ' · material sin más movimientos, eliminado también' : ''} — copia completa guardada en movimientos_backup`
     );
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, itemTambienEliminado, itemId: itemTambienEliminado ? actual.itemId : null });
   } catch (err) {
     return serverError(err, 'No se pudo eliminar el movimiento.');
   }
