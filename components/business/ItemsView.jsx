@@ -291,9 +291,16 @@ function ItemsView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let list = enriched.filter((s) => {
+      // Antes no incluía "observaciones" (donde vive el comentario de la
+      // recepción, ej. "LEACHPAD" para marcar a qué proyecto/área
+      // pertenece un material) ni "ubicación"/"itemCode" — una búsqueda
+      // por esos datos no encontraba nada aunque el material sí los
+      // tuviera cargados.
       if (q && !(String(s.item.descripcion || '').toLowerCase().includes(q) || String(displayNoatumCode(s.item)).toLowerCase().includes(q) ||
         String(s.item.tag || '').toLowerCase().includes(q) || String(s.item.proveedor || '').toLowerCase().includes(q) ||
-        String(s.item.recepcionCodigo || '').toLowerCase().includes(q) || String(s.item.guia || '').toLowerCase().includes(q))) return false;
+        String(s.item.recepcionCodigo || '').toLowerCase().includes(q) || String(s.item.guia || '').toLowerCase().includes(q) ||
+        String(s.item.observaciones || '').toLowerCase().includes(q) || String(s.item.ubicacion || '').toLowerCase().includes(q) ||
+        String(s.item.itemCode || '').toLowerCase().includes(q))) return false;
       if (filterEstado !== 'Todos') {
         if (filterEstado === 'Sin Protocolo') {
           if (s.estado !== 'Sin registro' && s.estado !== 'No aplica') return false;
