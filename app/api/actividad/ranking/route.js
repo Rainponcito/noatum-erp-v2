@@ -175,12 +175,16 @@ export async function GET(req) {
         A: { ...porTurno.A, total: totalDe(porTurno.A), puntos: puntosDe(porTurno.A) },
         B: { ...porTurno.B, total: totalDe(porTurno.B), puntos: puntosDe(porTurno.B) },
       },
+      // El desglose por tipo (A/B) va completo, no solo total/puntos —
+      // antes solo viajaba el agregado y el gráfico día a día no podía
+      // mostrar qué actividad generó esos puntos (¿fue una recepción?
+      // ¿un despacho? ¿carga/descarga de camión?), solo el total.
       porDia: Array.from(porDiaMap.values())
         .sort((a, b) => a.fecha.localeCompare(b.fecha))
         .map((d) => ({
           fecha: d.fecha,
-          A: { total: totalDe(d.A), puntos: puntosDe(d.A) },
-          B: { total: totalDe(d.B), puntos: puntosDe(d.B) },
+          A: { ...d.A, total: totalDe(d.A), puntos: puntosDe(d.A) },
+          B: { ...d.B, total: totalDe(d.B), puntos: puntosDe(d.B) },
         })),
     };
 

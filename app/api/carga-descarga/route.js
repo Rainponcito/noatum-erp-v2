@@ -26,7 +26,14 @@ export async function GET() {
     const hoyRows = (data || []).filter((r) => nowChile(new Date(r.created_at)).fecha === hoy);
     const carga = hoyRows.filter((r) => r.tipo === 'carga').length;
     const descarga = hoyRows.filter((r) => r.tipo === 'descarga').length;
-    return NextResponse.json({ fecha: hoy, carga, descarga });
+    // Lista real de lo registrado hoy (no solo el conteo) — "Actividad de
+    // esta sesión" en el cliente vivía SOLO en memoria del navegador y se
+    // perdía al recargar la página o abrir la app de nuevo. Con esto
+    // muestra lo que de verdad quedó guardado, más recientes primero.
+    const registros = hoyRows
+      .map((r) => ({ tipo: r.tipo, hora: nowChile(new Date(r.created_at)).hora.slice(0, 5) }))
+      .sort((a, b) => b.hora.localeCompare(a.hora));
+    return NextResponse.json({ fecha: hoy, carga, descarga, registros });
   } catch (err) {
     return serverError(err, 'No se pudo obtener el resumen de carga/descarga de hoy.');
   }

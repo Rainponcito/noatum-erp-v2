@@ -50,21 +50,37 @@ function fechaCorta(iso) {
   return `${d}/${m}`;
 }
 
+// dataKey es 'Turno A' / 'Turno B' — se necesita la letra sola para ir a
+// buscar el desglose por tipo de ese turno ese día (payload._raw.A/.B).
+const TURNO_KEY_A_LETRA = { 'Turno A': 'A', 'Turno B': 'B' };
+
 const DailyTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
     <div className="dashboard-chart-tooltip-glass p-2.5 text-xs">
       <p className="font-bold text-slate-800 dark:text-slate-200 mb-1.5">{label}</p>
-      <div className="space-y-1">
-        {payload.map((item) => (
-          <div key={item.dataKey} className="flex items-center gap-4 justify-between">
-            <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
-              {item.name}:
-            </span>
-            <span className="font-mono font-bold text-slate-900 dark:text-white">{item.value} pts</span>
-          </div>
-        ))}
+      <div className="space-y-2">
+        {payload.map((item) => {
+          const letra = TURNO_KEY_A_LETRA[item.dataKey];
+          const raw = letra ? item.payload?._raw?.[letra] : null;
+          const desglose = raw ? BREAKDOWN_CHIPS.filter((c) => raw[c.key] > 0) : [];
+          return (
+            <div key={item.dataKey}>
+              <div className="flex items-center gap-4 justify-between">
+                <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
+                  {item.name}:
+                </span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{item.value} pts</span>
+              </div>
+              {desglose.length > 0 && (
+                <div className="mt-0.5 pl-3 text-[10px] text-slate-450">
+                  {desglose.map((c) => `${c.label}: ${raw[c.key]}`).join(' · ')}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -168,7 +184,7 @@ export default function RankingView({ user }) {
   const porDia = data?.porDia || [];
   const porPersona = data?.porPersona;
   const sinActividad = !!porTurno && porTurno.A.total === 0 && porTurno.B.total === 0;
-  const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos }));
+  const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos, _raw: d }));
   const personaChartData = (porPersona || []).slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
 
   return (

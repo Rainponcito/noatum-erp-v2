@@ -15,7 +15,6 @@ export default function CargaDescargaView({ showToast }) {
   const [resumen, setResumen] = useState(null);
   const [loadingResumen, setLoadingResumen] = useState(true);
   const [registrando, setRegistrando] = useState(null); // 'carga' | 'descarga' | null
-  const [reciente, setReciente] = useState([]); // solo lo registrado en esta sesión, para dar feedback visual
 
   const cargarResumen = async () => {
     try {
@@ -30,13 +29,24 @@ export default function CargaDescargaView({ showToast }) {
 
   useEffect(() => { cargarResumen(); }, []);
 
+  // "Actividad de hoy" venía de un estado local (`reciente`) que solo
+  // vivía en esta pestaña — recargar la página o volver a abrir la app la
+  // dejaba vacía aunque los registros siguieran guardados. Ahora sale de
+  // `resumen.registros` (lo que el servidor realmente tiene guardado hoy
+  // para esta persona), así que sobrevive a cualquier recarga; acá solo
+  // se agrega la fila nueva al toque para que se sienta instantáneo,
+  // sin esperar el round-trip.
   const registrar = async (tipo) => {
     if (registrando) return;
     setRegistrando(tipo);
     try {
       await cargaDescargaService.registrar(tipo);
-      setResumen((r) => ({ ...(r || { carga: 0, descarga: 0 }), [tipo]: (r?.[tipo] || 0) + 1 }));
-      setReciente((prev) => [{ tipo, hora: nowChile().hora.slice(0, 5) }, ...prev].slice(0, 6));
+      const hora = nowChile().hora.slice(0, 5);
+      setResumen((r) => ({
+        ...(r || { carga: 0, descarga: 0, registros: [] }),
+        [tipo]: (r?.[tipo] || 0) + 1,
+        registros: [{ tipo, hora }, ...(r?.registros || [])],
+      }));
       showToast?.(tipo === 'carga' ? 'Carga de camión registrada.' : 'Descarga de camión registrada.', 'success');
     } catch (err) {
       showToast?.(err.message, 'error');
@@ -123,15 +133,17 @@ export default function CargaDescargaView({ showToast }) {
 
         <Card padding="p-5" rounded="rounded-2xl" className="flex flex-col border-slate-200 dark:border-slate-800 sm:col-span-2 lg:col-span-1">
           <p className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-450">
-            <Clock size={13} /> Actividad de esta sesión
+            <Clock size={13} /> Actividad de hoy
           </p>
-          {reciente.length === 0 ? (
+          {loadingResumen ? (
+            <div className="flex flex-1 items-center justify-center py-6 text-xs font-semibold text-slate-450">Cargando…</div>
+          ) : !resumen?.registros?.length ? (
             <div className="flex flex-1 items-center justify-center">
-              <EmptyState icon={Truck} title="Todavía nada registrado en esta sesión" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
+              <EmptyState icon={Truck} title="Todavía nada registrado hoy" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
             </div>
           ) : (
             <div className="space-y-2">
-              {reciente.map((r, i) => (
+              {resumen.registros.slice(0, 8).map((r, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/40 px-3 py-2">
                   <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${r.tipo === 'carga' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}`}>
                     {r.tipo === 'carga' ? <PackageMinus size={15} /> : <PackagePlus size={15} />}
