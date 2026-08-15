@@ -101,6 +101,14 @@ export async function POST(req) {
       if (msg.includes('VALIDATION_FAILED')) {
         return NextResponse.json({ error: msg.replace(/^.*VALIDATION_FAILED:\s*/, '') }, { status: 400 });
       }
+      // "cantidad" es integer en la base — una cantidad con decimales
+      // (ej. una planilla con "7449,30") rompe acá con un error de
+      // Postgres, no un VALIDATION_FAILED, y antes cualquiera de los dos
+      // caía en el mensaje genérico de más abajo sin decir cuál era el
+      // problema real.
+      if (msg.includes('invalid input syntax for type integer')) {
+        return NextResponse.json({ error: 'Una de las líneas tiene una cantidad con decimales — este sistema solo acepta cantidades enteras.' }, { status: 400 });
+      }
       throw new Error(msg);
     }
 

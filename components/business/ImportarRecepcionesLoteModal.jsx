@@ -79,7 +79,11 @@ export default function ImportarRecepcionesLoteModal({ open, onClose, showToast,
       proveedor: l.proveedor || '',
       tag: l.tag || '',
       itemCode: l.itemCode || '',
-      cantidad: Number(l.cantidad),
+      // La base solo acepta cantidades enteras (columna tipo integer) —
+      // una cantidad con decimales (ej. "7449,30") rechaza la recepción
+      // entera con un error genérico, sin decir por qué. Se redondea acá
+      // en vez de dejar que falle en silencio.
+      cantidad: Math.round(Number(l.cantidad)),
       unidad: l.unidad || 'UN',
       ubicacion: l.ubicacion || '',
       custodia: l.custodia || '',
