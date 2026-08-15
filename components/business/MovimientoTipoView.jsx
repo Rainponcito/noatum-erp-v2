@@ -483,12 +483,12 @@ function MovimientoTipoView({
     if (!file) return;
     setImportingRecepcion(true);
     try {
-      const lineas = await parseRecepcionLineasXlsx(file);
+      const { header, lineas } = await parseRecepcionLineasXlsx(file);
       if (!lineas.length) {
         showToast?.('El archivo no tiene filas con datos.', 'warning');
         return;
       }
-      onImportRecepcionExcel?.({ lineas });
+      onImportRecepcionExcel?.({ header, lineas });
     } catch (err) {
       showToast?.(err.message, 'error');
     } finally {
