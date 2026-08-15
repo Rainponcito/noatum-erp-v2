@@ -7,7 +7,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ChartPanel from '@/components/dashboard/ChartPanel';
 import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
-import { ROLES, roleLabel } from '@/lib/permissions';
+import { roleLabel } from '@/lib/permissions';
 
 const PERIODS = [
   { key: 'dia', label: 'Hoy' },
@@ -97,12 +97,14 @@ const PersonaTooltip = ({ active, payload }) => {
   );
 };
 
-function TurnoCard({ turno, stats, estado, leading, hideCargaDescarga }) {
+function TurnoCard({ turno, stats, estado, leading }) {
   const t = TURNOS[turno];
-  // Carga/Descarga es trabajo de operadores de grúa — a un operador de
-  // bodega normal, que nunca la hace, ese chip solo le suma ruido a un
-  // marcador que es de su propio equipo.
-  const chips = BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0 && !(hideCargaDescarga && c.key === 'cargaDescarga'));
+  // El desglose por tipo (recepciones, despachos, chequeos, carga/
+  // descarga, etc.) se ve completo para cualquier rol — es del equipo,
+  // no de una persona, así que no hay nada que ocultar acá. Lo único
+  // restringido es el detalle CON NOMBRE (porPersona, más abajo), que
+  // solo llega en la respuesta del servidor si quien pregunta es Soporte.
+  const chips = BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0);
   return (
     <Card padding="p-4 sm:p-5" rounded="rounded-2xl" shadow="shadow-none" className={`relative overflow-hidden border ${t.border} ${leading ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-950' : ''}`} style={leading ? { '--tw-ring-color': t.color } : undefined}>
       <div className="flex items-center gap-3">
@@ -140,7 +142,7 @@ function TurnoCard({ turno, stats, estado, leading, hideCargaDescarga }) {
 // cada acción se calcula solo por la fecha (ver ANCLA_TURNO_A en
 // app/api/actividad/ranking/route.js). El detalle nombre por nombre
 // sigue existiendo pero solo llega en la respuesta si quien pregunta es
-// Admin.
+// Soporte.
 export default function RankingView({ user }) {
   const [period, setPeriod] = useState('semana');
   const [data, setData] = useState(null);
@@ -226,8 +228,8 @@ export default function RankingView({ user }) {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} leading={porTurno.A.puntos > porTurno.B.puntos} hideCargaDescarga={user?.role === ROLES.OPERADOR} />
-            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} leading={porTurno.B.puntos > porTurno.A.puntos} hideCargaDescarga={user?.role === ROLES.OPERADOR} />
+            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} leading={porTurno.A.puntos > porTurno.B.puntos} />
+            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} leading={porTurno.B.puntos > porTurno.A.puntos} />
           </div>
 
           {dailyChartData.length > 1 && (
@@ -250,7 +252,7 @@ export default function RankingView({ user }) {
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
                 <Users2 size={16} className="text-slate-450" />
-                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Detalle por persona — solo vos lo ves, sos Admin</p>
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Detalle por persona — solo vos lo ves, sos Soporte</p>
               </div>
 
               {personaChartData.length > 0 && (

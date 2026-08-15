@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
+import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { nowChile, addDaysISO } from '@/lib/helpers';
@@ -189,8 +189,9 @@ export async function GET(req) {
     };
 
     // El detalle nombre por nombre solo viaja al cliente si quien pregunta
-    // es Admin — el resto del equipo solo ve el marcador por turno.
-    if (hasAdminAccess(auth.user.role)) {
+    // es Soporte — ni Admin lo ve. El resto del equipo (y Admin) solo ve
+    // el marcador por turno con su desglose por tipo, sin nombres.
+    if (auth.user.role === ROLES.SOPORTE) {
       respuesta.porPersona = Array.from(porPersonaMap.entries())
         .map(([username, s]) => {
           const u = usuariosByUsername.get(username);
