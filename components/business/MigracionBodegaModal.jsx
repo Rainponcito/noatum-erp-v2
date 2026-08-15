@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { Upload, Loader2, ShieldAlert, CheckCircle2, XCircle, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Upload, Loader2, ShieldAlert, CheckCircle2, XCircle, AlertTriangle, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { parseBodegaLegadaXlsx, agruparEntradasPorProtocolo, simularMigracion } from '@/lib/excel/bodegaMigracion';
 
 const LOTE_GRUPOS_ENTRADA = 10;
@@ -61,6 +62,58 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
   const [migrando, setMigrando] = useState(false);
   const [progreso, setProgreso] = useState(null); // { fase, hechos, total }
   const [reporte, setReporte] = useState(null); // resumen final
+
+  // Deshacer TODO lo que la migración creó hasta ahora (de cualquier
+  // proyecto), para volver a correrla de cero ahora que filtra solo
+  // Leach Pad — ver app/api/migracion/bodega/borrar-todo/route.js.
+  const [limpiando, setLimpiando] = useState(false);
+  const [limpieza, setLimpieza] = useState(null); // resumen del dry-run
+  const [confirmLimpiezaOpen, setConfirmLimpiezaOpen] = useState(false);
+
+  const handleRevisarLimpieza = async () => {
+    setLimpiando(true);
+    setLimpieza(null);
+    try {
+      const res = await fetch('/api/migracion/bodega/borrar-todo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo revisar qué se borraría');
+      setLimpieza(data.resumen);
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setLimpiando(false);
+    }
+  };
+
+  const handleConfirmarLimpieza = async () => {
+    setConfirmLimpiezaOpen(false);
+    setLimpiando(true);
+    try {
+      const res = await fetch('/api/migracion/bodega/borrar-todo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun: false }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo completar el borrado');
+      setLimpieza(null);
+      setDatos(null);
+      setSimulacion(null);
+      setReporte(null);
+      showToast?.(
+        `Borrado completo: ${data.resumen.recepciones} recepción(es), ${data.resumen.materialesEntrada + data.resumen.materialesPlaceholder} material(es) y ${data.resumen.movimientos} movimiento(s) eliminados. Ya podés migrar de nuevo desde 0.`,
+        'success'
+      );
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setLimpiando(false);
+    }
+  };
 
   const handleFile = async (e) => {
     const file = e.target.files?.[0];
@@ -211,6 +264,47 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
       subtitle="Reconstruye el historial real de recepciones y despachos a partir de una planilla legada (hojas Entrada/Salida/ControlStock)."
     >
       <div className="space-y-4 font-sans">
+        {!migrando && !reporte && (
+          <div className="rounded-xl border-2 border-rose-500/30 bg-rose-500/5 p-3.5 space-y-2.5">
+            <p className="text-xs font-bold text-rose-700 dark:text-rose-400">
+              Empezar de 0: borra TODO lo que esta migración haya creado hasta ahora (de cualquier proyecto), para volver a cargar solo Leach Pad desde cero.
+            </p>
+            <p className="text-[11px] font-semibold text-rose-600/80 dark:text-rose-400/70">
+              Nunca toca recepciones/despachos/materiales cargados a mano por un operador — solo lo que dejó esta herramienta.
+            </p>
+            {!limpieza ? (
+              <Button variant="secondary" size="sm" icon={limpiando ? Loader2 : Trash2} disabled={limpiando} onClick={handleRevisarLimpieza} className="border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400">
+                {limpiando ? 'Revisando…' : 'Revisar qué se borraría'}
+              </Button>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <StatCard label="Recepciones" value={limpieza.recepciones} tone="bad" />
+                  <StatCard label="Líneas" value={limpieza.lineas} tone="bad" />
+                  <StatCard label="Materiales (entrada)" value={limpieza.materialesEntrada} tone="bad" />
+                  <StatCard label="Materiales placeholder" value={limpieza.materialesPlaceholder} tone="bad" />
+                  <StatCard label="Movimientos" value={limpieza.movimientos} tone="bad" />
+                  {limpieza.materialesBloqueadosPorPreservacion > 0 && (
+                    <StatCard label="Bloqueados (tienen preservación)" value={limpieza.materialesBloqueadosPorPreservacion} tone="warn" />
+                  )}
+                </div>
+                {limpieza.itemsAjenosTocadosPorDespachoMigrado > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                    {limpieza.itemsAjenosTocadosPorDespachoMigrado} material(es) que NO son de esta migración recibieron un despacho migrado (mismo Item Code que un lote migrado) — el despacho se borra, esos materiales no se tocan.
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setLimpieza(null)} disabled={limpiando}>Cancelar</Button>
+                  <Button variant="danger" size="sm" icon={limpiando ? Loader2 : Trash2} disabled={limpiando} onClick={() => setConfirmLimpiezaOpen(true)}>
+                    {limpiando ? 'Borrando…' : 'Confirmar borrado'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {!datos && (
           <div className="rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
             <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.xlsm" className="hidden" onChange={handleFile} />
@@ -323,6 +417,18 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmLimpiezaOpen}
+        tone="danger"
+        title="Borrar todo lo migrado hasta ahora"
+        description={`Se van a eliminar ${limpieza?.recepciones ?? 0} recepción(es), ${(limpieza?.materialesEntrada ?? 0) + (limpieza?.materialesPlaceholder ?? 0)} material(es) y ${limpieza?.movimientos ?? 0} movimiento(s) creados por esta migración. Esta acción no se puede deshacer. Los datos cargados a mano por operadores no se tocan.`}
+        confirmLabel="Sí, borrar todo"
+        loadingLabel="Borrando…"
+        loading={limpiando}
+        onConfirm={handleConfirmarLimpieza}
+        onCancel={() => setConfirmLimpiezaOpen(false)}
+      />
     </Modal>
   );
 }
