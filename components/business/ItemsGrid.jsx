@@ -336,23 +336,30 @@ export default function ItemsGrid({
     const key = colDefs[col]?.key;
     if (key === 'acciones') {
       const s = rows[row];
-      if (s) {
-        const size = 24;
-        const gap = 8;
-        const total = 3 * size + 2 * gap;
-        const startX = Math.max(8, ((event?.bounds?.width || 0) - total) / 2);
-        const x = event.localEventX - startX;
-        const slot = Math.floor(x / (size + gap));
-        const inside = slot >= 0 && slot <= 2 && x - slot * (size + gap) <= size;
-        if (inside) onActionClick?.(s.item, slot === 0 ? 'REQUIERE' : slot === 1 ? 'NO_REQUIERE' : 'CONTROL_INVENTARIO');
+      if (!s) return;
+      // Sin permiso de clasificar (ver isAdmin más abajo / CLASSIFICATION_ROLES
+      // en lib/permissions.js) la celda dibuja un botón "Ver ficha" en vez de
+      // los 3 íconos de clasificación (ver handleDrawCell) — acá el clic hace
+      // lo mismo que clickear el código: abre la ficha.
+      if (!isAdmin) {
+        onOpenDetail(s.item.id);
+        return;
       }
+      const size = 24;
+      const gap = 8;
+      const total = 3 * size + 2 * gap;
+      const startX = Math.max(8, ((event?.bounds?.width || 0) - total) / 2);
+      const x = event.localEventX - startX;
+      const slot = Math.floor(x / (size + gap));
+      const inside = slot >= 0 && slot <= 2 && x - slot * (size + gap) <= size;
+      if (inside) onActionClick?.(s.item, slot === 0 ? 'REQUIERE' : slot === 1 ? 'NO_REQUIERE' : 'CONTROL_INVENTARIO');
       return;
     }
     if (key === 'id' || key === 'codigo') {
       const s = rows[row];
       if (s) onOpenDetail(s.item.id);
     }
-  }, [rows, colDefs, onOpenDetail, onActionClick]);
+  }, [rows, colDefs, onOpenDetail, onActionClick, isAdmin]);
 
   const [menu, setMenu] = useState(null); // { x, y, itemId }
   const handleCellContextMenu = useCallback(([, row], event) => {
@@ -493,6 +500,37 @@ export default function ItemsGrid({
     }
 
     const { ctx, rect } = args;
+
+    // Antes se dibujaban los 3 íconos de clasificación para CUALQUIER
+    // rol, pero solo hacían algo si tenías permiso (ver handleCellClicked
+    // e isAdmin = canClassify en CentroPreservacionLista) — para un rol
+    // sin permiso (ej. Soporte) se veían clickeables y no hacían nada:
+    // "esos 3 botones no funcionan". Mismo criterio que ya usaba la vista
+    // de tabla/tarjeta (RowActions/MaterialCard): sin permiso, un único
+    // botón "Ver ficha" que sí funciona para cualquier rol.
+    if (!isAdmin) {
+      const label = 'Ver ficha';
+      const w = 84;
+      const h = 24;
+      const x = rect.x + (rect.width - w) / 2;
+      const y = rect.y + (rect.height - h) / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 7);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#475569';
+      ctx.font = `700 11px "Segoe UI", Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + w / 2, y + h / 2);
+      ctx.restore();
+      return;
+    }
+
     const actions = [
       { label: '✓', bg: '#dcfce7', fg: '#047857', border: '#86efac' },
       { label: '×', bg: '#f1f5f9', fg: '#475569', border: '#cbd5e1' },
@@ -522,7 +560,7 @@ export default function ItemsGrid({
       ctx.fillText(action.label, x + size / 2, y + size / 2 + (action.label === '×' ? -1 : 0));
     }
     ctx.restore();
-  }, [colDefs]);
+  }, [colDefs, isAdmin]);
 
   return (
     <div ref={gridWrapperRef} className="relative erp-table-shell rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800" style={{ height: 640 }}>
