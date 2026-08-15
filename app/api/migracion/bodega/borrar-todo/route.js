@@ -135,6 +135,11 @@ export async function POST(req) {
 
     return NextResponse.json({ dryRun: false, resumen });
   } catch (err) {
-    return serverError(err, 'No se pudo procesar la limpieza de la migración.');
+    // TEMPORAL: se expone err.message acá (solo en este endpoint, solo
+    // accesible por Soporte) para diagnosticar el error real que estaba
+    // reportando el cliente sin detalle — revertir a serverError() puro
+    // en cuanto se confirme arreglado.
+    console.error(err);
+    return NextResponse.json({ error: `No se pudo procesar la limpieza de la migración: ${err.message}` }, { status: 500 });
   }
 }
