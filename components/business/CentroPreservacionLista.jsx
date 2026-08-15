@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, MapPin, Truck, Tag, CheckCircle2, XCircle, PlayCircle, Eye, Info, Camera, CalendarClock, RotateCcw, FileText, Columns3, ArrowUpDown, MoreHorizontal, Layers, CalendarDays, ClipboardCheck, AlignLeft, AlignCenter, AlignRight, PanelTop, ArrowDownToLine, Upload, Printer } from 'lucide-react';
 import { displayNoatumCode, formatDias, formatDisplay, fuzzyIncludes } from '@/lib/helpers';
-import { CLASSIFICATION_ROLES } from '@/lib/permissions';
+import { CLASSIFICATION_ROLES, ROLES } from '@/lib/permissions';
 import { PAINT_PALETTE } from '@/lib/constants';
 import TextInput from '@/components/ui/TextInput';
 import SearchInput from '@/components/ui/SearchInput';
@@ -333,7 +333,13 @@ export default function CentroPreservacionLista({
     setSelectedRowIds([]);
   }, [mode]);
 
-  const canClassify = CLASSIFICATION_ROLES.includes(user?.role);
+  // Soporte tiene acceso absoluto a todo el sistema, sin excepción (ver
+  // requireRole.js — el propio endpoint de clasificar ya lo deja pasar
+  // sin mirar CLASSIFICATION_ROLES). Acá faltaba ese mismo criterio: sin
+  // esto, Soporte veía "Ver ficha" en vez de los botones de clasificar,
+  // aunque el servidor igual se lo permitía — mismo criterio que ya usa
+  // hasAdminAccess() en el resto de la app.
+  const canClassify = user?.role === ROLES.SOPORTE || CLASSIFICATION_ROLES.includes(user?.role);
   const useExcelGrid = true;
   const rowTone = mode === 'pendientes-clasificacion' ? 'pending' : mode === 'vencidos' ? 'danger' : mode === 'en-proceso' ? 'process' : undefined;
   const config = MODE_CONFIG[mode] || { title: '', empty: 'Sin resultados.' };
