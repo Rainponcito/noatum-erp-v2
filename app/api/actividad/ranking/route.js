@@ -182,6 +182,20 @@ export async function GET(req) {
           A: { total: totalDe(d.A), puntos: puntosDe(d.A) },
           B: { total: totalDe(d.B), puntos: puntosDe(d.B) },
         })),
+      // TEMPORAL (diagnóstico): filas crudas de cada fuente + cuántas
+      // pasaron el filtro de fecha y se convirtieron en evento — para ver
+      // en pantalla, sin acceso a los logs de Vercel, en qué paso exacto
+      // se pierde la carga/descarga (¿no llegó ninguna fila de la tabla?
+      // ¿llegaron pero no pasaron el filtro de fecha? ¿pasaron pero no
+      // se sumaron a ningún turno?). Sacar una vez identificada la causa.
+      _debug: {
+        hoy,
+        desde,
+        filas: { usuarios: usuarios.length, movimientos: movimientos.length, cambios: cambios.length, historial: historial.length, guias: guias.length, cargasDescargas: cargasDescargas.length },
+        eventosTotal: eventos.length,
+        eventosCargaDescarga: eventos.filter((e) => e.tipo === 'cargaDescarga').length,
+        cargasDescargasCrudas: cargasDescargas.slice(0, 5),
+      },
     };
 
     // El detalle nombre por nombre solo viaja al cliente si quien pregunta
