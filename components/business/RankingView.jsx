@@ -200,9 +200,11 @@ export default function RankingView({ user, activitySignal }) {
   const porTurno = data?.porTurno;
   const porDia = data?.porDia || [];
   const porPersona = data?.porPersona;
+  const porRol = data?.porRol;
   const sinActividad = !!porTurno && porTurno.A.total === 0 && porTurno.B.total === 0;
   const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos, _raw: d }));
   const personaChartData = (porPersona || []).slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
+  const rolChartData = (porRol || []).map((r) => ({ name: roleLabel(r.role), puntos: r.puntos }));
 
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
@@ -261,6 +263,47 @@ export default function RankingView({ user, activitySignal }) {
                 </BarChart>
               </ResponsiveContainer>
             </ChartPanel>
+          )}
+
+          {/* Por rol (equipo, no persona) — se ve para cualquiera, a
+              diferencia del detalle con nombre de más abajo (exclusivo de
+              Soporte). Compara Operador vs Operador de Grúa vs
+              Preservación, etc., sin decir quién hizo qué puntualmente. */}
+          {rolChartData.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
+                <Users2 size={16} className="text-slate-450" />
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Avance por rol</p>
+              </div>
+              <ChartPanel title="Puntaje por rol" subtitle="Recepción/despacho/reubicación = 1 pt · protocolo finalizado = 3 pts" isEmpty={false} height={Math.max(120, rolChartData.length * 40)}>
+                <ResponsiveContainer width="100%" height={Math.max(120, rolChartData.length * 40)}>
+                  <BarChart data={rolChartData} layout="vertical" margin={{ top: 4, right: 16, left: 15, bottom: 0 }}>
+                    <CartesianGridThemed />
+                    <XAxis type="number" tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 10, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                    <Tooltip content={<PersonaTooltip />} cursor={{ fill: 'rgba(100,116,139,0.05)' }} />
+                    <Bar dataKey="puntos" name="Puntos" radius={[0, 4, 4, 0]} fill="#3b82f6" maxBarSize={22} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartPanel>
+              <div className="space-y-2">
+                {porRol.map((r) => (
+                  <Card key={r.role} padding="p-3 sm:p-3.5" rounded="rounded-xl" shadow="shadow-none" className="flex items-center gap-3">
+                    <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${ROLE_LABEL_STYLES[r.role] || 'bg-slate-500/10 text-slate-500 border-slate-500/20'}`}>
+                      {roleLabel(r.role)}
+                    </span>
+                    <div className="min-w-0 flex-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                      {BREAKDOWN_CHIPS.filter((c) => r[c.key] > 0).map((c) => (
+                        <span key={c.key} className="text-[10px] font-semibold text-slate-450">
+                          {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{r[c.key]}</span>
+                        </span>
+                      ))}
+                    </div>
+                    <p className="shrink-0 font-mono text-base font-extrabold text-blue-600 dark:text-blue-400">{r.puntos}<span className="text-[10px] font-bold text-slate-400 ml-0.5">pts</span></p>
+                  </Card>
+                ))}
+              </div>
+            </div>
           )}
 
           {porPersona && (

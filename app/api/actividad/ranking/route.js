@@ -152,6 +152,11 @@ export async function GET(req) {
     const porTurno = { A: statsVacio(), B: statsVacio() };
     const porDiaMap = new Map(); // fecha -> { A: stats, B: stats }
     const porPersonaMap = new Map(); // username -> stats
+    // Agrupado por ROL (no por persona) — a diferencia de porPersonaMap
+    // (exclusivo de Soporte), este va en la respuesta para cualquiera:
+    // muestra qué tanto aportó cada rol como equipo (Operador, Operador
+    // de Grúa, Preservación, etc.) sin identificar a nadie individualmente.
+    const porRolMap = new Map(); // role -> stats
 
     for (const ev of eventos) {
       if (!ev.usuario || ev.fecha < desde) continue;
@@ -164,6 +169,10 @@ export async function GET(req) {
 
       if (!porPersonaMap.has(ev.usuario)) porPersonaMap.set(ev.usuario, statsVacio());
       porPersonaMap.get(ev.usuario)[ev.tipo] += 1;
+
+      const rol = usuariosByUsername.get(ev.usuario)?.role || 'sin_rol';
+      if (!porRolMap.has(rol)) porRolMap.set(rol, statsVacio());
+      porRolMap.get(rol)[ev.tipo] += 1;
     }
 
     const respuesta = {
@@ -189,6 +198,13 @@ export async function GET(req) {
           A: { ...d.A, total: totalDe(d.A), puntos: puntosDe(d.A) },
           B: { ...d.B, total: totalDe(d.B), puntos: puntosDe(d.B) },
         })),
+      // Por rol (equipo), no por persona — va para cualquiera que pueda
+      // ver este reporte, a diferencia de porPersona (nombres, exclusivo
+      // de Soporte más abajo): compara Operador vs Operador de Grúa vs
+      // Preservación, etc., sin exponer quién hizo qué.
+      porRol: Array.from(porRolMap.entries())
+        .map(([role, s]) => ({ role, ...s, total: totalDe(s), puntos: puntosDe(s) }))
+        .sort((a, b) => b.puntos - a.puntos),
     };
 
     // El detalle nombre por nombre solo viaja al cliente si quien pregunta
