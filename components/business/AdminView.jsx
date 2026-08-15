@@ -297,6 +297,21 @@ function AdminView({
     }
   }, [activeTab]);
 
+  // La lista de Usuarios no está enganchada a Realtime a propósito — esa
+  // tabla tiene la contraseña (hasheada) de cada persona, y Postgres
+  // Changes manda la fila COMPLETA a cualquiera que pase la política RLS,
+  // sin forma de excluir una columna puntual. Habilitarlo mandaría esos
+  // hashes al navegador de cualquier admin/soporte conectado, sin
+  // necesidad real. En vez de eso, un poll liviano cada 5s mientras esta
+  // pestaña está abierta: si Soporte borra un usuario o le cambia el rol
+  // desde otro dispositivo, se refleja acá en segundos sin exponer nada
+  // por Realtime ni depender de cambiar de pestaña y volver.
+  useEffect(() => {
+    if (activeTab !== 'usuarios') return;
+    const interval = setInterval(fetchUsers, 5_000);
+    return () => clearInterval(interval);
+  }, [activeTab]);
+
   const handleOpenAddUser = () => {
     setUserForm({ username: '', name: '', role: 'operador', password: '', email: '' });
     setUserErrors({});
