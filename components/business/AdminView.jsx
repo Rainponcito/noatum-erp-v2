@@ -117,6 +117,8 @@ function AdminView({
   const [searchDraft, setSearchDraft] = useState('');
   const [query, setQuery] = useState('');
   const [isPending, startTransition] = React.useTransition();
+  const [currentPage, setCurrentPage] = useState(1);
+  const ADMIN_PAGE_SIZE = 50;
   
   const [rules, setRules] = useState([]);
   const [editingItem, setEditingItem] = useState(null);
@@ -626,6 +628,23 @@ function AdminView({
     return list;
   }, [filtered, sortKey, sortDir]);
 
+  // La tabla de Materiales acá es un <table> normal, no la grilla tipo
+  // Excel virtualizada de ItemsGrid.jsx — renderizar los miles de
+  // materiales reales de una sola vez como filas HTML de verdad (no
+  // canvas) era lo que trababa la pestaña Administración varios
+  // segundos apenas se abría (es la pestaña que se ve primero al
+  // entrar). "Seleccionar todo" sigue actuando sobre TODO lo filtrado
+  // (ordenados), no solo la página visible — paginar es solo para no
+  // montar de una las filas que no se están viendo.
+  const adminTotalPages = Math.max(1, Math.ceil(ordenados.length / ADMIN_PAGE_SIZE));
+  const paginatedMateriales = useMemo(
+    () => ordenados.slice((currentPage - 1) * ADMIN_PAGE_SIZE, currentPage * ADMIN_PAGE_SIZE),
+    [ordenados, currentPage]
+  );
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [query, columnFilters, activeTab]);
+
   const toggleSort = (key) => {
     if (sortKey === key) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -789,7 +808,7 @@ function AdminView({
               </tr>
             </THead>
             <TBody>
-              {ordenados.map((s) => (
+              {paginatedMateriales.map((s) => (
                 <tr key={s.item.id} className="hover:bg-primary-500/5 dark:hover:bg-primary-500/5 transition-colors">
                   {visibleColumns.includes('id') && (
                     <td className="px-3.5 py-3.5 border-r border-slate-150 dark:border-slate-800 font-mono font-bold text-slate-500 select-all truncate">{displayNoatumCode(s.item)}</td>
@@ -897,6 +916,32 @@ function AdminView({
               )}
             </TBody>
           </Table>
+
+          {adminTotalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4 select-none">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Página <strong>{currentPage}</strong> de <strong>{adminTotalPages}</strong> ({ordenados.length} materiales)
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={currentPage === adminTotalPages}
+                  onClick={() => setCurrentPage((prev) => Math.min(prev + 1, adminTotalPages))}
+                >
+                  Siguiente
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
