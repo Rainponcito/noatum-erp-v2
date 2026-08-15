@@ -111,8 +111,18 @@ export default function AppShell({
     return () => document.documentElement.removeEventListener('touchstart', noop);
   }, []);
 
+  // pb-24 en mobile deja espacio para el BottomNavBar fijo (ver
+  // bottom-nav-bar.tsx) — en desktop antes era md:pb-0 porque no hay nav
+  // bar, pero el botón/píldora del Asistente IA también es `fixed
+  // right-6 bottom-6` (ver AIAssistantWidget.jsx) y con md:pb-0 quedaba
+  // flotando ENCIMA del contenido real en vez de tener su propio
+  // espacio reservado: en una lista larga (ej. Protocolos de
+  // Preservación) los últimos ítems, con sus botones de acción pegados
+  // al borde derecho, quedaban tapados por esa píldora fija al llegar
+  // al final del scroll. Mismo criterio que mobile, ahora también en
+  // desktop/tablet.
   return (
-    <div className={`app-shell relative min-h-screen w-full overflow-x-hidden font-sans pb-24 md:pb-0 transition-colors duration-75 ${
+    <div className={`app-shell relative min-h-screen w-full overflow-x-hidden font-sans pb-24 transition-colors duration-75 ${
       theme === 'dark' 
         ? 'theme-dark bg-slate-950 text-slate-100' 
         : 'theme-light bg-slate-50 text-slate-900'
