@@ -7,7 +7,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ChartPanel from '@/components/dashboard/ChartPanel';
 import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
-import { roleLabel } from '@/lib/permissions';
+import { ROLES, roleLabel } from '@/lib/permissions';
 
 const PERIODS = [
   { key: 'dia', label: 'Hoy' },
@@ -265,11 +265,12 @@ export default function RankingView({ user, activitySignal }) {
             </ChartPanel>
           )}
 
-          {/* Por rol (equipo, no persona) — se ve para cualquiera, a
-              diferencia del detalle con nombre de más abajo (exclusivo de
-              Soporte). Compara Operador vs Operador de Grúa vs
-              Preservación, etc., sin decir quién hizo qué puntualmente. */}
-          {rolChartData.length > 0 && (
+          {/* Por rol (equipo, no persona) — se ve para cualquiera MENOS
+              Soporte, que ya tiene el detalle con nombre (más abajo) y no
+              necesita además el agregado por rol. Para el resto compara
+              Operador vs Operador de Grúa vs Preservación, etc., sin decir
+              quién hizo qué puntualmente. */}
+          {user?.role !== ROLES.SOPORTE && rolChartData.length > 0 && (
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
                 <Users2 size={16} className="text-slate-450" />
