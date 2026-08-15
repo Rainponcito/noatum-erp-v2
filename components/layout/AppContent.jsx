@@ -43,6 +43,7 @@ function AppContent({
   handleOpenNuevaRecepcion,
   handleOpenRecepcionAssistant,
   onImportRecepcionExcel,
+  handleOpenImportarRecepcionesLote,
   handleOpenDespachoForm,
   handleOpenImportarDespachos,
   editMovimiento,
@@ -120,6 +121,7 @@ function AppContent({
           onOpenNuevaRecepcion={handleOpenNuevaRecepcion}
           onOpenRecepcionAssistant={handleOpenRecepcionAssistant}
           onImportRecepcionExcel={onImportRecepcionExcel}
+          onOpenImportarRecepcionesLote={handleOpenImportarRecepcionesLote}
           emptyIcon={PackagePlus}
           user={user}
           customHeaders={customHeaders}

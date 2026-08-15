@@ -17,6 +17,7 @@ import PhotoGallery from '@/components/ui/PhotoGallery';
 import EvidenceManager from '@/components/business/EvidenceManager';
 import { useDebouncedValue } from '@/lib/hooks';
 import { parseRecepcionLineasXlsx } from '@/lib/excel/recepcionesExcel';
+import { ROLES } from '@/lib/permissions';
 
 function MovimientoTipoView({
   tipo,
@@ -26,6 +27,7 @@ function MovimientoTipoView({
   onOpenNuevaRecepcion,
   onOpenRecepcionAssistant,
   onImportRecepcionExcel,
+  onOpenImportarRecepcionesLote,
   onOpenImportarDespachos,
   emptyIcon: EmptyIcon,
   user, 
@@ -515,13 +517,21 @@ function MovimientoTipoView({
     if (tipo === 'Entrada' && onImportRecepcionExcel) {
       actions.push({ label: 'Importar Excel', icon: Upload, tone: 'primary', onClick: () => recepcionImportInputRef.current?.click() });
     }
+    // Exclusivo de Soporte: carga historial real por lote (varias guías en
+    // una sola planilla, sin revisión manual una por una — ver
+    // ImportarRecepcionesLoteModal.jsx). El resto de los roles ni ve esta
+    // opción; el servidor igual la protegería si alguien insistiera
+    // (misma revalidación de rol que ya usa la fecha, ver /api/recepciones).
+    if (tipo === 'Entrada' && onOpenImportarRecepcionesLote && user?.role === ROLES.SOPORTE) {
+      actions.push({ label: 'Importar en lote (Soporte)', icon: Layers, tone: 'primary', onClick: onOpenImportarRecepcionesLote });
+    }
     if (tipo === 'Salida' && onOpenImportarDespachos) {
       actions.push({ label: 'Importar Excel', icon: Upload, tone: 'primary', onClick: onOpenImportarDespachos });
     }
     actions.push({ label: 'Exportar a Excel', icon: ArrowDownToLine, tone: 'primary', onClick: handleExport });
     setQuickAction({ key: tipo === 'Entrada' ? 'recepciones' : 'despachos', actions });
     return () => setQuickAction(null);
-  }, [tipo, onOpenForm, onOpenNuevaRecepcion, onOpenRecepcionAssistant, onImportRecepcionExcel, onOpenImportarDespachos, handleExport, setQuickAction]);
+  }, [tipo, onOpenForm, onOpenNuevaRecepcion, onOpenRecepcionAssistant, onImportRecepcionExcel, onOpenImportarRecepcionesLote, onOpenImportarDespachos, handleExport, setQuickAction, user?.role]);
 
   const thresholdRule = (validaciones || []).find(r => r.id === 'stock_minimo_alerta');
   const threshold = thresholdRule ? Number(thresholdRule.valor) : 5;

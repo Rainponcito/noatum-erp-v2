@@ -8,6 +8,7 @@ import RecepcionFormModal from '@/components/business/RecepcionFormModal';
 import NuevaRecepcionModal from '@/components/business/NuevaRecepcionModal';
 import DespachoFormModal from '@/components/business/DespachoFormModal';
 import ImportarDespachosModal from '@/components/business/ImportarDespachosModal';
+import ImportarRecepcionesLoteModal from '@/components/business/ImportarRecepcionesLoteModal';
 import RecepcionAssistantModal from '@/components/business/recepciones/RecepcionAssistantModal';
 import AppShell from '@/components/layout/AppShell';
 import AppContent from '@/components/layout/AppContent';
@@ -189,6 +190,7 @@ export default function App() {
   const [recepcionInitialData, setRecepcionInitialData] = useState(null);
   const [despachoFormOpen, setDespachoFormOpen] = useState(false);
   const [importarDespachosOpen, setImportarDespachosOpen] = useState(false);
+  const [importarRecepcionesLoteOpen, setImportarRecepcionesLoteOpen] = useState(false);
   const [forceDeleteChecked, setForceDeleteChecked] = useState(false);
   const [forceDeleting, setForceDeleting] = useState(false);
 
@@ -294,6 +296,8 @@ export default function App() {
   const handleCloseDespachoForm = useCallback(() => setDespachoFormOpen(false), []);
   const handleOpenImportarDespachos = useCallback(() => setImportarDespachosOpen(true), []);
   const handleCloseImportarDespachos = useCallback(() => setImportarDespachosOpen(false), []);
+  const handleOpenImportarRecepcionesLote = useCallback(() => setImportarRecepcionesLoteOpen(true), []);
+  const handleCloseImportarRecepcionesLote = useCallback(() => setImportarRecepcionesLoteOpen(false), []);
 
   const handleOpenHeadersConfig = useCallback(() => setHeadersModalOpen(true), []);
   const handleCloseHeadersModal = useCallback(() => setHeadersModalOpen(false), []);
@@ -396,6 +400,7 @@ export default function App() {
         handleOpenNuevaRecepcion={handleOpenNuevaRecepcion}
         handleOpenRecepcionAssistant={handleOpenRecepcionAssistant}
         onImportRecepcionExcel={handleImportRecepcionExcel}
+        handleOpenImportarRecepcionesLote={handleOpenImportarRecepcionesLote}
         handleOpenDespachoForm={handleOpenDespachoForm}
         handleOpenImportarDespachos={handleOpenImportarDespachos}
         editMovimiento={editMovimiento}
@@ -519,6 +524,16 @@ export default function App() {
           validaciones={validaciones}
           showToast={showToast}
           refreshData={refreshData}
+        />
+      )}
+
+      {importarRecepcionesLoteOpen && (
+        <ImportarRecepcionesLoteModal
+          open={importarRecepcionesLoteOpen}
+          onClose={handleCloseImportarRecepcionesLote}
+          showToast={showToast}
+          refreshData={refreshData}
+          today={today}
         />
       )}
 
