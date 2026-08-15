@@ -5,11 +5,11 @@ import { serverError } from '@/lib/apiError';
 
 const PLACEHOLDER_MARCA = 'Creado automáticamente por la migración de bodega';
 
-// TEMPORAL (diagnóstico): PostgrestError.message a veces es tan genérico
-// como "Bad Request" — .details/.hint/.code suelen tener el motivo real.
-// Arma un Error con TODO lo que Supabase mandó, etiquetado por paso, para
-// no tener que adivinar cuál de las 7 consultas de acá abajo es la que
-// falla sin acceso a los logs de Vercel.
+// PostgrestError.message a veces es tan genérico como "Bad Request"
+// — .details/.hint/.code suelen tener el motivo real. Arma un Error con
+// TODO lo que Supabase mandó, etiquetado por paso, para poder identificar
+// en los logs de Vercel cuál de las consultas de acá abajo falló sin
+// tener que adivinar. Nunca llega al cliente (ver catch: serverError()).
 function fail(paso, pgError) {
   const partes = [pgError.message, pgError.details, pgError.hint, pgError.code].filter(Boolean);
   throw new Error(`[${paso}] ${partes.join(' | ')}`);
@@ -154,11 +154,6 @@ export async function POST(req) {
 
     return NextResponse.json({ dryRun: false, resumen });
   } catch (err) {
-    // TEMPORAL: se expone err.message acá (solo en este endpoint, solo
-    // accesible por Soporte) para diagnosticar el error real que estaba
-    // reportando el cliente sin detalle — revertir a serverError() puro
-    // en cuanto se confirme arreglado.
-    console.error(err);
-    return NextResponse.json({ error: `No se pudo procesar la limpieza de la migración: ${err.message}` }, { status: 500 });
+    return serverError(err, 'No se pudo procesar la limpieza de la migración.');
   }
 }
