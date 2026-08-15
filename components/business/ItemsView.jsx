@@ -10,6 +10,7 @@ import Card from '@/components/ui/Card';
 import SwipeableRow from '@/components/ui/SwipeableRow';
 import SearchInput from '@/components/ui/SearchInput';
 import PageHeader from '@/components/ui/PageHeader';
+import Modal from '@/components/ui/Modal';
 import ItemsGrid from './ItemsGrid';
 import ItemDetailModal from './ItemDetailModal';
 import ItemEditModal from './ItemEditModal';
@@ -49,6 +50,7 @@ function ItemsView({
   showToast,
 }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [stockDetailOpen, setStockDetailOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
@@ -363,10 +365,11 @@ function ItemsView({
       const cantidad = Math.max(0, Number(row.stockInfo.actual || 0));
       if (cantidad <= 0) continue;
       const unidad = (row.item.unidad || 'UN').trim().toUpperCase() || 'UN';
-      porUnidad.set(unidad, (porUnidad.get(unidad) || 0) + cantidad);
+      const prev = porUnidad.get(unidad) || { total: 0, materiales: 0 };
+      porUnidad.set(unidad, { total: prev.total + cantidad, materiales: prev.materiales + 1 });
     }
     const stockPorUnidad = Array.from(porUnidad.entries())
-      .map(([unidad, total]) => ({ unidad, total }))
+      .map(([unidad, { total, materiales }]) => ({ unidad, total, materiales }))
       .sort((a, b) => b.total - a.total);
     return {
       materiales: enriched.length,
@@ -503,23 +506,24 @@ function ItemsView({
             <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">{summary.materiales.toLocaleString('es-CL')}</p>
             <p className="mt-1 text-[11px] text-slate-500">Registros únicos activos</p>
           </div>
-          <div className="erp-stat-card text-emerald-600 dark:text-emerald-400">
+          <button
+            type="button"
+            onClick={() => setStockDetailOpen(true)}
+            className="erp-stat-card text-emerald-600 dark:text-emerald-400 w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+          >
             <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Stock disponible</span><PackageCheck size={18} /></div>
             {summary.stockPorUnidad.length === 0 ? (
               <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">0</p>
             ) : (
-              <div className="mt-1.5 space-y-0.5">
-                {summary.stockPorUnidad.slice(0, 3).map(({ unidad, total }) => (
-                  <p key={unidad} className="text-lg font-extrabold tabular-nums leading-tight text-slate-950 dark:text-white">
-                    {total.toLocaleString('es-CL')} <span className="text-[11px] font-bold text-slate-500">{unidad}</span>
-                  </p>
-                ))}
-              </div>
+              <p className="mt-2 text-2xl font-extrabold tabular-nums leading-tight text-slate-950 dark:text-white truncate">
+                {summary.stockPorUnidad[0].total.toLocaleString('es-CL')} <span className="text-xs font-bold text-slate-500">{summary.stockPorUnidad[0].unidad}</span>
+              </p>
             )}
-            <p className="mt-1 text-[11px] text-slate-500">
-              {summary.stockPorUnidad.length > 3 ? `Por unidad de medida (+${summary.stockPorUnidad.length - 3} más)` : 'Por unidad de medida'}
+            <p className="mt-1 flex items-center gap-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+              {summary.stockPorUnidad.length > 1 ? `+${summary.stockPorUnidad.length - 1} unidad(es) más — ver detalle` : 'Ver detalle'}
+              <ChevronRight size={12} />
             </p>
-          </div>
+          </button>
           <div className="erp-stat-card text-rose-600 dark:text-rose-400">
             <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Stock crítico</span><TriangleAlert size={18} /></div>
             <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">{summary.criticos}</p>
@@ -848,6 +852,37 @@ function ItemsView({
         onConfirm={confirmBulkDelete}
         onCancel={() => setBulkDeleteOpen(false)}
       />
+
+      {stockDetailOpen && (
+        <Modal open={stockDetailOpen} onClose={() => setStockDetailOpen(false)} title="Stock disponible por unidad de medida" subtitle="Cada unidad se cuenta por separado — sumar m², cajas y unidades juntas no tendría sentido.">
+          {summary.stockPorUnidad.length === 0 ? (
+            <EmptyState icon={PackageCheck} title="Sin stock disponible" subtitle="Ningún material tiene stock activo en este momento." />
+          ) : (
+            <div className="space-y-2.5 font-sans">
+              {(() => {
+                const max = summary.stockPorUnidad[0].total;
+                return summary.stockPorUnidad.map(({ unidad, total, materiales }) => (
+                  <div key={unidad} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 p-3.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">{unidad}</span>
+                      <span className="font-mono text-xl font-extrabold tabular-nums text-slate-950 dark:text-white">{total.toLocaleString('es-CL')}</span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400"
+                        style={{ width: `${Math.max(4, Math.round((total / max) * 100))}%` }}
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] font-semibold text-slate-450 dark:text-slate-500">
+                      {materiales} material{materiales === 1 ? '' : 'es'} con esta unidad
+                    </p>
+                  </div>
+                ));
+              })()}
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }
