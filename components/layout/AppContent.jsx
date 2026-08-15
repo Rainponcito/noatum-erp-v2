@@ -32,6 +32,7 @@ function AppContent({
   syncQueueLength,
   loadError,
   editItem,
+  paintItems,
   deleteItem,
   deleteItemsBulk,
   deletingId,
@@ -47,6 +48,7 @@ function AppContent({
   handleOpenDespachoForm,
   handleOpenImportarDespachos,
   editMovimiento,
+  paintMovimientos,
   deleteMovimiento,
   addEjecucion,
   linkEjecucion,
@@ -95,10 +97,11 @@ function AppContent({
           statuses={statuses} 
           movimientos={movimientos} 
           ejecuciones={ejecuciones} 
-          catalogos={catalogos} 
-          onEditItem={editItem} 
-          onAddCatalogo={addCatalogo} 
-          customHeaders={customHeaders} 
+          catalogos={catalogos}
+          onEditItem={editItem}
+          onPaintItems={paintItems}
+          onAddCatalogo={addCatalogo}
+          customHeaders={customHeaders}
           onOpenHeadersConfig={handleOpenHeadersConfig}
           exportToExcel={exportToExcel}
           validaciones={validaciones}
@@ -127,6 +130,7 @@ function AppContent({
           customHeaders={customHeaders}
           stockTransitions={stockTransitions}
           onEditMovimiento={editMovimiento}
+          onPaintMovimientos={paintMovimientos}
           onEditItem={editItem}
           onDeleteMovimiento={deleteMovimiento}
           onOpenHeadersConfig={handleOpenHeadersConfig}
@@ -150,6 +154,7 @@ function AppContent({
           customHeaders={customHeaders}
           stockTransitions={stockTransitions}
           onEditMovimiento={editMovimiento}
+          onPaintMovimientos={paintMovimientos}
           onEditItem={editItem}
           onDeleteMovimiento={deleteMovimiento}
           onOpenHeadersConfig={handleOpenHeadersConfig}
@@ -166,11 +171,12 @@ function AppContent({
           statuses={statuses} 
           movimientos={movimientos} 
           ejecuciones={ejecuciones} 
-          catalogos={catalogos} 
-          onEditItem={editItem} 
-          onAddCatalogo={addCatalogo} 
-          customHeaders={customHeaders} 
-          onOpenHeadersConfig={handleOpenHeadersConfig} 
+          catalogos={catalogos}
+          onEditItem={editItem}
+          onPaintItems={paintItems}
+          onAddCatalogo={addCatalogo}
+          customHeaders={customHeaders}
+          onOpenHeadersConfig={handleOpenHeadersConfig}
           exportToExcel={exportToExcel}
           onDeleteItem={deleteItem}
           deletingId={deletingId}
@@ -194,6 +200,7 @@ function AppContent({
           movimientos={movimientos}
           catalogos={catalogos}
           onEditItem={editItem}
+          onPaintItems={paintItems}
           onAddEjecucion={addEjecucion}
           prefillItemId={prefillItemId}
           clearPrefill={clearPrefill}

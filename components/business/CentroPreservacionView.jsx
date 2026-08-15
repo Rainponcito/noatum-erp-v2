@@ -57,6 +57,7 @@ export default function CentroPreservacionView({
   movimientos = [],
   catalogos,
   onEditItem,
+  onPaintItems,
   prefillItemId,
   clearPrefill,
   user,
@@ -347,6 +348,7 @@ export default function CentroPreservacionView({
             rows={buckets.materiales}
             user={user}
             onEditItem={onEditItem}
+            onPaintItems={onPaintItems}
             onClasificar={handleClasificar}
             onIniciarProtocolo={handleIniciarProtocolo}
             onVerHistorial={handleVerHistorial}
@@ -364,6 +366,7 @@ export default function CentroPreservacionView({
             noRequiereRows={activeTab === 'pendientes-clasificacion' ? noRequiereRows : undefined}
             user={user}
             onEditItem={onEditItem}
+            onPaintItems={onPaintItems}
             onClasificar={handleClasificar}
             onIniciarProtocolo={handleIniciarProtocolo}
             onVerHistorial={handleVerHistorial}

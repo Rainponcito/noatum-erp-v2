@@ -99,7 +99,7 @@ export default function App() {
     showToast
   });
 
-  const { editItem, deleteItem, deleteItemsBulk, deletingId, blockedDelete, clearBlockedDelete } = useMateriales({
+  const { editItem, paintItems, deleteItem, deleteItemsBulk, deletingId, blockedDelete, clearBlockedDelete } = useMateriales({
     setItems,
     setMovimientos,
     setEjecuciones,
@@ -109,7 +109,7 @@ export default function App() {
     handleOfflineSave
   });
 
-  const { addRecepcion, addDespacho, editMovimiento, deleteMovimiento } = useMovimientos({
+  const { addRecepcion, addDespacho, editMovimiento, paintMovimientos, deleteMovimiento } = useMovimientos({
     setMovimientos,
     setSaving,
     refreshData,
@@ -389,6 +389,7 @@ export default function App() {
         syncQueueLength={syncQueue.length}
         loadError={loadError}
         editItem={editItem}
+        paintItems={paintItems}
         deleteItem={deleteItem}
         deleteItemsBulk={deleteItemsBulk}
         deletingId={deletingId}
@@ -404,6 +405,7 @@ export default function App() {
         handleOpenDespachoForm={handleOpenDespachoForm}
         handleOpenImportarDespachos={handleOpenImportarDespachos}
         editMovimiento={editMovimiento}
+        paintMovimientos={paintMovimientos}
         deleteMovimiento={deleteMovimiento}
         addEjecucion={addEjecucion}
         linkEjecucion={linkEjecucion}

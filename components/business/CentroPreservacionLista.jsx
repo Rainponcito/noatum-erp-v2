@@ -286,6 +286,7 @@ export default function CentroPreservacionLista({
   noRequiereRows = [],
   user,
   onEditItem,
+  onPaintItems,
   onClasificar,
   onIniciarProtocolo,
   onVerHistorial,
@@ -300,7 +301,6 @@ export default function CentroPreservacionLista({
   const [visibleColumns, setVisibleColumns] = useState(['codigo', 'material', 'protocolo', 'ubicacion', 'responsable', 'fechas', 'estado', 'evidencias']);
   const [contextRowId, setContextRowId] = useState(null);
   const [selectedRowIds, setSelectedRowIds] = useState([]);
-  const [paintedColors, setPaintedColors] = useState({});
   const [excelAlign, setExcelAlign] = useState('center');
   const [headerAlign, setHeaderAlign] = useState('left');
   const importInputRef = useRef(null);
@@ -416,15 +416,26 @@ export default function CentroPreservacionLista({
       : Array.from(new Set([...prev, ...filtered.map((r) => r.item.id)])));
   };
   const toggleSelectedRow = (itemId) => setSelectedRowIds((prev) => prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]);
+  // El bote de pintura antes era puramente local (useState, se perdía al
+  // recargar y no lo veían otros dispositivos) — ahora el color vive en
+  // items.paintColor (ver /api/items/paint) y llega sincronizado por el
+  // mismo canal de Realtime que el resto del item.
+  const paintedColors = useMemo(() => {
+    const map = {};
+    for (const r of rows) {
+      if (r.item.paintColor) map[r.item.id] = r.item.paintColor;
+    }
+    return map;
+  }, [rows]);
   const handlePaint = (colorKey) => {
     if (!selectedRowIds.length) return;
-    setPaintedColors((prev) => {
-      const next = { ...prev };
-      for (const id of selectedRowIds) next[id] = colorKey;
-      return next;
-    });
+    onPaintItems?.(selectedRowIds, colorKey);
   };
-  const clearPaint = () => setPaintedColors({});
+  const clearPaint = () => {
+    const paintedIds = Object.keys(paintedColors);
+    if (!paintedIds.length) return;
+    onPaintItems?.(paintedIds, null);
+  };
 
   const handleAccionClasificacion = async (item, estado) => {
     if (!canClassify) return;

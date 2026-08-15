@@ -38,6 +38,7 @@ function ItemsView({
   ejecuciones = [],
   catalogos,
   onEditItem,
+  onPaintItems,
   onAddCatalogo,
   customHeaders = {},
   onOpenHeadersConfig,
@@ -243,16 +244,27 @@ function ItemsView({
   useEffect(() => {
     if (mounted) localStorage.setItem('noatum_header_align_items', headerAlign);
   }, [headerAlign, mounted]);
-  const [paintedColors, setPaintedColors] = useState({});
+  // El bote de pintura antes era puramente local (useState, se perdía al
+  // recargar y no lo veían otros dispositivos) — ahora el color vive en
+  // items.paintColor (ver /api/items/paint) y llega sincronizado por el
+  // mismo canal de Realtime que el resto del item, así que acá solo se
+  // deriva del dato ya sincronizado en vez de mantener un estado propio.
+  const paintedColors = useMemo(() => {
+    const map = {};
+    for (const s of statuses) {
+      if (s.item.paintColor) map[s.item.id] = s.item.paintColor;
+    }
+    return map;
+  }, [statuses]);
   const handlePaint = (colorKey) => {
     if (!selectedIds.length) return;
-    setPaintedColors((prev) => {
-      const next = { ...prev };
-      for (const id of selectedIds) next[id] = colorKey;
-      return next;
-    });
+    onPaintItems?.(selectedIds, colorKey);
   };
-  const clearPaint = () => setPaintedColors({});
+  const clearPaint = () => {
+    const paintedIds = Object.keys(paintedColors);
+    if (!paintedIds.length) return;
+    onPaintItems?.(paintedIds, null);
+  };
 
   const handleColumnFiltersChange = (key, selected) => {
     setColumnFilters((prev) => ({ ...prev, [key]: selected }));

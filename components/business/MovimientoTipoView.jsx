@@ -34,6 +34,7 @@ function MovimientoTipoView({
   customHeaders = {}, 
   stockTransitions = {}, 
   onEditMovimiento,
+  onPaintMovimientos,
   onEditItem,
   onDeleteMovimiento,
   onOpenHeadersConfig,
@@ -157,7 +158,6 @@ function MovimientoTipoView({
   const [align, setAlign] = useState('center');
   const [headerAlign, setHeaderAlign] = useState('left');
   const fontSize = 'md';
-  const [paintedColors, setPaintedColors] = useState({});
 
   useEffect(() => {
     const storedWidths = localStorage.getItem(`noatum_col_widths_mov_${tipo}`);
@@ -169,7 +169,6 @@ function MovimientoTipoView({
     const storedHeaderAlign = localStorage.getItem(`noatum_header_align_mov_${tipo}`);
     setHeaderAlign(storedHeaderAlign || 'left');
     setSelectedIds([]);
-    setPaintedColors({});
   }, [tipo]);
 
   useEffect(() => {
@@ -244,15 +243,27 @@ function MovimientoTipoView({
   const handleColumnFiltersChange = (key, selected) => setColumnFilters((prev) => ({ ...prev, [key]: selected }));
   const handleSortChange = (key, dir) => { setSortKey(key); setSortDir(dir); };
 
+  // El bote de pintura antes era puramente local (useState por pestaña,
+  // se perdía al recargar y no lo veían otros dispositivos) — ahora el
+  // color vive en movimientos.paintColor (ver /api/movimientos/paint) y
+  // llega sincronizado por el mismo canal de Realtime que el resto del
+  // movimiento, así que acá solo se deriva del dato ya sincronizado.
+  const paintedColors = useMemo(() => {
+    const map = {};
+    for (const m of movimientos) {
+      if (m.tipo === tipo && m.paintColor) map[m.id] = m.paintColor;
+    }
+    return map;
+  }, [movimientos, tipo]);
   const handlePaint = (colorKey) => {
     if (!selectedIds.length) return;
-    setPaintedColors((prev) => {
-      const next = { ...prev };
-      for (const id of selectedIds) next[id] = colorKey;
-      return next;
-    });
+    onPaintMovimientos?.(selectedIds, colorKey);
   };
-  const clearPaint = () => setPaintedColors({});
+  const clearPaint = () => {
+    const paintedIds = Object.keys(paintedColors);
+    if (!paintedIds.length) return;
+    onPaintMovimientos?.(paintedIds, null);
+  };
 
   const ubicaciones = useMemo(() => {
     const list = new Set(items.map((it) => it.ubicacion).filter(Boolean));
