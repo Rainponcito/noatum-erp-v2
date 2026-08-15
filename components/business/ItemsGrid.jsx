@@ -256,7 +256,12 @@ export default function ItemsGrid({
     }
     if (key === 'material') {
       const txt = item.descripcion || '—';
-      return { kind: GridCellKind.Text, data: txt, displayData: txt, allowOverlay: false, readonly: true, contentAlign, themeOverride: { baseFontStyle: `700 ${baseFontStyle}`, ...paintOverride } };
+      // Descripción es texto libre, casi siempre más largo que la columna
+      // — con el alineado centrado (el que trae por defecto el botón de
+      // alinear, ver arriba) el texto se corta por ambos lados sin ningún
+      // aviso, dejando ilegible justo el dato que identifica la fila. Se
+      // fuerza a la izquierda siempre acá, sin importar el botón general.
+      return { kind: GridCellKind.Text, data: txt, displayData: txt, allowOverlay: false, readonly: true, contentAlign: 'left', themeOverride: { baseFontStyle: `700 ${baseFontStyle}`, ...paintOverride } };
     }
     if (key === 'protocolo') {
       const txt = item.tipoResguardo || 'Sin protocolo';
@@ -297,13 +302,17 @@ export default function ItemsGrid({
 
     const editable = EDITABLE_FIELDS.has(key);
     const value = item[key] || '';
+    // Mismo criterio que 'material' arriba: texto libre largo (Descripción,
+    // Observaciones) siempre a la izquierda, nunca centrado/derecha, o se
+    // corta por ambos lados en columnas angostas sin ningún aviso.
+    const isLongText = key === 'descripcion' || key === 'observaciones';
     return {
       kind: GridCellKind.Text,
       data: value,
       displayData: value || '—',
       allowOverlay: editable,
       readonly: !editable,
-      contentAlign,
+      contentAlign: isLongText ? 'left' : contentAlign,
       themeOverride: { baseFontStyle, ...paintOverride },
     };
   }, [rows, colDefs, threshold, theme, contentAlign, baseFontStyle, paintedColors, isDark]);

@@ -155,7 +155,13 @@ export default function MovimientosGrid({
     // dependen uno del otro (validación propia de Preservación).
     if (ITEM_EDITABLE_FIELDS.has(key)) {
       const value = it?.[key] || '';
-      return { kind: GridCellKind.Text, data: value, displayData: value || '—', allowOverlay: true, readonly: false, contentAlign, themeOverride: { baseFontStyle, ...paintOverride } };
+      // Descripción es texto libre, casi siempre más largo que la columna
+      // — con el alineado centrado (el que trae por defecto el botón de
+      // alinear) el texto se corta por ambos lados sin ningún aviso,
+      // dejando ilegible justo el dato que identifica la fila. Se fuerza
+      // a la izquierda siempre acá, sin importar el botón general.
+      const isLongText = key === 'descripcion';
+      return { kind: GridCellKind.Text, data: value, displayData: value || '—', allowOverlay: true, readonly: false, contentAlign: isLongText ? 'left' : contentAlign, themeOverride: { baseFontStyle, ...paintOverride } };
     }
     if (key === 'tipoResguardo' || key === 'frecuencia') {
       const value = it?.[key] || '';
@@ -164,7 +170,8 @@ export default function MovimientosGrid({
 
     const editable = EDITABLE_FIELDS.has(key);
     const value = m[key] || '';
-    return { kind: GridCellKind.Text, data: value, displayData: value || '—', allowOverlay: editable, readonly: !editable, contentAlign, themeOverride: { baseFontStyle, ...paintOverride } };
+    const isLongText = key === 'detalle';
+    return { kind: GridCellKind.Text, data: value, displayData: value || '—', allowOverlay: editable, readonly: !editable, contentAlign: isLongText ? 'left' : contentAlign, themeOverride: { baseFontStyle, ...paintOverride } };
   }, [rows, colDefs, itemsById, stockTransitions, threshold, theme, contentAlign, baseFontStyle, paintedColors, isDark, tipo]);
 
   const applyCellEdit = useCallback(([col, row], newValue) => {
