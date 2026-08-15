@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Save, ShieldCheck, ShieldOff, Plus, Copy, Trash2, ClipboardPaste, Eraser, ClipboardCheck } from 'lucide-react';
+import { Save, ShieldCheck, ShieldOff, Plus, Copy, Trash2, ClipboardPaste, Eraser, ClipboardCheck, Clock } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Field from '@/components/ui/Field';
 import TextInput from '@/components/ui/TextInput';
@@ -472,7 +472,7 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
               )}
 
               <Field label="¿Este material requiere preservación?" required error={errors[`requierePreservacion_${idx}`]} name={`requierePreservacion_${idx}`}>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <button type="button" onClick={() => updateLinea(idx, 'requierePreservacion', true)}
                     className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer min-h-[44px] ${
                       l.requierePreservacion === true ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
@@ -490,6 +490,20 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
                       l.requierePreservacion === 'CONTROL_INVENTARIO' ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
                     }`}>
                     <ClipboardCheck size={16} /> Control de inventario
+                  </button>
+                  {/* Cubre el caso de cargar historial por lote (ej. Leach
+                      Pad): en vez de forzar una clasificación material por
+                      material acá, queda "Pendiente" y se clasifica después
+                      desde Materiales, con los botones que ya existen ahí
+                      (ver CentroPreservacionLista.jsx / ItemsGrid.jsx). El
+                      backend ya soportaba este estado (así arranca cualquier
+                      material antes de clasificarse); acá solo se hace
+                      explícito en vez de ser un estado que solo la RPC conocía. */}
+                  <button type="button" onClick={() => { updateLinea(idx, 'requierePreservacion', 'PENDIENTE'); updateLinea(idx, 'tipoResguardo', ''); updateLinea(idx, 'frecuencia', ''); }}
+                    className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer min-h-[44px] ${
+                      l.requierePreservacion === 'PENDIENTE' ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'
+                    }`}>
+                    <Clock size={16} /> Decidir después
                   </button>
                 </div>
               </Field>

@@ -74,12 +74,19 @@ export async function POST(req) {
               ? Math.max(1, Array.isArray(linea.unidades) ? linea.unidades.length : Number(linea.cantidad || 1))
               : 1;
             const isControlInventario = linea?.requierePreservacion === 'CONTROL_INVENTARIO';
+            // 'PENDIENTE' es la opción explícita "decidir después" del
+            // formulario (ver NuevaRecepcionModal.jsx) — para la función SQL
+            // crear_recepcion, no clasificar todavía es simplemente no mandar
+            // true/false (queda "clasificacionPreservacion = PENDIENTE" por
+            // default, ver el migration). Pensado para cargar historial real
+            // por lote sin forzar una clasificación material por material.
+            const isPendiente = linea?.requierePreservacion === 'PENDIENTE';
             if (isControlInventario) {
               for (let i = 0; i < count; i += 1) controlInventarioIndexes.push(outputIndex + i);
             }
             lineaRanges.push({ start: outputIndex, count, fotos: Array.isArray(linea?.fotos) ? linea.fotos : [] });
             outputIndex += count;
-            return isControlInventario ? { ...linea, requierePreservacion: null } : linea;
+            return (isControlInventario || isPendiente) ? { ...linea, requierePreservacion: null } : linea;
           }),
         }
       : payloadBase;
