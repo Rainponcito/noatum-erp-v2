@@ -116,7 +116,7 @@ export default function ImportarDespachosModal({ open, onClose, items = [], movi
   };
 
   return (
-    <Modal open={open} onClose={handleClose} wide title="Importar Despachos desde Excel" subtitle="Subí una planilla y revisá cada fila antes de crear los despachos.">
+    <Modal open={open} onClose={handleClose} wide title="Importar Despachos desde Excel" subtitle="Sube una planilla y revisa cada fila antes de crear los despachos.">
       <div className="space-y-4 font-sans">
         {!rows.length && (
           <>
@@ -184,7 +184,7 @@ export default function ImportarDespachosModal({ open, onClose, items = [], movi
             </div>
 
             {invalidCount > 0 && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">Las filas con error no se van a importar — corregilas en el archivo y volvé a subirlo, o quitalas de la lista.</p>
+              <p className="text-xs text-amber-700 dark:text-amber-400">Las filas con error no se van a importar — corrígelas en el archivo y vuelve a subirlo, o quítalas de la lista.</p>
             )}
           </>
         )}

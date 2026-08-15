@@ -106,7 +106,7 @@ export async function POST(req) {
     // significa nada para quien trabaja en bodega — lo que identifica la
     // guía en este punto es quién la subió, ya que el N° de guía real
     // todavía no existe (lo completa recién quien la toma).
-    const mensaje = `📋 Nueva guía para chequear, subida por ${usuario}. Entrá a Noatum ERP para tomarla y completar sus datos.`;
+    const mensaje = `📋 Nueva guía para chequear, subida por ${usuario}. Entra a Noatum ERP para tomarla y completar sus datos.`;
     // after() (no un simple "fire and forget") — en una función serverless
     // de Vercel, el proceso se puede congelar apenas se manda la respuesta,
     // cortando cualquier await pendiente (ej. la consulta a

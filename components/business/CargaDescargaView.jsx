@@ -61,7 +61,7 @@ export default function CargaDescargaView({ showToast }) {
       <PageHeader
         eyebrow="Grúa horquilla / telescópica"
         title="Carga y Descarga de Camión"
-        subtitle="Tocá el botón apenas termines — queda registrado al instante, sin formularios."
+        subtitle="Toca el botón apenas termines — queda registrado al instante, sin formularios."
       />
 
       {/* Tres columnas parejas (Carga / Descarga / Actividad) en vez de un

@@ -121,7 +121,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
       return;
     }
     if (editMode) {
-      showToast?.('Salí de "Editar mapa" primero — la brújula y el editor no se pueden usar juntos.', 'warning');
+      showToast?.('Sal de "Editar mapa" primero — la brújula y el editor no se pueden usar juntos.', 'warning');
       return;
     }
     const res = await startHeading();
@@ -508,7 +508,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
               size="sm"
               icon={Compass}
               disabled={editMode}
-              title={editMode ? 'Salí de "Editar mapa" primero' : undefined}
+              title={editMode ? 'Sal de "Editar mapa" primero' : undefined}
               onClick={handleToggleCompass}
             >
               {compassMode ? 'Modo brújula activo — tocar para detener' : 'Modo brújula'}
@@ -536,7 +536,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
           <div className="rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
             Hay {calibratedCount} puntos marcados, pero quedaron demasiado juntos o en línea recta entre sí — con eso el mapa no puede calcular bien la posición.
             {hasAdminAccess(user?.role)
-              ? ' Probá en cambio "Trazar patios (GPS)" — caminando el borde real de cada patio en vez de marcar puntos sueltos suele ser más confiable.'
+              ? ' Prueba en cambio "Trazar patios (GPS)" — caminando el borde real de cada patio en vez de marcar puntos sueltos suele ser más confiable.'
               : ' Pídele a un administrador que trace los patios caminando su borde real (más confiable que marcar puntos sueltos).'}
           </div>
         )}
@@ -554,7 +554,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
                 value={selectedEditZone}
                 onChange={(e) => setSelectedEditZone(e.target.value)}
                 options={renderZones.filter((z) => z.points).map((z) => z.key)}
-                placeholder="Elegí un patio para renombrar/borrar/restablecer…"
+                placeholder="Elige un patio para renombrar/borrar/restablecer…"
                 className="min-w-[220px]"
               />
               <Button
@@ -1273,7 +1273,7 @@ function captureBestPosition({ durationMs = 15000, intervalMs = 2500 } = {}) {
         clearInterval(timer);
         if (best) resolve(best);
         else if (permissionDenied) reject(new Error('El navegador no tiene permiso de ubicación — revisa los permisos de ubicación de este sitio (y de la app del navegador) en la configuración del celular.'));
-        else reject(new Error('No se pudo obtener una posición GPS en 15 segundos — probá al aire libre, lejos de techos/contenedores metálicos, y que la ubicación del celular esté en modo "Alta precisión".'));
+        else reject(new Error('No se pudo obtener una posición GPS en 15 segundos — prueba al aire libre, lejos de techos/contenedores metálicos, y que la ubicación del celular esté en modo "Alta precisión".'));
         return;
       }
       attempt();
@@ -1615,7 +1615,7 @@ function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, o
       onClose={onClose}
       size="lg"
       title="Trazar patios caminando"
-      subtitle="Elegí un patio y caminá su borde real con el GPS activo — la app arma el polígono a partir de tu recorrido. Más confiable que calibrar por puntos sueltos, sobre todo si el predio no tiene esquinas bien separadas y accesibles."
+      subtitle="Elige un patio y camina su borde real con el GPS activo — la app arma el polígono a partir de tu recorrido. Más confiable que calibrar por puntos sueltos, sobre todo si el predio no tiene esquinas bien separadas y accesibles."
     >
       <div className="space-y-5">
         <Field label="Patio a trazar">
@@ -1667,7 +1667,7 @@ function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, o
             )}
 
             <p className="text-[11px] font-semibold text-slate-450 dark:text-slate-500">
-              Caminá por el borde real del patio dando toda la vuelta, hasta volver cerca de donde empezaste — mientras más esquinas/quiebres marques (pasando por ahí despacio), más preciso queda el trazado.
+              Camina por el borde real del patio dando toda la vuelta, hasta volver cerca de donde empezaste — mientras más esquinas/quiebres marques (pasando por ahí despacio), más preciso queda el trazado.
             </p>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1719,7 +1719,7 @@ function NuevaZonaModal({ existingKeys, onConfirm, onClose }) {
   const canSubmit = keyUpper && !keyError && (label.trim() || keyUpper);
 
   return (
-    <Modal open onClose={onClose} size="md" title="Agregar patio" subtitle="Elegí una clave única y un nombre — después lo arrastrás a su lugar en el mapa.">
+    <Modal open onClose={onClose} size="md" title="Agregar patio" subtitle="Elige una clave única y un nombre — después lo arrastras a su lugar en el mapa.">
       <div className="space-y-4">
         <Field label="Clave del patio" required hint='Ej. "P6" o "PATIO_NUEVO" — es lo que queda guardado en cada material que se ubique acá.' error={keyError}>
           <TextInput

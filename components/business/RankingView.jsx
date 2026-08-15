@@ -239,7 +239,7 @@ export default function RankingView({ user, activitySignal }) {
       ) : error ? (
         <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle={error} />
       ) : !porTurno ? (
-        <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle="Todavía no hay datos disponibles — probá de nuevo en un momento." />
+        <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle="Todavía no hay datos disponibles — prueba de nuevo en un momento." />
       ) : sinActividad ? (
         <EmptyState icon={Trophy} title="Todavía no hay actividad en este período" subtitle="El marcador se arma solo, a medida que se registran recepciones, despachos, reubicaciones y protocolos." />
       ) : (
@@ -311,7 +311,7 @@ export default function RankingView({ user, activitySignal }) {
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
                 <Users2 size={16} className="text-slate-450" />
-                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Detalle por persona — solo vos lo ves, sos Soporte</p>
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Detalle por persona — solo lo ves tú, como Soporte</p>
               </div>
 
               {personaChartData.length > 0 && (

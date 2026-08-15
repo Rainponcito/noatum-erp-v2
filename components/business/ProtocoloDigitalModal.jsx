@@ -1482,7 +1482,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
             open={!!calibracionVencidaConfirm}
             tone="warning"
             title="Instrumento con calibración vencida"
-            description={`${calibracionVencidaConfirm} Como Administrador podés autorizar el cierre de todas formas — quedará registrado en el historial del protocolo.`}
+            description={`${calibracionVencidaConfirm} Como Administrador puedes autorizar el cierre de todas formas — quedará registrado en el historial del protocolo.`}
             confirmLabel="Autorizar y finalizar"
             confirmIcon={AlertTriangle}
             loadingLabel="Finalizando…"

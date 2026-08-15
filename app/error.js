@@ -16,7 +16,7 @@ export default function Error({ error, reset }) {
       <p className="text-sm font-bold uppercase tracking-wide text-rose-400">Algo salió mal</p>
       <h1 className="text-2xl font-extrabold">No pudimos cargar esta pantalla</h1>
       <p className="max-w-md text-sm text-slate-400">
-        Ocurrió un error inesperado. Podés intentar de nuevo — si el problema sigue, avisá al equipo técnico.
+        Ocurrió un error inesperado. Puedes intentar de nuevo — si el problema sigue, avisa al equipo técnico.
       </p>
       {/* Detalle técnico visible a propósito (mensaje + digest de Next.js,
           nunca datos de usuario) — mientras se investiga esta clase de
