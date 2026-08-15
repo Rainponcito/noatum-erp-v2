@@ -15,6 +15,40 @@ function fail(paso, pgError) {
   throw new Error(`[${paso}] ${partes.join(' | ')}`);
 }
 
+const BATCH_SIZE = 150;
+
+function enBatches(arr, size = BATCH_SIZE) {
+  const batches = [];
+  for (let i = 0; i < arr.length; i += size) batches.push(arr.slice(i, i + size));
+  return batches;
+}
+
+// `.in()` mete el array entero en la URL (GET) — con cientos/miles de UUIDs
+// la URL se vuelve gigante y un proxy delante de Supabase la corta con un
+// "Bad Request" genérico antes de llegar a Postgres. Se parte en tandas
+// chicas y se corren en paralelo, igual que fetchAllRows en el cliente.
+async function selectInBatches(supabase, table, selectCols, column, ids, paso) {
+  if (!ids.length) return [];
+  const resultados = await Promise.all(
+    enBatches(ids).map(async (batch) => {
+      const { data, error } = await supabase.from(table).select(selectCols).in(column, batch);
+      if (error) fail(paso, error);
+      return data || [];
+    })
+  );
+  return resultados.flat();
+}
+
+async function deleteInBatches(supabase, table, column, ids, paso) {
+  if (!ids.length) return;
+  await Promise.all(
+    enBatches(ids).map(async (batch) => {
+      const { error } = await supabase.from(table).delete().in(column, batch);
+      if (error) fail(paso, error);
+    })
+  );
+}
+
 // Deshace TODO lo que creó la migración de bodega (independiente del
 // proyecto: leach pad, calderas, lo que sea) — para poder volver a
 // correrla de cero ahora que filtra solo Leach Pad (ver
@@ -48,18 +82,10 @@ export async function POST(req) {
     if (recErr) fail('1-recepciones', recErr);
     const recepcionIds = (recepciones || []).map((r) => r.id);
 
-    const { data: lineas, error: lineasErr } = await supabase
-      .from('recepcion_lineas')
-      .select('id')
-      .in('recepcion_id', recepcionIds.length ? recepcionIds : ['00000000-0000-0000-0000-000000000000']);
-    if (lineasErr) fail('2-lineas', lineasErr);
-    const lineaIds = (lineas || []).map((l) => l.id);
+    const lineas = await selectInBatches(supabase, 'recepcion_lineas', 'id', 'recepcion_id', recepcionIds, '2-lineas');
+    const lineaIds = lineas.map((l) => l.id);
 
-    const { data: itemsEntrada, error: itemsEntradaErr } = await supabase
-      .from('items')
-      .select('id, "codigoNoatum"')
-      .in('linea_recepcion_id', lineaIds.length ? lineaIds : ['00000000-0000-0000-0000-000000000000']);
-    if (itemsEntradaErr) fail('3-itemsEntrada', itemsEntradaErr);
+    const itemsEntrada = await selectInBatches(supabase, 'items', 'id, "codigoNoatum"', 'linea_recepcion_id', lineaIds, '3-itemsEntrada');
 
     const { data: itemsPlaceholder, error: itemsPlaceholderErr } = await supabase
       .from('items')
@@ -77,11 +103,7 @@ export async function POST(req) {
     // app/api/migracion/bodega/salida/route.js) descontar de un lote de
     // OTRO proyecto con el mismo Item Code: ese movimiento igual hay
     // que deshacerlo, pero el material de ese otro lote NO se toca.
-    const { data: movsPorItem, error: movsItemErr } = await supabase
-      .from('movimientos')
-      .select('id, "itemId", tipo')
-      .in('itemId', itemIds.length ? itemIds : ['00000000-0000-0000-0000-000000000000']);
-    if (movsItemErr) fail('5-movsPorItem', movsItemErr);
+    const movsPorItem = await selectInBatches(supabase, 'movimientos', 'id, "itemId", tipo', 'itemId', itemIds, '5-movsPorItem');
 
     const { data: movsMigrados, error: movsMigErr } = await supabase
       .from('movimientos')
@@ -104,11 +126,7 @@ export async function POST(req) {
     // de la migración tiene uno (no debería, la migración nunca marca
     // "requiere preservación"), no se puede borrar y hay que avisar en
     // vez de fallar a mitad de camino.
-    const { data: protocolosBloqueando, error: protoErr } = await supabase
-      .from('protocolos_preservacion')
-      .select('id, item_id')
-      .in('item_id', itemIds.length ? itemIds : ['00000000-0000-0000-0000-000000000000']);
-    if (protoErr) fail('7-protocolos', protoErr);
+    const protocolosBloqueando = await selectInBatches(supabase, 'protocolos_preservacion', 'id, item_id', 'item_id', itemIds, '7-protocolos');
     const itemIdsBloqueados = new Set((protocolosBloqueando || []).map((p) => p.item_id));
     const itemIdsBorrables = itemIds.filter((id) => !itemIdsBloqueados.has(id));
 
@@ -126,22 +144,13 @@ export async function POST(req) {
       return NextResponse.json({ dryRun: true, resumen });
     }
 
-    if (movIds.length) {
-      const { error: delMovErr } = await supabase.from('movimientos').delete().in('id', movIds);
-      if (delMovErr) fail('8-delete-movimientos', delMovErr);
-    }
+    await deleteInBatches(supabase, 'movimientos', 'id', movIds, '8-delete-movimientos');
 
-    if (itemIdsBorrables.length) {
-      const { error: delItemsErr } = await supabase.from('items').delete().in('id', itemIdsBorrables);
-      if (delItemsErr) fail('9-delete-items', delItemsErr);
-    }
+    await deleteInBatches(supabase, 'items', 'id', itemIdsBorrables, '9-delete-items');
 
-    if (recepcionIds.length) {
-      // recepcion_lineas cae en cascada al borrar la recepción (ver
-      // supabase/migrations/2026_recepciones_lineas_unidades.sql).
-      const { error: delRecErr } = await supabase.from('recepciones').delete().in('id', recepcionIds);
-      if (delRecErr) fail('10-delete-recepciones', delRecErr);
-    }
+    // recepcion_lineas cae en cascada al borrar la recepción (ver
+    // supabase/migrations/2026_recepciones_lineas_unidades.sql).
+    await deleteInBatches(supabase, 'recepciones', 'id', recepcionIds, '10-delete-recepciones');
 
     return NextResponse.json({ dryRun: false, resumen });
   } catch (err) {
