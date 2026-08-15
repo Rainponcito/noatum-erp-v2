@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   ShieldQuestion, PlayCircle, CheckCircle2, AlertTriangle, BookOpen, Camera, FileEdit, Boxes,
 } from 'lucide-react';
-import { computeStock, computeStockMap, computeEstadoStock, todayISO, fuzzyIncludes, displayNoatumCode } from '@/lib/helpers';
+import { computeStock, computeEstadoStock, todayISO, fuzzyIncludes, displayNoatumCode } from '@/lib/helpers';
 import { useQuickActionContext } from '@/components/ui/QuickActionContext';
 
 import CentroPreservacionResumen from './CentroPreservacionResumen';
@@ -111,22 +111,19 @@ export default function CentroPreservacionView({
   }, [ejecuciones]);
 
   const rows = useMemo(
-    () => {
-      const stockMap = computeStockMap(movimientos);
-      return statuses.map((s) => {
-        const clasificacionOverride = clasificacionOverrides[s.item.id];
-        const stockInfo = stockMap.get(s.item.id) || { entradas: 0, salidas: 0, actual: 0 };
-        return {
-          ...s,
-          item: clasificacionOverride
-            ? { ...s.item, clasificacionPreservacion: clasificacionOverride }
-            : s.item,
-          stockInfo,
-          estadoStock: computeEstadoStock(stockInfo.actual, stockInfo.entradas),
-          fotoCount: fotoCountByItem[s.item.id] || 0,
-        };
-      });
-    },
+    () => statuses.map((s) => {
+      const clasificacionOverride = clasificacionOverrides[s.item.id];
+      const stockInfo = computeStock(s.item.id, movimientos);
+      return {
+        ...s,
+        item: clasificacionOverride
+          ? { ...s.item, clasificacionPreservacion: clasificacionOverride }
+          : s.item,
+        stockInfo,
+        estadoStock: computeEstadoStock(stockInfo.actual, stockInfo.entradas),
+        fotoCount: fotoCountByItem[s.item.id] || 0,
+      };
+    }),
     [statuses, movimientos, fotoCountByItem, clasificacionOverrides]
   );
 

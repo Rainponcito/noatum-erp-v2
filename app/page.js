@@ -1,10 +1,17 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import dynamic from 'next/dynamic';
 import LoadingScreen from '@/components/ui/LoadingScreen';
-import LoadTimingsOverlay from '@/components/ui/LoadTimingsOverlay';
 import { NoatumSplineLogin } from '@/components/auth/noatum-spline-login';
+import HeadersConfigModal from '@/components/ui/HeadersConfigModal';
+import RecepcionFormModal from '@/components/business/RecepcionFormModal';
+import NuevaRecepcionModal from '@/components/business/NuevaRecepcionModal';
+import DespachoFormModal from '@/components/business/DespachoFormModal';
+import ImportarDespachosModal from '@/components/business/ImportarDespachosModal';
+import RecepcionAssistantModal from '@/components/business/recepciones/RecepcionAssistantModal';
+import AppShell from '@/components/layout/AppShell';
+import AppContent from '@/components/layout/AppContent';
+import AIAssistantWidget from '@/components/ui/AIAssistantWidget';
 import { AIAssistantProvider } from '@/components/ui/AIAssistantContext';
 import { QuickActionProvider } from '@/components/ui/QuickActionContext';
 import { OfflineProvider } from '@/lib/context/OfflineContext';
@@ -13,26 +20,6 @@ import { LiveLocationProvider } from '@/lib/context/LiveLocationContext';
 import { LayoutConfigProvider } from '@/lib/context/LayoutConfigContext';
 import AlertModal from '@/components/ui/AlertModal';
 import Button from '@/components/ui/Button';
-
-// Todo lo de acá para abajo (AppShell, AppContent y los modales) solo se
-// renderiza DESPUÉS de iniciar sesión (ver el `if (!user) return
-// <NoatumSplineLogin />` más abajo) — AppContent en particular arrastra,
-// de forma transitiva, TODAS las vistas de negocio de la app entera
-// (Materiales, Dashboard, Preservación, Administración, Mapa de Bodega,
-// etc.). Con import estático, ese código igual tenía que descargarse y
-// parsearse ANTES de poder mostrar la pantalla de login — dynamic() lo
-// separa en su propio chunk, que recién se pide cuando de verdad hace
-// falta, así que entrar a la app (ver el login, escribir la contraseña)
-// no espera a nada de esto.
-const HeadersConfigModal = dynamic(() => import('@/components/ui/HeadersConfigModal'));
-const RecepcionFormModal = dynamic(() => import('@/components/business/RecepcionFormModal'));
-const NuevaRecepcionModal = dynamic(() => import('@/components/business/NuevaRecepcionModal'));
-const DespachoFormModal = dynamic(() => import('@/components/business/DespachoFormModal'));
-const ImportarDespachosModal = dynamic(() => import('@/components/business/ImportarDespachosModal'));
-const RecepcionAssistantModal = dynamic(() => import('@/components/business/recepciones/RecepcionAssistantModal'));
-const AppShell = dynamic(() => import('@/components/layout/AppShell'));
-const AppContent = dynamic(() => import('@/components/layout/AppContent'));
-const AIAssistantWidget = dynamic(() => import('@/components/ui/AIAssistantWidget'));
 
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useAppData } from '@/lib/hooks/useAppData';
@@ -78,7 +65,6 @@ export default function App() {
     validaciones,
     loadError,
     showingCachedSnapshot,
-    loadTimings,
     refreshData
   } = useAppData();
 
@@ -338,20 +324,15 @@ export default function App() {
 
   if (!user) {
     return (
-      <>
-        <NoatumSplineLogin
-          onLogin={login}
-          theme={theme}
-          toggleTheme={toggleTheme}
-        />
-        <LoadTimingsOverlay timings={loadTimings} />
-      </>
+      <NoatumSplineLogin
+        onLogin={login}
+        theme={theme}
+        toggleTheme={toggleTheme}
+      />
     );
   }
 
   return (
-    <>
-    <LoadTimingsOverlay timings={loadTimings} />
     <OfflineProvider online={online} syncQueue={syncQueue} handleOfflineSave={handleOfflineSave} cancelQueuedTask={cancelQueuedTask}>
     <PresenceProvider enabled={!!user && online} user={user}>
     <ViewPresenceSync view={view} />
@@ -548,6 +529,5 @@ export default function App() {
     </LiveLocationProvider>
     </PresenceProvider>
     </OfflineProvider>
-    </>
   );
 }

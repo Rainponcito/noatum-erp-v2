@@ -3,11 +3,10 @@ import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, FileUp,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
-import MigracionBodegaModal from './MigracionBodegaModal';
 import TextInput from '@/components/ui/TextInput';
 import SearchInput from '@/components/ui/SearchInput';
 import Button from '@/components/ui/Button';
@@ -117,8 +116,6 @@ function AdminView({
   const [searchDraft, setSearchDraft] = useState('');
   const [query, setQuery] = useState('');
   const [isPending, startTransition] = React.useTransition();
-  const [currentPage, setCurrentPage] = useState(1);
-  const ADMIN_PAGE_SIZE = 50;
   
   const [rules, setRules] = useState([]);
   const [editingItem, setEditingItem] = useState(null);
@@ -215,7 +212,6 @@ function AdminView({
   // recarga al abrir el modal o con el botón manual, mismo criterio que
   // el resto de Administración.
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
-  const [showMigracionModal, setShowMigracionModal] = useState(false);
   const [accesos, setAccesos] = useState([]);
   const [accesosLoading, setAccesosLoading] = useState(false);
   const [accesosGeoMigrated, setAccesosGeoMigrated] = useState(true);
@@ -628,23 +624,6 @@ function AdminView({
     return list;
   }, [filtered, sortKey, sortDir]);
 
-  // La tabla de Materiales acá es un <table> normal, no la grilla tipo
-  // Excel virtualizada de ItemsGrid.jsx — renderizar los miles de
-  // materiales reales de una sola vez como filas HTML de verdad (no
-  // canvas) era lo que trababa la pestaña Administración varios
-  // segundos apenas se abría (es la pestaña que se ve primero al
-  // entrar). "Seleccionar todo" sigue actuando sobre TODO lo filtrado
-  // (ordenados), no solo la página visible — paginar es solo para no
-  // montar de una las filas que no se están viendo.
-  const adminTotalPages = Math.max(1, Math.ceil(ordenados.length / ADMIN_PAGE_SIZE));
-  const paginatedMateriales = useMemo(
-    () => ordenados.slice((currentPage - 1) * ADMIN_PAGE_SIZE, currentPage * ADMIN_PAGE_SIZE),
-    [ordenados, currentPage]
-  );
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [query, columnFilters, activeTab]);
-
   const toggleSort = (key) => {
     if (sortKey === key) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -808,7 +787,7 @@ function AdminView({
               </tr>
             </THead>
             <TBody>
-              {paginatedMateriales.map((s) => (
+              {ordenados.map((s) => (
                 <tr key={s.item.id} className="hover:bg-primary-500/5 dark:hover:bg-primary-500/5 transition-colors">
                   {visibleColumns.includes('id') && (
                     <td className="px-3.5 py-3.5 border-r border-slate-150 dark:border-slate-800 font-mono font-bold text-slate-500 select-all truncate">{displayNoatumCode(s.item)}</td>
@@ -916,32 +895,6 @@ function AdminView({
               )}
             </TBody>
           </Table>
-
-          {adminTotalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4 select-none">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Página <strong>{currentPage}</strong> de <strong>{adminTotalPages}</strong> ({ordenados.length} materiales)
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={currentPage === adminTotalPages}
-                  onClick={() => setCurrentPage((prev) => Math.min(prev + 1, adminTotalPages))}
-                >
-                  Siguiente
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
@@ -1320,9 +1273,6 @@ function AdminView({
               >
                 <RefreshCw size={15} className={usersLoading ? 'animate-spin' : ''} />
               </button>
-              <Button variant="secondary" size="md" icon={FileUp} onClick={() => setShowMigracionModal(true)} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
-                Migración de bodega
-              </Button>
               <Button variant="secondary" size="md" icon={ArrowDownToLine} onClick={handleExportUsers} className="border-slate-250 dark:border-slate-700/60 text-slate-700 dark:text-slate-200">
                 Exportar
               </Button>
@@ -1511,14 +1461,6 @@ function AdminView({
             </>
           )}
         </div>
-      )}
-
-      {showMigracionModal && (
-        <MigracionBodegaModal
-          open={showMigracionModal}
-          onClose={() => setShowMigracionModal(false)}
-          showToast={showToast}
-        />
       )}
 
       {sessionsModalOpen && (

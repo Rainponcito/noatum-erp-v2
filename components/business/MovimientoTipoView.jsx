@@ -264,19 +264,15 @@ function MovimientoTipoView({
 
   const uniqueValuesForCol = useMemo(() => {
     const keys = allColumns.map(c => c.key);
-    // Antes esto filtraba TODOS los movimientos (de cualquier tipo) de
-    // nuevo por cada columna — con ~17 columnas eso eran 17 pasadas
-    // completas sobre el arreglo entero solo para descartar los que no
-    // son de este tipo, antes incluso de empezar a armar los valores
-    // únicos. Se filtra una sola vez y se arman los sets de todas las
-    // columnas en la misma pasada.
-    const relevantMovs = movimientos.filter((m) => m.tipo === tipo);
-    const sets = Object.fromEntries(keys.map((k) => [k, new Set()]));
-    for (const m of relevantMovs) {
-      const it = itemsById[m.itemId];
-      const trans = stockTransitions[m.id] || { stockAnterior: 0, stockResultante: 0 };
-      for (const key of keys) {
+    const map = {};
+    for (const key of keys) {
+      const set = new Set();
+      const relevantMovs = movimientos.filter((m) => m.tipo === tipo);
+      for (const m of relevantMovs) {
         let cellVal = '';
+        const it = itemsById[m.itemId];
+        const trans = stockTransitions[m.id] || { stockAnterior: 0, stockResultante: 0 };
+        
         if (key === 'id') cellVal = String(m.id);
         else if (key === 'itemId') cellVal = String(displayNoatumCode(it));
         else if (key === 'descripcion') cellVal = String(it?.descripcion || '');
@@ -291,15 +287,13 @@ function MovimientoTipoView({
         else if (key === 'stockAnterior') cellVal = String(trans.stockAnterior);
         else if (key === 'stockResultante') cellVal = String(trans.stockResultante);
         else cellVal = String(m[key] || '');
-        sets[key].add(cellVal);
+        
+        set.add(cellVal);
       }
-    }
-    const map = {};
-    for (const key of keys) {
-      map[key] = Array.from(sets[key]).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      map[key] = Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     }
     return map;
-  }, [movimientos, tipo, itemsById, stockTransitions, allColumns]);
+  }, [movimientos, tipo, itemsById, stockTransitions]);
 
   const filtrados = useMemo(() => {
     const q = query.trim().toLowerCase();

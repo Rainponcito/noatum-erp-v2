@@ -1,24 +1,24 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { GridCellKind, CompactSelection } from '@glideapps/glide-data-grid';
 import '@glideapps/glide-data-grid/dist/index.css';
 import { formatDisplay, displayNoatumCode } from '@/lib/helpers';
 import { PAINT_PALETTE } from '@/lib/constants';
 import GridFilterPopover from '@/components/ui/GridFilterPopover';
-import DataEditor from '@/lib/glideDataEditor';
 
 const PAINT_MAP = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c]));
 
-// Misma base que ItemsGrid.jsx (Materiales) — ver ese archivo y
-// lib/glideDataEditor.js para el razonamiento de cada pieza (ssr:false,
-// chunk compartido, tema, filtro nativo por encabezado, bote de
-// pintura). Acá la fila es un movimiento (Recepción o Despacho):
-// EDITABLE_FIELDS son los propios del movimiento (cantidad, guía, OC,
-// FMR, picking, detalle) y se guardan vía onEditField; ITEM_EDITABLE_FIELDS
-// son de la ficha maestra del material relacionado (descripción,
-// proveedor, TAG, item code, unidad, ubicación) — editar esas celdas acá
-// escribe directo en `items` vía onEditItemField, el mismo camino que usa
-// Materiales/Stock, para que cualquier cambio se vea también ahí sin
-// duplicar el dato.
+// Misma base que ItemsGrid.jsx (Materiales) — ver ese archivo para el
+// razonamiento de cada pieza (ssr:false, tema, filtro nativo por
+// encabezado, bote de pintura). Acá la fila es un movimiento (Recepción o
+// Despacho): EDITABLE_FIELDS son los propios del movimiento (cantidad,
+// guía, OC, FMR, picking, detalle) y se guardan vía onEditField;
+// ITEM_EDITABLE_FIELDS son de la ficha maestra del material relacionado
+// (descripción, proveedor, TAG, item code, unidad, ubicación) — editar
+// esas celdas acá escribe directo en `items` vía onEditItemField, el
+// mismo camino que usa Materiales/Stock, para que cualquier cambio se
+// vea también ahí sin duplicar el dato.
+const DataEditor = dynamic(() => import('@glideapps/glide-data-grid').then((m) => m.DataEditor), { ssr: false });
 
 const EDITABLE_FIELDS = new Set(['cantidad', 'guia', 'ordenCompra', 'fmr', 'pickingTicket', 'detalle']);
 const ITEM_EDITABLE_FIELDS = new Set(['descripcion', 'proveedor', 'tag', 'itemCode', 'unidad', 'ubicacion']);

@@ -1,12 +1,19 @@
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { GridCellKind, CompactSelection } from '@glideapps/glide-data-grid';
 import '@glideapps/glide-data-grid/dist/index.css';
 import { formatDias, formatDisplay, displayNoatumCode } from '@/lib/helpers';
 import { PAINT_PALETTE } from '@/lib/constants';
 import GridFilterPopover from '@/components/ui/GridFilterPopover';
-import DataEditor from '@/lib/glideDataEditor';
 
 const PAINT_MAP = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c]));
+
+// El DataEditor toca `window` apenas se importa (mide fuentes, crea un
+// canvas offscreen) — si Next.js lo trae en el render de servidor, la
+// página entera revienta con "window is not defined". Cargarlo con
+// ssr:false lo saca del bundle de servidor por completo; el resto del
+// archivo (helpers, tipos) sí puede vivir en el módulo normal.
+const DataEditor = dynamic(() => import('@glideapps/glide-data-grid').then((m) => m.DataEditor), { ssr: false });
 
 const EDITABLE_FIELDS = new Set(['guia', 'descripcion', 'proveedor', 'tag', 'itemCode', 'ordenCompra', 'ubicacion', 'unidad', 'custodia', 'observaciones']);
 

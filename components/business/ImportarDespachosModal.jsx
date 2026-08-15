@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Upload, Download, FileSpreadsheet, CheckCircle2, AlertTriangle, XCircle, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { computeStockMap } from '@/lib/helpers';
+import { computeStock } from '@/lib/helpers';
 import { parseDespachosXlsx, downloadDespachoPlantillaXlsx } from '@/lib/excel/despachosExcel';
 import { movimientosService } from '@/lib/services/movimientosService';
 
@@ -59,7 +59,6 @@ export default function ImportarDespachosModal({ open, onClose, items = [], movi
   // para mostrarle al usuario qué va a pasar — la validación que de
   // verdad decide qué se crea corre en el servidor sobre datos frescos.
   const previewByStock = {};
-  const stockMap = computeStockMap(movimientos);
   const preview = rows.map((row, idx) => {
     const codigo = (row.codigo || '').trim();
     const item = items.find((it) => (it.codigoNoatum || '').trim().toUpperCase() === codigo.toUpperCase());
@@ -74,7 +73,7 @@ export default function ImportarDespachosModal({ open, onClose, items = [], movi
 
     if (item && cantidad > 0) {
       const yaUsado = previewByStock[item.id] || 0;
-      const disponible = (stockMap.get(item.id)?.actual || 0) - yaUsado;
+      const disponible = computeStock(item.id, movimientos).actual - yaUsado;
       if (!allowNegative && cantidad > disponible) {
         problems.push(`Stock insuficiente (disponible: ${disponible})`);
       } else {
