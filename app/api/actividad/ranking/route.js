@@ -10,13 +10,15 @@ import { ANCLA_TURNO_A, ANCLA_TURNO_B, turnoDeEvento, estadoDeCuadrilla } from '
 const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
 
 // 1 punto por movimiento simple (recepción/despacho/reubicación/chequeo/
-// carga/descarga) — un protocolo de preservación completo implica
-// bastante más trabajo (checklist, instrumentos, evidencias, firma), así
-// que pesa más.
-const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaDescarga: 1 };
+// carga/descarga de camión) — un protocolo de preservación completo
+// implica bastante más trabajo (checklist, instrumentos, evidencias,
+// firma), así que pesa más. Carga y descarga de camión van separadas
+// (antes un solo "cargaDescarga" mezclado) para poder sacar cada una
+// como KPI propio, no solo el total combinado.
+const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaCamion: 1, descargaCamion: 1 };
 
 function statsVacio() {
-  return { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaDescarga: 0 };
+  return { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaCamion: 0, descargaCamion: 0 };
 }
 
 function puntosDe(s) {
@@ -26,12 +28,13 @@ function puntosDe(s) {
     s.materialesMovidos * POINTS.materialesMovidos +
     s.protocolos * POINTS.protocolos +
     s.chequeos * POINTS.chequeos +
-    s.cargaDescarga * POINTS.cargaDescarga
+    s.cargaCamion * POINTS.cargaCamion +
+    s.descargaCamion * POINTS.descargaCamion
   );
 }
 
 function totalDe(s) {
-  return s.recepciones + s.despachos + s.materialesMovidos + s.protocolos + s.chequeos + s.cargaDescarga;
+  return s.recepciones + s.despachos + s.materialesMovidos + s.protocolos + s.chequeos + s.cargaCamion + s.descargaCamion;
 }
 
 // Avance por turno (A/B) — reemplaza el ranking nombre por nombre: comparar
@@ -87,7 +90,7 @@ export async function GET(req) {
       fuenteOpcional('guias_despacho', fetchAllRows(() =>
         supabase.from('guias_despacho').select('finalizada_por, finalizada_en').eq('estado', 'FINALIZADO').gte('finalizada_en', margenUTC)
       )),
-      fuenteOpcional('cargas_descargas_camion', fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, created_at').gte('created_at', margenUTC))),
+      fuenteOpcional('cargas_descargas_camion', fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, tipo, created_at').gte('created_at', margenUTC))),
     ]);
 
     // Reabrir un protocolo (ver /api/protocolos/[id]/reabrir) inserta un
@@ -143,7 +146,7 @@ export async function GET(req) {
     }
     for (const cd of cargasDescargas) {
       const { fecha, hora } = nowChile(new Date(cd.created_at));
-      if (fecha >= desde) eventos.push({ usuario: cd.usuario, fecha, hora, tipo: 'cargaDescarga' });
+      if (fecha >= desde) eventos.push({ usuario: cd.usuario, fecha, hora, tipo: cd.tipo === 'carga' ? 'cargaCamion' : 'descargaCamion' });
     }
 
     const porTurno = { A: statsVacio(), B: statsVacio() };
