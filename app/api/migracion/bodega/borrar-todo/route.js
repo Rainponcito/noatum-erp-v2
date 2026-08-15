@@ -5,6 +5,16 @@ import { serverError } from '@/lib/apiError';
 
 const PLACEHOLDER_MARCA = 'Creado automáticamente por la migración de bodega';
 
+// TEMPORAL (diagnóstico): PostgrestError.message a veces es tan genérico
+// como "Bad Request" — .details/.hint/.code suelen tener el motivo real.
+// Arma un Error con TODO lo que Supabase mandó, etiquetado por paso, para
+// no tener que adivinar cuál de las 7 consultas de acá abajo es la que
+// falla sin acceso a los logs de Vercel.
+function fail(paso, pgError) {
+  const partes = [pgError.message, pgError.details, pgError.hint, pgError.code].filter(Boolean);
+  throw new Error(`[${paso}] ${partes.join(' | ')}`);
+}
+
 // Deshace TODO lo que creó la migración de bodega (independiente del
 // proyecto: leach pad, calderas, lo que sea) — para poder volver a
 // correrla de cero ahora que filtra solo Leach Pad (ver
@@ -35,28 +45,28 @@ export async function POST(req) {
       .from('recepciones')
       .select('id, codigo')
       .like('client_request_id', 'migracion-bodega-hr-entrada-%');
-    if (recErr) throw new Error(recErr.message);
+    if (recErr) fail('1-recepciones', recErr);
     const recepcionIds = (recepciones || []).map((r) => r.id);
 
     const { data: lineas, error: lineasErr } = await supabase
       .from('recepcion_lineas')
       .select('id')
       .in('recepcion_id', recepcionIds.length ? recepcionIds : ['00000000-0000-0000-0000-000000000000']);
-    if (lineasErr) throw new Error(lineasErr.message);
+    if (lineasErr) fail('2-lineas', lineasErr);
     const lineaIds = (lineas || []).map((l) => l.id);
 
     const { data: itemsEntrada, error: itemsEntradaErr } = await supabase
       .from('items')
       .select('id, "codigoNoatum"')
       .in('linea_recepcion_id', lineaIds.length ? lineaIds : ['00000000-0000-0000-0000-000000000000']);
-    if (itemsEntradaErr) throw new Error(itemsEntradaErr.message);
+    if (itemsEntradaErr) fail('3-itemsEntrada', itemsEntradaErr);
 
     const { data: itemsPlaceholder, error: itemsPlaceholderErr } = await supabase
       .from('items')
       .select('id, "codigoNoatum"')
       .is('linea_recepcion_id', null)
       .ilike('observaciones', `%${PLACEHOLDER_MARCA}%`);
-    if (itemsPlaceholderErr) throw new Error(itemsPlaceholderErr.message);
+    if (itemsPlaceholderErr) fail('4-itemsPlaceholder', itemsPlaceholderErr);
 
     const itemIds = [...new Set([...(itemsEntrada || []), ...(itemsPlaceholder || [])].map((i) => i.id))];
 
@@ -71,13 +81,13 @@ export async function POST(req) {
       .from('movimientos')
       .select('id, "itemId", tipo')
       .in('itemId', itemIds.length ? itemIds : ['00000000-0000-0000-0000-000000000000']);
-    if (movsItemErr) throw new Error(movsItemErr.message);
+    if (movsItemErr) fail('5-movsPorItem', movsItemErr);
 
     const { data: movsMigrados, error: movsMigErr } = await supabase
       .from('movimientos')
       .select('id, "itemId", tipo, detalle')
       .like('detalle', '%[MIG:%');
-    if (movsMigErr) throw new Error(movsMigErr.message);
+    if (movsMigErr) fail('6-movsMigrados', movsMigErr);
 
     const movIds = [...new Set([...(movsPorItem || []), ...(movsMigrados || [])].map((m) => m.id))];
     // Ítems que un despacho migrado tocó pero que NO son de la propia
@@ -98,7 +108,7 @@ export async function POST(req) {
       .from('protocolos_preservacion')
       .select('id, item_id')
       .in('item_id', itemIds.length ? itemIds : ['00000000-0000-0000-0000-000000000000']);
-    if (protoErr) throw new Error(protoErr.message);
+    if (protoErr) fail('7-protocolos', protoErr);
     const itemIdsBloqueados = new Set((protocolosBloqueando || []).map((p) => p.item_id));
     const itemIdsBorrables = itemIds.filter((id) => !itemIdsBloqueados.has(id));
 
@@ -118,19 +128,19 @@ export async function POST(req) {
 
     if (movIds.length) {
       const { error: delMovErr } = await supabase.from('movimientos').delete().in('id', movIds);
-      if (delMovErr) throw new Error(`No se pudieron borrar los movimientos: ${delMovErr.message}`);
+      if (delMovErr) fail('8-delete-movimientos', delMovErr);
     }
 
     if (itemIdsBorrables.length) {
       const { error: delItemsErr } = await supabase.from('items').delete().in('id', itemIdsBorrables);
-      if (delItemsErr) throw new Error(`No se pudieron borrar los materiales: ${delItemsErr.message}`);
+      if (delItemsErr) fail('9-delete-items', delItemsErr);
     }
 
     if (recepcionIds.length) {
       // recepcion_lineas cae en cascada al borrar la recepción (ver
       // supabase/migrations/2026_recepciones_lineas_unidades.sql).
       const { error: delRecErr } = await supabase.from('recepciones').delete().in('id', recepcionIds);
-      if (delRecErr) throw new Error(`No se pudieron borrar las recepciones: ${delRecErr.message}`);
+      if (delRecErr) fail('10-delete-recepciones', delRecErr);
     }
 
     return NextResponse.json({ dryRun: false, resumen });
