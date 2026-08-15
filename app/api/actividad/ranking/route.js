@@ -56,21 +56,38 @@ export async function GET(req) {
     // exacto en JS con la fecha Chile real de cada fila.
     const margenUTC = new Date(Date.now() - (days + 2) * 86400000).toISOString();
 
+    // usuarios y movimientos son tablas base (existen desde el esquema
+    // original) — si esas fallan, algo más de fondo está roto y no tiene
+    // sentido seguir. Las otras 4 son de features agregadas después, cada
+    // una con su propia migración que se corre a mano en Supabase (ver
+    // supabase/migrations/) — si a alguien se le pasó correr una, antes
+    // eso tiraba abajo el reporte ENTERO (Promise.all falla si cualquiera
+    // de las promesas rechaza). Con esto, la que falta simplemente cuenta
+    // 0 en vez de romper el resto que sí está andando.
+    const fuenteOpcional = async (tabla, promesa) => {
+      try {
+        return await promesa;
+      } catch (err) {
+        console.error(`[ranking] No se pudo leer "${tabla}" (¿falta correr su migración en Supabase?):`, err.message);
+        return [];
+      }
+    };
+
     const [usuarios, movimientos, cambios, historial, guias, cargasDescargas] = await Promise.all([
       fetchAllRows(() => supabase.from('usuarios').select('username, name, role, avatar')),
       fetchAllRows(() => supabase.from('movimientos').select('usuario, tipo, fecha, hora').gte('fecha', desde)),
-      fetchAllRows(() => supabase.from('cambios_ubicacion').select('usuario, created_at').gte('created_at', margenUTC)),
-      fetchAllRows(() =>
+      fuenteOpcional('cambios_ubicacion', fetchAllRows(() => supabase.from('cambios_ubicacion').select('usuario, created_at').gte('created_at', margenUTC))),
+      fuenteOpcional('protocolo_historial', fetchAllRows(() =>
         supabase
           .from('protocolo_historial')
           .select('protocolo_id, usuario, created_at, tipo_evento')
           .eq('tipo_evento', 'FINALIZACION')
           .gte('created_at', margenUTC)
-      ),
-      fetchAllRows(() =>
+      )),
+      fuenteOpcional('guias_despacho', fetchAllRows(() =>
         supabase.from('guias_despacho').select('finalizada_por, finalizada_en').eq('estado', 'FINALIZADO').gte('finalizada_en', margenUTC)
-      ),
-      fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, created_at').gte('created_at', margenUTC)),
+      )),
+      fuenteOpcional('cargas_descargas_camion', fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, created_at').gte('created_at', margenUTC))),
     ]);
 
     // Reabrir un protocolo (ver /api/protocolos/[id]/reabrir) inserta un

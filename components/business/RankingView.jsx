@@ -142,11 +142,17 @@ export default function RankingView({ user }) {
   useEffect(() => {
     let cancelled = false;
     const fetchRanking = async (isFirstLoad) => {
-      if (isFirstLoad) setLoading(true);
-      setError(null);
+      if (isFirstLoad) { setLoading(true); setError(null); }
       try {
         const res = await actividadService.getRanking(period);
-        if (!cancelled) setData(res);
+        // El error solo se limpia cuando REALMENTE hay datos nuevos, nunca
+        // antes de pedirlos — limpiarlo antes (como hacía esta función
+        // hasta hace un momento) dejaba una fracción de segundo con
+        // error=null Y data todavía vacía en cada reintento en segundo
+        // plano, y el render de más abajo asumía que si no había error
+        // había datos: reventaba con "Cannot read properties of
+        // undefined (reading 'A')".
+        if (!cancelled) { setData(res); setError(null); }
       } catch (err) {
         if (!cancelled) setError(err.message);
       } finally {
@@ -161,7 +167,7 @@ export default function RankingView({ user }) {
   const porTurno = data?.porTurno;
   const porDia = data?.porDia || [];
   const porPersona = data?.porPersona;
-  const sinActividad = porTurno && porTurno.A.total === 0 && porTurno.B.total === 0;
+  const sinActividad = !!porTurno && porTurno.A.total === 0 && porTurno.B.total === 0;
   const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos }));
   const personaChartData = (porPersona || []).slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
 
@@ -197,6 +203,8 @@ export default function RankingView({ user }) {
         </div>
       ) : error ? (
         <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle={error} />
+      ) : !porTurno ? (
+        <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle="Todavía no hay datos disponibles — probá de nuevo en un momento." />
       ) : sinActividad ? (
         <EmptyState icon={Trophy} title="Todavía no hay actividad en este período" subtitle="El marcador se arma solo, a medida que se registran recepciones, despachos, reubicaciones y protocolos." />
       ) : (
