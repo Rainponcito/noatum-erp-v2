@@ -15,6 +15,7 @@ import { FRECUENCIAS } from '@/lib/constants';
 import { focusFirstError } from '@/lib/formFocus';
 import { recepcionesService } from '@/lib/services/recepcionesService';
 import LiveLocationBadge from '@/components/business/LiveLocationBadge';
+import { ROLES } from '@/lib/permissions';
 
 const blankLinea = () => ({
   descripcion: '', proveedor: '', tag: '', itemCode: '', cantidad: '', unidad: 'UN',
@@ -23,7 +24,7 @@ const blankLinea = () => ({
   fotos: [],
 });
 
-const blankHeader = { guia: '', ordenCompra: '', proveedor: '', proyecto: '', recibidoPor: '', observaciones: '' };
+const blankHeader = { guia: '', ordenCompra: '', proveedor: '', proyecto: '', recibidoPor: '', observaciones: '', fecha: '' };
 
 const normalizeInitialLineas = (lineas = []) => lineas.map((linea) => ({
   ...blankLinea(),
@@ -72,7 +73,14 @@ const parseExcelUnits = (text) => String(text || '')
 // o "por cantidad" (un solo material con el saldo total, ej. 100 pernos —
 // exactamente como funcionaba la recepción antes de este cambio). Ver
 // supabase/migrations/2026_recepciones_lineas_unidades.sql.
-export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogos, onAddCatalogo, today, showToast, initialData }) {
+export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogos, onAddCatalogo, today, showToast, initialData, user }) {
+  // La fecha de recepción queda fija en "hoy" a propósito para cualquier
+  // rol (evita que alguien invente una fecha en una recepción real) —
+  // Soporte es la única excepción, pensada para cargar historial real
+  // (ej. materiales de Leach Pad) sin que todo quede con la fecha de
+  // hoy. El servidor revalida esto igual (ver /api/recepciones POST):
+  // el campo del navegador es solo para no mostrar algo que no sirve.
+  const canEditFecha = user?.role === ROLES.SOPORTE;
   const initial = normalizeInitialData(initialData);
   const [header, setHeader] = useState(initial.header);
   const [lineas, setLineas] = useState(initial.lineas.length ? initial.lineas : [blankLinea()]);
@@ -245,7 +253,7 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
     try {
       const payload = {
         ...header,
-        fecha: today,
+        fecha: (canEditFecha && header.fecha) ? header.fecha : today,
         lineas: lineas.map((l) => ({
           ...l,
           cantidad: Number(l.cantidad),
@@ -279,6 +287,11 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
               <TextInput value={header.ordenCompra} onChange={(e) => setHeaderField('ordenCompra')(e.target.value)} placeholder="Ej: OC-8933" />
             </Field>
           </div>
+          {canEditFecha && (
+            <Field label="Fecha de recepción" hint="Solo Soporte puede cambiarla — pensado para cargar historial real, no para uso diario">
+              <TextInput type="date" max={today} value={header.fecha || today} onChange={(e) => setHeaderField('fecha')(e.target.value)} />
+            </Field>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Proveedor (por defecto de la recepción)" hint="cada línea puede tener otro proveedor si es necesario">
               <CreatableSelect value={header.proveedor} onChange={setHeaderField('proveedor')} options={catalogos.proveedores} placeholder="Seleccionar…" onAddOption={(v) => onAddCatalogo('proveedores', v)} />

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS } from '@/lib/permissions';
+import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { savePhotos } from '@/lib/upload';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
@@ -45,9 +45,19 @@ export async function POST(req) {
   try {
     const body = await req.json();
     const requestId = req.headers.get('Idempotency-Key') || req.headers.get('X-Client-Request-Id');
-    const payloadBase = requestId && !body.client_request_id && !body.clientRequestId
+    let payloadBase = requestId && !body.client_request_id && !body.clientRequestId
       ? { ...body, client_request_id: requestId }
       : body;
+    // El campo "Fecha de recepción" solo se muestra en el formulario para
+    // Soporte (ver NuevaRecepcionModal.jsx — pensado para cargar historial
+    // real, ej. materiales de Leach Pad, sin quedar todos con la fecha de
+    // hoy). El resto de los roles nunca ve ese campo, pero el navegador no
+    // es de fiar para hacer cumplir un permiso — se revalida acá: cualquier
+    // `fecha` que no venga de Soporte se pisa con la fecha real de hoy,
+    // pase lo que pase en el payload recibido.
+    if (auth.user.role !== ROLES.SOPORTE) {
+      payloadBase = { ...payloadBase, fecha: nowChile().fecha };
+    }
     const controlInventarioIndexes = [];
     // Rango (start/count) de cada línea dentro del arreglo plano
     // `data.items` que devuelve la RPC — una línea "individual" con N

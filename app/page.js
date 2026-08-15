@@ -482,6 +482,7 @@ export default function App() {
           today={today}
           showToast={showToast}
           initialData={recepcionInitialData}
+          user={user}
         />
       )}
 
