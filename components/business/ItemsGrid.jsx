@@ -364,7 +364,12 @@ export default function ItemsGrid({
       if (inside) onActionClick?.(s.item, slot === 0 ? 'REQUIERE' : slot === 1 ? 'NO_REQUIERE' : 'CONTROL_INVENTARIO');
       return;
     }
-    if (key === 'id' || key === 'codigo') {
+    // Clickear Código o Descripción abre la ficha completa — es la forma
+    // de ver el texto entero cuando no entra en la celda (alineado a la
+    // izquierda ya ayuda, pero una descripción larga en una columna
+    // angosta igual se corta al final; acá se ve completa, sin cortes,
+    // como título del modal).
+    if (key === 'id' || key === 'codigo' || key === 'material' || key === 'descripcion') {
       const s = rows[row];
       if (s) onOpenDetail(s.item.id);
     }
