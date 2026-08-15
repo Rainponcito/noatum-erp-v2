@@ -170,7 +170,12 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
             className="pointer-events-none absolute z-0 rounded-full bg-slate-700/80"
             initial={false}
             animate={{ left: pillRect.left, top: pillRect.top, width: pillRect.width, height: pillRect.height }}
-            transition={{ type: "spring", stiffness: 500, damping: 34 }}
+            // Duración fija en vez de stiffness/damping sueltos: la píldora
+            // llega a destino en 130ms siempre, tenga la distancia que
+            // tenga que recorrer — mantiene el "resorte" (un poco de
+            // rebote, bounce bajo) pero sin la sensación de demora que
+            // daba dejar que la física decidiera cuánto tardar.
+            transition={{ type: "spring", duration: 0.13, bounce: 0.15 }}
           />
         )}
         {primaryItems.map((item) => {
