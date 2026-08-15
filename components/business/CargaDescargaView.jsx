@@ -29,13 +29,14 @@ export default function CargaDescargaView({ showToast }) {
 
   useEffect(() => { cargarResumen(); }, []);
 
-  // "Actividad de hoy" venía de un estado local (`reciente`) que solo
+  // "Actividad del turno" venía de un estado local (`reciente`) que solo
   // vivía en esta pestaña — recargar la página o volver a abrir la app la
   // dejaba vacía aunque los registros siguieran guardados. Ahora sale de
-  // `resumen.registros` (lo que el servidor realmente tiene guardado hoy
-  // para esta persona), así que sobrevive a cualquier recarga; acá solo
-  // se agrega la fila nueva al toque para que se sienta instantáneo,
-  // sin esperar el round-trip.
+  // `resumen.registros` (lo que el servidor realmente tiene guardado en
+  // las últimas 12h para esta persona, ver VENTANA_TURNO_MS en
+  // app/api/carga-descarga/route.js), así que sobrevive a cualquier
+  // recarga; acá solo se agrega la fila nueva al toque para que se
+  // sienta instantáneo, sin esperar el round-trip.
   const registrar = async (tipo) => {
     if (registrando) return;
     setRegistrando(tipo);
@@ -95,7 +96,7 @@ export default function CargaDescargaView({ showToast }) {
             <p className="font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
               {loadingResumen ? '—' : resumen?.carga ?? 0}
             </p>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas hoy</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas en el turno</p>
           </div>
         </Card>
 
@@ -127,19 +128,19 @@ export default function CargaDescargaView({ showToast }) {
             <p className="font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
               {loadingResumen ? '—' : resumen?.descarga ?? 0}
             </p>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas hoy</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-450">Registradas en el turno</p>
           </div>
         </Card>
 
         <Card padding="p-5" rounded="rounded-2xl" className="flex flex-col border-slate-200 dark:border-slate-800 sm:col-span-2 lg:col-span-1">
           <p className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-450">
-            <Clock size={13} /> Actividad de hoy
+            <Clock size={13} /> Actividad del turno
           </p>
           {loadingResumen ? (
             <div className="flex flex-1 items-center justify-center py-6 text-xs font-semibold text-slate-450">Cargando…</div>
           ) : !resumen?.registros?.length ? (
             <div className="flex flex-1 items-center justify-center">
-              <EmptyState icon={Truck} title="Todavía nada registrado hoy" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
+              <EmptyState icon={Truck} title="Todavía nada registrado en este turno" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
             </div>
           ) : (
             <div className="space-y-2">
