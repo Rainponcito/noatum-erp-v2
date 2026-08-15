@@ -131,10 +131,18 @@ export default function RankingView({ user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // A diferencia del resto de la app (Materiales, Movimientos, etc., que
+  // se mantienen al día solos vía useRealtimeSync), esta vista calcula un
+  // resumen propio (fetchRanking) que nunca se re-pedía sola — quedaba
+  // congelada en lo que había al entrar hasta que alguien navegaba a otra
+  // pestaña y volvía. Se agrega un refresco silencioso cada 20s (sin
+  // mostrar el spinner de carga de nuevo) para que el marcador de Turno
+  // A/B y cada carga/descarga registrada aparezcan solos, sin recargar
+  // la página a mano.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      setLoading(true);
+    const fetchRanking = async (isFirstLoad) => {
+      if (isFirstLoad) setLoading(true);
       setError(null);
       try {
         const res = await actividadService.getRanking(period);
@@ -142,10 +150,12 @@ export default function RankingView({ user }) {
       } catch (err) {
         if (!cancelled) setError(err.message);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && isFirstLoad) setLoading(false);
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    fetchRanking(true);
+    const interval = setInterval(() => fetchRanking(false), 20_000);
+    return () => { cancelled = true; clearInterval(interval); };
   }, [period]);
 
   const porTurno = data?.porTurno;
