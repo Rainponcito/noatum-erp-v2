@@ -15,27 +15,39 @@ const DIAS = 14;
 // camión). Recepciones/despachos ya se manejan desde Historial; los
 // protocolos finalizados se corrigen reabriéndolos (Centro de
 // Preservación), nunca borrando el registro de auditoría.
-export default function HistorialActividadView({ showToast }) {
+export default function HistorialActividadView({ showToast, activitySignal }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [confirmTarget, setConfirmTarget] = useState(null); // { tipo, id, label }
   const [working, setWorking] = useState(false);
 
-  const cargar = async () => {
-    setLoading(true);
-    setError(null);
+  const cargar = async (isFirstLoad = true) => {
+    if (isFirstLoad) { setLoading(true); setError(null); }
     try {
       const res = await actividadService.getHistorial(DIAS);
       setData(res);
+      setError(null);
     } catch (err) {
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (isFirstLoad) setLoading(false);
     }
   };
 
-  useEffect(() => { cargar(); }, []);
+  useEffect(() => { cargar(true); }, []);
+
+  // Esta pantalla no escuchaba Realtime para nada — si alguien borraba
+  // una reubicación, deshacía un chequeo o eliminaba una carga/descarga
+  // desde OTRO dispositivo, acá no se enteraba hasta recargar la página
+  // a mano. `activitySignal` sube con cualquier cambio relevante (ver
+  // useRealtimeSync.js), así que un cambio en cualquier dispositivo se
+  // refleja acá al toque, igual que en Recepciones/Despachos.
+  const isFirstActivitySignal = React.useRef(true);
+  useEffect(() => {
+    if (isFirstActivitySignal.current) { isFirstActivitySignal.current = false; return; }
+    cargar(false);
+  }, [activitySignal]);
 
   const confirmar = async () => {
     if (!confirmTarget) return;

@@ -231,7 +231,7 @@ function AppContent({
       return <RankingView user={user} activitySignal={activitySignal} />;
 
     case 'historial-actividad':
-      return <HistorialActividadView showToast={showToast} />;
+      return <HistorialActividadView showToast={showToast} activitySignal={activitySignal} />;
 
     case 'auditoria':
       return <AuditoriaView user={user} />;
