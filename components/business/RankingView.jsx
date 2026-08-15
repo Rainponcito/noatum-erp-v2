@@ -197,14 +197,6 @@ export default function RankingView({ user }) {
         }
       />
 
-      {/* TEMPORAL (diagnóstico): ver comentario _debug en
-          app/api/actividad/ranking/route.js. Sacar junto con ese campo. */}
-      {data?._debug && (
-        <pre className="overflow-x-auto rounded-lg border border-amber-300 bg-amber-50 p-2 text-[10px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-          {JSON.stringify(data._debug, null, 2)}
-        </pre>
-      )}
-
       {loading ? (
         <div className="flex items-center justify-center py-16 text-sm font-semibold text-slate-500 dark:text-slate-400">
           Calculando avance…
