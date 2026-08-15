@@ -38,7 +38,7 @@ import DashboardEmptyState from '@/components/dashboard/DashboardEmptyState';
 import DashboardSkeleton, { ChartsSkeleton } from '@/components/dashboard/DashboardSkeleton';
 import { useDashboardFilters } from '@/lib/hooks/useDashboardFilters';
 import {
-  computeStock,
+  computeStockMap,
   computeEstadoStock,
   formatDias,
   displayNoatumCode,
@@ -260,14 +260,13 @@ function Dashboard({
     [movimientos, filteredItemIdSet, prevFrom, prevTo, filters.tipoMovimiento]
   );
 
-  const itemsConStock = useMemo(
-    () =>
-      filteredItems.map((item) => {
-        const stockInfo = computeStock(item.id, movimientos);
-        return { item, stockInfo, estadoStock: computeEstadoStock(stockInfo.actual, stockInfo.entradas) };
-      }),
-    [filteredItems, movimientos]
-  );
+  const itemsConStock = useMemo(() => {
+    const stockMap = computeStockMap(movimientos);
+    return filteredItems.map((item) => {
+      const stockInfo = stockMap.get(item.id) || { entradas: 0, salidas: 0, actual: 0 };
+      return { item, stockInfo, estadoStock: computeEstadoStock(stockInfo.actual, stockInfo.entradas) };
+    });
+  }, [filteredItems, movimientos]);
   const stockDisponible = useMemo(
     () => itemsConStock.reduce((sum, s) => sum + s.stockInfo.actual, 0),
     [itemsConStock]

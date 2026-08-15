@@ -16,7 +16,7 @@ import ItemEditModal from './ItemEditModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
-  computeStock,
+  computeStockMap,
   computeEstadoStock,
   formatDias,
   formatDisplay,
@@ -261,10 +261,13 @@ function ItemsView({
     setSortDir(dir);
   };
 
-  const enriched = useMemo(() => statuses.map((s) => {
-    const stockInfo = computeStock(s.item.id, movimientos);
-    return { ...s, stockInfo, estadoStock: computeEstadoStock(stockInfo.actual, stockInfo.entradas) };
-  }), [statuses, movimientos]);
+  const enriched = useMemo(() => {
+    const stockMap = computeStockMap(movimientos);
+    return statuses.map((s) => {
+      const stockInfo = stockMap.get(s.item.id) || { entradas: 0, salidas: 0, actual: 0 };
+      return { ...s, stockInfo, estadoStock: computeEstadoStock(stockInfo.actual, stockInfo.entradas) };
+    });
+  }, [statuses, movimientos]);
 
   const uniqueValuesForCol = useMemo(() => {
     const keys = allColumns.map(c => c.key);
