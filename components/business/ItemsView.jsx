@@ -353,12 +353,28 @@ function ItemsView({
       : Array.from(new Set([...prev, ...filtered.map((s) => s.item.id)])));
   };
 
-  const summary = useMemo(() => ({
-    materiales: enriched.length,
-    stockTotal: enriched.reduce((sum, row) => sum + Math.max(0, Number(row.stockInfo.actual || 0)), 0),
-    criticos: enriched.filter((row) => row.estadoStock === 'Crítico' || row.estadoStock === 'Sin stock').length,
-    preservacion: enriched.filter((row) => row.estado === 'Atrasado' || row.estado === 'Próximo').length,
-  }), [enriched]);
+  // Sumar 105 m² + 30 cajas + 8 unidades en un solo número ("163 unidades
+  // consolidadas") no significa nada — cada material tiene su propia
+  // unidad de medida (M2, UN, CAJAS, MTS...) y mezclarlas da un total sin
+  // sentido real. Se agrupa por unidad en vez de sumarlas todas juntas.
+  const summary = useMemo(() => {
+    const porUnidad = new Map();
+    for (const row of enriched) {
+      const cantidad = Math.max(0, Number(row.stockInfo.actual || 0));
+      if (cantidad <= 0) continue;
+      const unidad = (row.item.unidad || 'UN').trim().toUpperCase() || 'UN';
+      porUnidad.set(unidad, (porUnidad.get(unidad) || 0) + cantidad);
+    }
+    const stockPorUnidad = Array.from(porUnidad.entries())
+      .map(([unidad, total]) => ({ unidad, total }))
+      .sort((a, b) => b.total - a.total);
+    return {
+      materiales: enriched.length,
+      stockPorUnidad,
+      criticos: enriched.filter((row) => row.estadoStock === 'Crítico' || row.estadoStock === 'Sin stock').length,
+      preservacion: enriched.filter((row) => row.estado === 'Atrasado' || row.estado === 'Próximo').length,
+    };
+  }, [enriched]);
 
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 50;
@@ -489,8 +505,20 @@ function ItemsView({
           </div>
           <div className="erp-stat-card text-emerald-600 dark:text-emerald-400">
             <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Stock disponible</span><PackageCheck size={18} /></div>
-            <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">{summary.stockTotal.toLocaleString('es-CL')}</p>
-            <p className="mt-1 text-[11px] text-slate-500">Unidades consolidadas</p>
+            {summary.stockPorUnidad.length === 0 ? (
+              <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white">0</p>
+            ) : (
+              <div className="mt-1.5 space-y-0.5">
+                {summary.stockPorUnidad.slice(0, 3).map(({ unidad, total }) => (
+                  <p key={unidad} className="text-lg font-extrabold tabular-nums leading-tight text-slate-950 dark:text-white">
+                    {total.toLocaleString('es-CL')} <span className="text-[11px] font-bold text-slate-500">{unidad}</span>
+                  </p>
+                ))}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] text-slate-500">
+              {summary.stockPorUnidad.length > 3 ? `Por unidad de medida (+${summary.stockPorUnidad.length - 3} más)` : 'Por unidad de medida'}
+            </p>
           </div>
           <div className="erp-stat-card text-rose-600 dark:text-rose-400">
             <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Stock crítico</span><TriangleAlert size={18} /></div>
