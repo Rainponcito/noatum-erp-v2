@@ -229,7 +229,10 @@ export default function MigracionBodegaModal({ open, onClose, showToast }) {
         {datos && simulacion && !migrando && !reporte && (
           <>
             <div className="rounded-xl border-2 border-blue-500/30 bg-blue-500/5 p-3 text-xs font-semibold text-blue-700 dark:text-blue-400">
-              Esto es una <strong>simulación</strong> — nada se guardó todavía. Se va a cargar el 100% del historial: los despachos sin stock migrado suficiente igual se crean y quedan en negativo (visible en Materiales), no se descartan.
+              Esto es una <strong>simulación</strong> — nada se guardó todavía. Los despachos sin stock migrado suficiente igual se crean y quedan en negativo (visible en Materiales), no se descartan.
+            </div>
+            <div className="rounded-xl border-2 border-amber-500/30 bg-amber-500/5 p-3 text-xs font-semibold text-amber-700 dark:text-amber-400">
+              Filtrado a <strong>solo Leach Pad</strong>: el archivo tiene {datos.diagnostico.entradaLineasTotalesEnArchivo} líneas de entrada y {datos.diagnostico.salidaLineasTotalesEnArchivo} de salida en total — de esas, se van a migrar {simulacion.totalLineasEntrada} de entrada y {simulacion.totalDespachos} de salida por tener &quot;LEACHPAD&quot; en el comentario (o compartir Item Code con una que sí lo tiene). El resto (otros proyectos) no se toca.
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <StatCard label="Recepciones a crear" value={simulacion.totalRecepciones} />
