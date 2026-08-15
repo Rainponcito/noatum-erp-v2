@@ -3,6 +3,24 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { PRIMARY_ROLES, ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { hashPassword } from '@/lib/auth/password';
+import { uploadToR2, parseDataUrl } from '@/lib/storage/r2';
+
+// Sube el avatar de OTRA persona a R2 (mismo mecanismo que cada quien usa
+// para su propia foto en /api/auth/profile) — acá el objectKey se arma
+// con el username DESTINO, no el de quien está subiendo, porque es
+// Soporte poniéndole la foto a otra cuenta.
+async function guardarAvatar(avatarInput, targetUsername) {
+  if (avatarInput === null || avatarInput === '') return null; // pidió sacar la foto
+  if (!avatarInput.startsWith('data:')) return undefined; // no vino nada nuevo, no tocar
+  const parsed = parseDataUrl(avatarInput);
+  if (!parsed) {
+    throw Object.assign(new Error('Formato de imagen inválido'), { status: 400 });
+  }
+  const { mimeType, buffer } = parsed;
+  const ext = mimeType.split('/')[1] || 'png';
+  const objectKey = `usuarios/${targetUsername}/avatar_${Date.now()}.${ext}`;
+  return uploadToR2(buffer, objectKey, mimeType);
+}
 
 // Gestión de usuarios: exclusiva de Soporte (Admin ya no entra acá, a
 // propósito — ver ONLY_SOPORTE). La sesión y el rol se releen siempre
@@ -32,7 +50,7 @@ export async function POST(req) {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
-    const { username, password, name, role, email, whatsapp } = await req.json();
+    const { username, password, name, role, email, whatsapp, avatar } = await req.json();
 
     if (!username || !password || !name || !role || !email) {
       return NextResponse.json({ error: 'Todos los campos son obligatorios, incluido el correo electrónico.' }, { status: 400 });
@@ -80,13 +98,19 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Ese correo electrónico ya está registrado en otra cuenta.' }, { status: 400 });
     }
 
+    let avatarUrl;
+    if (avatar) {
+      avatarUrl = await guardarAvatar(avatar, cleanUsername);
+    }
+
     const { error: insertError } = await supabase
       .from('usuarios')
-      .insert({ username: cleanUsername, name: name.trim(), role, password: hashPassword(password), email: cleanEmail, whatsapp: cleanWhatsapp });
+      .insert({ username: cleanUsername, name: name.trim(), role, password: hashPassword(password), email: cleanEmail, whatsapp: cleanWhatsapp, avatar: avatarUrl || null });
     if (insertError) throw insertError;
 
     return NextResponse.json({ success: true });
   } catch (err) {
+    if (err.status === 400) return NextResponse.json({ error: err.message }, { status: 400 });
     return serverError(err, 'No se pudo crear el usuario.');
   }
 }
@@ -95,7 +119,7 @@ export async function PUT(req) {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
   try {
-    const { username, newUsername, name, role, password, email, whatsapp } = await req.json();
+    const { username, newUsername, name, role, password, email, whatsapp, avatar } = await req.json();
 
     if (!username) {
       return NextResponse.json({ error: 'El nombre de usuario es obligatorio' }, { status: 400 });
@@ -183,6 +207,10 @@ export async function PUT(req) {
       }
     }
     if (whatsapp !== undefined) updatePayload.whatsapp = cleanWhatsapp;
+    if (avatar !== undefined) {
+      const avatarUrl = await guardarAvatar(avatar, cleanUsername);
+      if (avatarUrl !== undefined) updatePayload.avatar = avatarUrl;
+    }
 
     const { error: updateError } = await supabase
       .from('usuarios')
@@ -210,6 +238,7 @@ export async function PUT(req) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
+    if (err.status === 400) return NextResponse.json({ error: err.message }, { status: 400 });
     return serverError(err, 'No se pudo actualizar el usuario.');
   }
 }

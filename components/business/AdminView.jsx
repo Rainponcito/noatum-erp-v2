@@ -1,9 +1,9 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, Camera,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
@@ -152,6 +152,15 @@ function AdminView({
     password: '',
     email: ''
   });
+  // Foto de perfil que Soporte le pone a OTRA persona desde acá — mismo
+  // patrón que el propio perfil (PerfilView.jsx: base64 directo en
+  // `usuarios.avatar`, sin subirla a ningún storage aparte). `null` =
+  // "sin cambios" (se manda tal cual estaba); `''` = "se pidió sacar la
+  // foto"; cualquier otra cosa = la foto nueva en base64.
+  const [avatarPreview, setAvatarPreview] = useState(null);
+  const [avatarBase64, setAvatarBase64] = useState(null);
+  const [avatarError, setAvatarError] = useState('');
+  const avatarFileInputRef = useRef(null);
   const [usersList, setUsersList] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [userSearch, setUserSearch] = useState('');
@@ -315,6 +324,9 @@ function AdminView({
   const handleOpenAddUser = () => {
     setUserForm({ username: '', name: '', role: 'operador', password: '', email: '' });
     setUserErrors({});
+    setAvatarPreview(null);
+    setAvatarBase64(null);
+    setAvatarError('');
     setShowAddUserModal(true);
   };
 
@@ -322,6 +334,31 @@ function AdminView({
     setEditingUser(u);
     setUserForm({ username: u.username, name: u.name, role: u.role, password: '', email: u.email || '' });
     setUserErrors({});
+    setAvatarPreview(u.avatar || null);
+    setAvatarBase64(null);
+    setAvatarError('');
+  };
+
+  const handleAvatarFileChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      setAvatarError('La imagen es demasiado grande. El límite es de 3MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setAvatarPreview(reader.result);
+      setAvatarBase64(reader.result);
+      setAvatarError('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveAvatar = () => {
+    setAvatarPreview(null);
+    setAvatarBase64(''); // string vacío = "sacar la foto" (distinto de null = "sin cambios")
+    setAvatarError('');
   };
 
   const [userErrors, setUserErrors] = useState({});
@@ -341,7 +378,7 @@ function AdminView({
     if (!isEdit && !userForm.password) e.password = 'La contraseña es obligatoria';
     else if (userForm.password && userForm.password.length < 6) e.password = 'Mínimo 6 caracteres';
     if (!isEdit && !userForm.email.trim()) e.email = 'El correo electrónico es obligatorio para poder restablecer la contraseña';
-    else if (userForm.email.trim() && !EMAIL_REGEX.test(userForm.email.trim())) e.email = 'Ingresá un correo electrónico válido';
+    else if (userForm.email.trim() && !EMAIL_REGEX.test(userForm.email.trim())) e.email = 'Ingresa un correo electrónico válido';
     return e;
   };
 
@@ -379,7 +416,9 @@ function AdminView({
           // userForm.role.
           role: editingUser?.role === ROLES.SOPORTE ? undefined : userForm.role,
           password: userForm.password || undefined,
-          email: userForm.email.trim() || undefined
+          email: userForm.email.trim() || undefined,
+          // null = sin cambios (no se manda); string vacío = sacar la foto.
+          avatar: avatarBase64 !== null ? avatarBase64 : undefined
         })
       });
 
@@ -1574,10 +1613,49 @@ function AdminView({
           subtitle={editingUser ? "Modifica los datos del usuario o reestablece su contraseña." : "Registra un nuevo operador, encargado de preservación o administrador en el sistema."}
         >
           <form onSubmit={handleSaveUser} className="space-y-4 font-sans text-slate-800 dark:text-slate-200">
+            {/* Foto de perfil — mismo patrón que PerfilView.jsx (base64
+                directo, sin storage aparte): Soporte se la puede poner o
+                cambiar a cualquier usuario desde acá, no solo cada quien
+                a la suya propia. */}
+            <div className="flex items-center gap-4">
+              <div className="group relative h-16 w-16 shrink-0">
+                {avatarPreview ? (
+                  <img src={avatarPreview} alt="" className="h-full w-full rounded-full border-2 border-slate-200 dark:border-slate-700 object-cover" />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center rounded-full border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xl font-black text-slate-400">
+                    {String(userForm.name || 'U').slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => avatarFileInputRef.current?.click()}
+                  className="absolute inset-0 flex items-center justify-center rounded-full bg-slate-950/65 opacity-0 transition-opacity duration-150 group-hover:opacity-100 cursor-pointer text-white"
+                  title="Cambiar foto de perfil"
+                >
+                  <Camera size={18} />
+                </button>
+                <input type="file" ref={avatarFileInputRef} onChange={handleAvatarFileChange} accept="image/*" className="hidden" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Foto de perfil</p>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => avatarFileInputRef.current?.click()}>
+                    {avatarPreview ? 'Cambiar' : 'Subir foto'}
+                  </Button>
+                  {avatarPreview && (
+                    <Button type="button" variant="ghost" size="sm" onClick={handleRemoveAvatar}>
+                      Quitar
+                    </Button>
+                  )}
+                </div>
+                {avatarError && <p className="text-[11px] font-semibold text-rose-500">{avatarError}</p>}
+              </div>
+            </div>
+
             <Field
               label="Nombre de Usuario (Username)"
               required
-              hint={editingUser ? 'Si lo cambiás, esa persona tiene que cerrar sesión y volver a entrar con el nuevo username.' : 'Identificador único, corto, SIN correo — ej. m.miqueles (el correo va en su propio campo, más abajo)'}
+              hint={editingUser ? 'Si lo cambias, esa persona tiene que cerrar sesión y volver a entrar con el nuevo username.' : 'Identificador único, corto, SIN correo — ej. m.miqueles (el correo va en su propio campo, más abajo)'}
               error={userErrors.username}
               name="username"
             >
