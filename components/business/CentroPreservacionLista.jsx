@@ -381,7 +381,9 @@ export default function CentroPreservacionLista({
       fuzzyIncludes(r.item?.tag, q) ||
       fuzzyIncludes(r.item?.descripcion, q) ||
       fuzzyIncludes(r.item?.proveedor, q) ||
-      fuzzyIncludes(r.item?.ubicacion, q)
+      fuzzyIncludes(r.item?.ubicacion, q) ||
+      fuzzyIncludes(r.item?.guia, q) ||
+      fuzzyIncludes(r.item?.recepcionCodigo, q)
     );
     if (showProximosToggle && soloProximos) {
       list = list.filter((r) => r.estado === 'Próximo');

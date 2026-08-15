@@ -16,12 +16,13 @@ import ItemDetailModal from './ItemDetailModal';
 import ItemEditModal from './ItemEditModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { 
-  computeStock, 
-  computeEstadoStock, 
-  formatDias, 
+import {
+  computeStock,
+  computeEstadoStock,
+  formatDias,
   formatDisplay,
-  displayNoatumCode 
+  displayNoatumCode,
+  fuzzyIncludes,
 } from '@/lib/helpers';
 import { DEFAULT_HEADERS, STOCK_STYLES, STATUS_ORDER } from '@/lib/constants';
 import { useDebouncedValue } from '@/lib/hooks';
@@ -289,11 +290,15 @@ function ItemsView({
   }, [enriched]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     let list = enriched.filter((s) => {
-      if (q && !(String(s.item.descripcion || '').toLowerCase().includes(q) || String(displayNoatumCode(s.item)).toLowerCase().includes(q) ||
-        String(s.item.tag || '').toLowerCase().includes(q) || String(s.item.proveedor || '').toLowerCase().includes(q) ||
-        String(s.item.recepcionCodigo || '').toLowerCase().includes(q) || String(s.item.guia || '').toLowerCase().includes(q))) return false;
+      // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios — así
+      // "ntm000123" o "ntm 000123" encuentran "NTM-000123" igual que un
+      // buscador de verdad, no solo una coincidencia exacta de texto.
+      if (q && !(fuzzyIncludes(s.item.descripcion, q) || fuzzyIncludes(displayNoatumCode(s.item), q) ||
+        fuzzyIncludes(s.item.tag, q) || fuzzyIncludes(s.item.proveedor, q) ||
+        fuzzyIncludes(s.item.recepcionCodigo, q) || fuzzyIncludes(s.item.guia, q) ||
+        fuzzyIncludes(s.item.itemCode, q) || fuzzyIncludes(s.item.ubicacion, q))) return false;
       if (filterEstado !== 'Todos') {
         if (filterEstado === 'Sin Protocolo') {
           if (s.estado !== 'Sin registro' && s.estado !== 'No aplica') return false;

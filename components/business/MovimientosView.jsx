@@ -5,7 +5,7 @@ import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import ColumnSelector from '@/components/ui/ColumnSelector';
 import Table, { THead, TBody } from '@/components/ui/Table';
-import { formatDisplay, displayNoatumCode } from '@/lib/helpers';
+import { formatDisplay, displayNoatumCode, fuzzyIncludes } from '@/lib/helpers';
 import HeaderFilter from '@/components/ui/HeaderFilter';
 import { DEFAULT_HEADERS } from '@/lib/constants';
 import { useDebouncedValue } from '@/lib/hooks';
@@ -109,7 +109,7 @@ function MovimientosView({
   }, [movimientos, itemsById, stockTransitions]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     return movimientos.filter((m) => {
       if (filterTipo !== 'Todos' && m.tipo !== filterTipo) return false;
 
@@ -134,13 +134,19 @@ function MovimientosView({
       }
 
       if (!q) return true;
-      const desc = itemsById[m.itemId]?.descripcion || '';
-      const code = displayNoatumCode(itemsById[m.itemId]) || '';
+      const it = itemsById[m.itemId];
+      // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios —
+      // "ntm000123" o "ntm 000123" encuentran "NTM-000123" igual, y ahora
+      // también busca por guía (antes no se podía encontrar un movimiento
+      // por su guía acá, solo por descripción/código/detalle/usuario).
       return (
-        String(desc || '').toLowerCase().includes(q) ||
-        String(code || '').toLowerCase().includes(q) ||
-        String(m.detalle || '').toLowerCase().includes(q) ||
-        String(m.usuario || '').toLowerCase().includes(q)
+        fuzzyIncludes(it?.descripcion, q) ||
+        fuzzyIncludes(displayNoatumCode(it), q) ||
+        fuzzyIncludes(m.detalle, q) ||
+        fuzzyIncludes(m.usuario, q) ||
+        fuzzyIncludes(m.guia, q) ||
+        fuzzyIncludes(it?.proveedor, q) ||
+        fuzzyIncludes(it?.itemCode, q)
       );
     });
   }, [movimientos, query, filterTipo, itemsById, columnFilters, stockTransitions]);
@@ -238,7 +244,7 @@ function MovimientosView({
   return (
     <div className="space-y-4 font-sans animate-fade-in">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SearchInput value={searchDraft} onChange={handleSearchChange} onClear={() => setSearchDraft('')} placeholder="Buscar por ítem, detalle o usuario…" className="w-full sm:max-w-sm" />
+        <SearchInput value={searchDraft} onChange={handleSearchChange} onClear={() => setSearchDraft('')} placeholder="Buscar por ítem, guía, detalle o usuario…" className="w-full sm:max-w-sm" />
         <div className="flex flex-wrap items-center gap-2">
           <ColumnSelector columns={allColumns} visibleColumns={visibleColumns} onChange={setVisibleColumns} />
           

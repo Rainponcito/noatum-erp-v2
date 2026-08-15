@@ -5,6 +5,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import Skeleton from '@/components/ui/Skeleton';
+import SearchInput from '@/components/ui/SearchInput';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useQuickActionContext } from '@/components/ui/QuickActionContext';
@@ -14,6 +15,7 @@ import { useGuiasRealtime } from '@/lib/hooks/useGuiasRealtime';
 import { formatDisplay } from '@/lib/helpers';
 import { isPushSupported, getCurrentPushSubscription, subscribeToPush, unsubscribeFromPush } from '@/lib/push/subscribeClient';
 import { hasAdminAccess } from '@/lib/permissions';
+import { fuzzyIncludes } from '@/lib/helpers';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
@@ -50,6 +52,7 @@ export default function GuiasDespachoView({ user, showToast }) {
   const [guias, setGuias] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filtro, setFiltro] = useState('TODAS');
+  const [searchDraft, setSearchDraft] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [plFile, setPlFile] = useState(null);
@@ -191,7 +194,22 @@ export default function GuiasDespachoView({ user, showToast }) {
 
   const nombre = user?.name || user?.username;
   const isAdmin = hasAdminAccess(user?.role);
-  const filtered = filtro === 'TODAS' ? guias : guias.filter((g) => g.estado === filtro);
+  // No había forma de buscar una guía puntual acá, solo filtrar por
+  // estado — con muchas guías en la cola había que scrollear a mano
+  // hasta encontrarla. fuzzyIncludes ignora tildes/mayúsculas/guiones
+  // (ej. "12345" encuentra "GD-12345").
+  const q = searchDraft.trim();
+  const filtered = guias
+    .filter((g) => filtro === 'TODAS' || g.estado === filtro)
+    .filter((g) => !q || (
+      fuzzyIncludes(g.numero_guia, q) ||
+      fuzzyIncludes(g.camion, q) ||
+      fuzzyIncludes(g.oc, q) ||
+      fuzzyIncludes(g.descripcion, q) ||
+      fuzzyIncludes(g.codigo, q) ||
+      fuzzyIncludes(g.subido_por, q) ||
+      fuzzyIncludes(g.tomada_por, q)
+    ));
 
   return (
     <div className="space-y-5">
@@ -219,21 +237,30 @@ export default function GuiasDespachoView({ user, showToast }) {
         )}
       />
 
-      <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80" role="group">
-        {['TODAS', 'PENDIENTE', 'EN_PROCESO', 'FINALIZADO'].map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFiltro(key)}
-            className={`px-3 py-1.5 text-xs font-bold transition-all rounded-md cursor-pointer ${
-              filtro === key
-                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
-            }`}
-          >
-            {key === 'TODAS' ? 'Todas' : ESTADO_META[key].label}
-          </button>
-        ))}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80" role="group">
+          {['TODAS', 'PENDIENTE', 'EN_PROCESO', 'FINALIZADO'].map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFiltro(key)}
+              className={`px-3 py-1.5 text-xs font-bold transition-all rounded-md cursor-pointer ${
+                filtro === key
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              {key === 'TODAS' ? 'Todas' : ESTADO_META[key].label}
+            </button>
+          ))}
+        </div>
+        <SearchInput
+          value={searchDraft}
+          onChange={(e) => setSearchDraft(e.target.value)}
+          onClear={() => setSearchDraft('')}
+          placeholder="Buscar por N° de guía, camión, OC o quién la subió…"
+          className="w-full sm:max-w-xs"
+        />
       </div>
 
       {loading ? (
@@ -258,7 +285,11 @@ export default function GuiasDespachoView({ user, showToast }) {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <EmptyState icon={FileText} title="No hay guías en esta categoría" subtitle="Subí una guía de despacho (PDF o foto) para que alguien la chequee." />
+        <EmptyState
+          icon={FileText}
+          title={q ? 'Sin resultados para esa búsqueda' : 'No hay guías en esta categoría'}
+          subtitle={q ? 'Probá con otro N° de guía, camión u OC.' : 'Subí una guía de despacho (PDF o foto) para que alguien la chequee.'}
+        />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((g) => {

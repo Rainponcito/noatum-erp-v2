@@ -9,7 +9,7 @@ import SearchInput from '@/components/ui/SearchInput';
 import { useQuickActionContext } from '@/components/ui/QuickActionContext';
 import PaintBucketButton from '@/components/ui/PaintBucketButton';
 import MovimientosGrid from './MovimientosGrid';
-import { formatDisplay, displayNoatumCode } from '@/lib/helpers';
+import { formatDisplay, displayNoatumCode, fuzzyIncludes } from '@/lib/helpers';
 import { DEFAULT_HEADERS } from '@/lib/constants';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -298,7 +298,7 @@ function MovimientoTipoView({
   }, [movimientos, tipo, itemsById, stockTransitions]);
 
   const filtrados = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     return movimientos
       .filter((m) => m.tipo === tipo)
       .filter((m) => {
@@ -334,11 +334,16 @@ function MovimientoTipoView({
         }
 
         if (!q) return true;
-        const desc = itemsById[m.itemId]?.descripcion || '';
-        return String(desc || '').toLowerCase().includes(q) || 
-               String(m.guia || '').toLowerCase().includes(q) || 
-               String(m.fmr || '').toLowerCase().includes(q) ||
-               String(displayNoatumCode(itemsById[m.itemId]) || '').toLowerCase().includes(q);
+        const it = itemsById[m.itemId];
+        // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios —
+        // "ntm000123" o "ntm 000123" encuentran "NTM-000123" igual.
+        return fuzzyIncludes(it?.descripcion, q) ||
+               fuzzyIncludes(m.guia, q) ||
+               fuzzyIncludes(m.fmr, q) ||
+               fuzzyIncludes(m.pickingTicket, q) ||
+               fuzzyIncludes(it?.proveedor, q) ||
+               fuzzyIncludes(it?.itemCode, q) ||
+               fuzzyIncludes(displayNoatumCode(it), q);
       });
   }, [movimientos, tipo, query, filterUbicacion, filterUsuario, itemsById, columnFilters, stockTransitions]);
 
