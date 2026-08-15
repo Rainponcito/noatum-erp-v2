@@ -54,7 +54,8 @@ function AppContent({
   handleBottomNavChange,
   onUpdateUser,
   showToast,
-  refreshData
+  refreshData,
+  activitySignal
 }) {
   // Guarda de acceso centralizada: cubre cualquier camino que cambie
   // `view` (Sidebar, BottomNavBar, o llamadas directas como
@@ -227,7 +228,7 @@ function AppContent({
       return <CargaDescargaView showToast={showToast} />;
 
     case 'ranking':
-      return <RankingView user={user} />;
+      return <RankingView user={user} activitySignal={activitySignal} />;
 
     case 'historial-actividad':
       return <HistorialActividadView showToast={showToast} />;

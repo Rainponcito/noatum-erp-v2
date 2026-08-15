@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 import { Trophy, Users2, CircleDot } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
@@ -143,44 +143,58 @@ function TurnoCard({ turno, stats, estado, leading }) {
 // app/api/actividad/ranking/route.js). El detalle nombre por nombre
 // sigue existiendo pero solo llega en la respuesta si quien pregunta es
 // Soporte.
-export default function RankingView({ user }) {
+export default function RankingView({ user, activitySignal }) {
   const [period, setPeriod] = useState('semana');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
   // A diferencia del resto de la app (Materiales, Movimientos, etc., que
   // se mantienen al día solos vía useRealtimeSync), esta vista calcula un
-  // resumen propio (fetchRanking) que nunca se re-pedía sola — quedaba
-  // congelada en lo que había al entrar hasta que alguien navegaba a otra
-  // pestaña y volvía. Se agrega un refresco silencioso cada 20s (sin
-  // mostrar el spinner de carga de nuevo) para que el marcador de Turno
-  // A/B y cada carga/descarga registrada aparezcan solos, sin recargar
-  // la página a mano.
+  // resumen propio que no escuchaba Realtime para nada — quedaba
+  // congelada en lo que había al entrar. `fetchRanking` queda estable
+  // (useCallback) para poder llamarla tanto del efecto de carga/poll de
+  // abajo como del efecto que reacciona a `activitySignal`.
+  const fetchRanking = useCallback(async (isFirstLoad) => {
+    if (isFirstLoad) { setLoading(true); setError(null); }
+    try {
+      const res = await actividadService.getRanking(period);
+      // El error solo se limpia cuando REALMENTE hay datos nuevos, nunca
+      // antes de pedirlos — limpiarlo antes dejaba una fracción de
+      // segundo con error=null Y data todavía vacía en cada reintento,
+      // y el render de más abajo asumía que si no había error había
+      // datos: reventaba con "Cannot read properties of undefined
+      // (reading 'A')".
+      if (mountedRef.current) { setData(res); setError(null); }
+    } catch (err) {
+      if (mountedRef.current) setError(err.message);
+    } finally {
+      if (mountedRef.current && isFirstLoad) setLoading(false);
+    }
+  }, [period]);
+
+  // Carga inicial + poll cada 20s como red de respaldo (por si un evento
+  // de Realtime puntual se perdiera) — mismo criterio que
+  // POLL_FALLBACK_MS en useRealtimeSync.js, pero más espaciado porque
+  // este cálculo agrega varias tablas y no hace falta tan seguido.
   useEffect(() => {
-    let cancelled = false;
-    const fetchRanking = async (isFirstLoad) => {
-      if (isFirstLoad) { setLoading(true); setError(null); }
-      try {
-        const res = await actividadService.getRanking(period);
-        // El error solo se limpia cuando REALMENTE hay datos nuevos, nunca
-        // antes de pedirlos — limpiarlo antes (como hacía esta función
-        // hasta hace un momento) dejaba una fracción de segundo con
-        // error=null Y data todavía vacía en cada reintento en segundo
-        // plano, y el render de más abajo asumía que si no había error
-        // había datos: reventaba con "Cannot read properties of
-        // undefined (reading 'A')".
-        if (!cancelled) { setData(res); setError(null); }
-      } catch (err) {
-        if (!cancelled) setError(err.message);
-      } finally {
-        if (!cancelled && isFirstLoad) setLoading(false);
-      }
-    };
     fetchRanking(true);
     const interval = setInterval(() => fetchRanking(false), 20_000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [period]);
+    return () => clearInterval(interval);
+  }, [fetchRanking]);
+
+  // `activitySignal` sube con cada recepción/despacho/chequeo/carga-
+  // descarga real en cualquier dispositivo conectado (ver
+  // useRealtimeSync.js) — al reaccionar acá, Avance por Turno se siente
+  // tan instantáneo como el resto de la app, en vez de depender solo del
+  // poll de arriba.
+  const isFirstActivitySignal = useRef(true);
+  useEffect(() => {
+    if (isFirstActivitySignal.current) { isFirstActivitySignal.current = false; return; }
+    fetchRanking(false);
+  }, [activitySignal, fetchRanking]);
 
   const porTurno = data?.porTurno;
   const porDia = data?.porDia || [];

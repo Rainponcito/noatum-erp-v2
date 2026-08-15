@@ -71,7 +71,15 @@ export default function App() {
   // Sincronizacion global en tiempo real via Supabase Realtime; ver
   // lib/hooks/useRealtimeSync.js. Solo se conecta con sesion iniciada y el
   // estado se muestra en el semaforo del Header.
-  const realtimeStatus = useRealtimeSync({ enabled: !!user, setItems, setMovimientos, refreshData });
+  //
+  // `activitySignal` es un contador que sube con cada cambio real
+  // relevante (recepción, despacho, chequeo, carga/descarga, etc.) —
+  // vistas que calculan su propio resumen aparte de items/movimientos
+  // (hoy: RankingView, "Avance por Turno") lo usan para refrescarse al
+  // toque en vez de depender solo de su propio poll cada tanto.
+  const [activitySignal, setActivitySignal] = useState(0);
+  const bumpActivitySignal = useCallback(() => setActivitySignal((s) => s + 1), []);
+  const realtimeStatus = useRealtimeSync({ enabled: !!user, setItems, setMovimientos, refreshData, onActivityChange: bumpActivitySignal });
 
   const [toast, setToast] = useState(null);
   const showToast = useCallback((message, type = 'success') => {
@@ -400,6 +408,7 @@ export default function App() {
         onUpdateUser={handleUpdateUser}
         showToast={showToast}
         refreshData={refreshData}
+        activitySignal={activitySignal}
       />
 
       <AlertModal
