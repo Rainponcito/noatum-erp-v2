@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { PaintBucket, Eraser } from 'lucide-react';
 import { PAINT_PALETTE } from '@/lib/constants';
 import Button from './Button';
@@ -11,6 +12,13 @@ import Button from './Button';
 // (no absolute dentro del propio contenedor) porque las barras que lo
 // alojan (CentroPreservacionLista, ItemsView) usan overflow-hidden para
 // redondear sus esquinas, y eso recortaría un popover absolute.
+// Portal directo a <body> (igual que Modal.jsx / AIAssistantWidget.jsx):
+// este botón vive dentro de PullToRefresh, cuyo wrapper siempre trae un
+// `transform` inline puesto (aunque sea translateY(0px), para animar el
+// gesto de tirar-para-refrescar) — eso le crea un "containing block"
+// nuevo a cualquier descendiente `fixed`, así que sin portal el popover
+// quedaba atrapado ahí adentro en vez de posicionarse contra la pantalla
+// real: "aparece en cualquier lado de la app" reportado por un usuario.
 export default function PaintBucketButton({ disabled, disabledClear, onPaint, onClear }) {
   const [anchor, setAnchor] = useState(null);
   const btnRef = useRef(null);
@@ -59,7 +67,7 @@ export default function PaintBucketButton({ disabled, disabledClear, onPaint, on
         Limpiar color
       </Button>
 
-      {anchor && (
+      {anchor && createPortal(
         <div
           ref={popoverRef}
           className="fixed z-50 flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-premium dark:border-slate-800 dark:bg-[#131314]"
@@ -75,7 +83,8 @@ export default function PaintBucketButton({ disabled, disabledClear, onPaint, on
               style={{ backgroundColor: c.swatch }}
             />
           ))}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
