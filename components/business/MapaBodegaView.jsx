@@ -15,6 +15,7 @@ import TextInput from '@/components/ui/TextInput';
 import SearchInput from '@/components/ui/SearchInput';
 import Table, { THead, TBody } from '@/components/ui/Table';
 import { GROUP_COLORS, VIEWBOX, zoneCentroid, getZoneByKey, zoneCells, parseUbicacion, parsePoints, serializePoints } from '@/lib/warehouseZones';
+import { PAINT_PALETTE } from '@/lib/constants';
 import { metersToMapRadius, haversineMeters, scoreZonesFromGpsPolygons, ZONE_SCORE_MAX, mapNorthBearingDeg } from '@/lib/geo/affineTransform';
 import { displayNoatumCode } from '@/lib/helpers';
 import { mapaBodegaService } from '@/lib/services/mapaBodegaService';
@@ -40,6 +41,13 @@ const DOT_OFFSETS = [
   { dx: 0, dy: 0 }, { dx: -22, dy: -14 }, { dx: 22, dy: -14 }, { dx: -22, dy: 14 }, { dx: 22, dy: 14 },
   { dx: -40, dy: 0 }, { dx: 40, dy: 0 }, { dx: 0, dy: -34 }, { dx: 0, dy: 34 },
 ];
+
+// Mismo bote de pintura que ya se usa en Materiales/Preservación/
+// Historial (ver lib/constants.js) — un material pintado ahí llega con
+// item.paintColor ya resuelto (mismo dato, mismo canal de Realtime), así
+// que acá solo hace falta pintar la fila igual, sin guardar nada nuevo.
+const PAINT_ROW_CLASS = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c.rowClass]));
+const PAINT_SWATCH = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c.swatch]));
 
 // Mapa clickeable de la bodega (plano vectorial propio, sin foto) +
 // flujo de "cambiar ubicación" de materiales (Fase 1) + capa de personas
@@ -1095,7 +1103,10 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
               {filtered.map((it) => (
                 <label
                   key={it.id}
-                  className="flex items-center gap-3 px-3 py-2.5 border-b last:border-b-0 border-slate-100 dark:border-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-900/50 cursor-pointer"
+                  title={it.paintColor ? `Marcado con el bote de pintura: ${PAINT_PALETTE.find((c) => c.key === it.paintColor)?.label || it.paintColor}` : undefined}
+                  className={`flex items-center gap-3 px-3 py-2.5 border-b last:border-b-0 border-slate-100 dark:border-slate-800/70 cursor-pointer ${
+                    it.paintColor ? PAINT_ROW_CLASS[it.paintColor] || '' : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                  }`}
                 >
                   <input
                     type="checkbox"
@@ -1103,6 +1114,17 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
                     onChange={() => toggleOne(it.id)}
                     className="h-4 w-4 rounded border-slate-300 dark:border-slate-600"
                   />
+                  {/* Mismo círculo de color que el bote de pintura de
+                      Materiales/Preservación/Historial — así se identifica
+                      de un vistazo cuál está marcado y cuál no, sin
+                      depender solo del tinte de fondo de la fila (más
+                      difícil de notar en pantallas chicas o con poca luz). */}
+                  {it.paintColor && (
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
+                      style={{ backgroundColor: PAINT_SWATCH[it.paintColor] }}
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">{displayNoatumCode(it)} — {it.descripcion}</p>
                     <p className="text-[11px] text-slate-450 dark:text-slate-500 truncate">
