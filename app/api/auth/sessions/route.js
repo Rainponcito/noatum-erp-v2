@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 import { parseDispositivo } from '@/lib/auth/sessions';
 import { bandera } from '@/lib/geoip';
+import { ROLES } from '@/lib/permissions';
 
 // Lista las sesiones activas (revoked_at is null) de la cuenta que está
 // pidiendo — nunca de otra: el filtro por username viene siempre de
@@ -25,6 +26,8 @@ export async function GET() {
     // en cascada, del más completo al más básico, para que faltar SOLO
     // la última no tire abajo también las columnas de la anterior (un
     // select falla entero si CUALQUIER columna pedida no existe).
+    const esSoporte = auth.user.baseRole === ROLES.SOPORTE;
+
     let { data, error } = await baseQuery()
       .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo, geo_isp');
     let geoMigrated = true;
@@ -38,10 +41,38 @@ export async function GET() {
         .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at'));
     }
 
-    // Tabla base todavía no migrada: se responde con lista vacía en vez
-    // de un error — la pestaña "Sesiones" simplemente no tiene nada que
-    // mostrar todavía, no es una falla de la cuenta del usuario.
-    if (error) return NextResponse.json({ sessions: [], geoMigrated: false });
+    // Tabla base todavía no migrada (o cualquier otro error de la propia
+    // tabla, ej. proyecto de Supabase equivocado): se responde con lista
+    // vacía en vez de un error duro — la pestaña "Sesiones" simplemente
+    // no tiene nada que mostrar todavía, no es una falla de la cuenta del
+    // usuario. El mensaje real del error solo viaja para Soporte (nunca
+    // para el resto), como pista concreta de qué está fallando en vez de
+    // un silencio total — sin esto, "no aparece nada" no daba ninguna
+    // forma de distinguir tabla inexistente, error de permisos, o
+    // simplemente cero filas.
+    if (error) {
+      return NextResponse.json({
+        sessions: [],
+        geoMigrated: false,
+        ...(esSoporte ? { debug: { etapa: 'consulta de sesiones_activas', error: error.message } } : {}),
+      });
+    }
+
+    // Cero filas para ESTA cuenta con la consulta funcionando: puede ser
+    // que de verdad nunca se insertó ninguna (recién migrada la tabla,
+    // sesión actual creada ANTES de la migración) o que el insert en
+    // createSignedSession esté fallando por otro motivo (ver logs del
+    // servidor). Un conteo sin filtro de username (best-effort, nunca
+    // rompe la respuesta si falla) le dice a Soporte si hay ALGUNA fila
+    // en la tabla — si tampoco hay ninguna de nadie, el problema es el
+    // insert en sí, no esta cuenta puntual.
+    let debug;
+    if (esSoporte && (data || []).length === 0) {
+      try {
+        const { count } = await auth.supabase.from('sesiones_activas').select('id', { count: 'exact', head: true });
+        debug = { etapa: 'sin filas para esta cuenta', totalFilasEnTabla: count ?? null };
+      } catch { /* best-effort */ }
+    }
 
     const sessions = (data || []).map((row) => ({
       id: row.id,
@@ -60,7 +91,7 @@ export async function GET() {
       actual: row.session_id === auth.sid,
     }));
 
-    return NextResponse.json({ sessions, geoMigrated });
+    return NextResponse.json({ sessions, geoMigrated, ...(debug ? { debug } : {}) });
   } catch (err) {
     return serverError(err, 'No se pudieron cargar las sesiones activas.');
   }

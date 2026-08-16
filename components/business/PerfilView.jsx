@@ -68,6 +68,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [geoMigrated, setGeoMigrated] = useState(true);
+  const [sessionsDebug, setSessionsDebug] = useState(null);
   const [revokingId, setRevokingId] = useState(null);
   const [revokingAll, setRevokingAll] = useState(false);
 
@@ -133,10 +134,17 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
     setSessionsLoading(true);
     try {
       const res = await fetch('/api/auth/sessions');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSessions(data.sessions || []);
         setGeoMigrated(data.geoMigrated !== false);
+        setSessionsDebug(data.debug || null);
+      } else {
+        // Error duro (ej. Supabase no configurado en este entorno): sin
+        // esto, Soporte veía exactamente lo mismo que "sin sesiones
+        // todavía" — ningún indicio de que en realidad reventó una
+        // excepción del lado del servidor, no que la tabla esté vacía.
+        setSessionsDebug({ etapa: `error HTTP ${res.status}`, error: data.error || 'sin mensaje' });
       }
     } catch {
       // Sin conexión: se deja lo que ya había cargado.
@@ -725,6 +733,25 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                   (<code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">2026_sesiones_activas_geo.sql</code> y{' '}
                   <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">2026_sesiones_activas_isp.sql</code>) — hasta entonces cada
                   sesión solo muestra dispositivo, IP y hora, sin ciudad/país ni institución. Solo Soporte ve este aviso.
+                </div>
+              )}
+
+              {/* Diagnóstico de "no aparece ninguna sesión" — antes esto se
+                  veía IDÉNTICO a una cuenta nueva sin sesiones todavía, sin
+                  ninguna pista de si el problema es la tabla, un permiso,
+                  o que el insert del login está fallando en silencio.
+                  Solo Soporte ve el detalle técnico real. */}
+              {sessionsDebug && !sessionsLoading && user?.baseRole === ROLES.SOPORTE && (
+                <div className="rounded-xl border-2 border-dashed border-rose-400/40 bg-rose-50/60 dark:bg-rose-500/10 p-3.5 text-[11px] font-semibold leading-relaxed text-rose-800 dark:text-rose-300">
+                  <p className="font-extrabold">No se pudo leer ninguna sesión — detalle técnico (solo Soporte):</p>
+                  <p className="mt-1">Etapa: {sessionsDebug.etapa}</p>
+                  {sessionsDebug.error && <p>Error: <code className="rounded bg-rose-500/15 px-1 py-0.5 font-mono">{sessionsDebug.error}</code></p>}
+                  {typeof sessionsDebug.totalFilasEnTabla === 'number' && (
+                    <p>
+                      Filas totales en <code className="rounded bg-rose-500/15 px-1 py-0.5 font-mono">sesiones_activas</code> (de cualquier cuenta): {sessionsDebug.totalFilasEnTabla}
+                      {sessionsDebug.totalFilasEnTabla === 0 && ' — nadie tiene una fila registrada todavía, el problema está en el login (createSignedSession), no en esta cuenta puntual.'}
+                    </p>
+                  )}
                 </div>
               )}
 
