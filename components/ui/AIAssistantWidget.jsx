@@ -6,6 +6,7 @@ import { displayNoatumCode } from '@/lib/helpers';
 import { protocolosService } from '@/lib/services/protocolosService';
 import { guiasDespachoService } from '@/lib/services/guiasDespachoService';
 import { recepcionesService } from '@/lib/services/recepcionesService';
+import { actividadService } from '@/lib/services/actividadService';
 import { responderDeterministico, buildResumenContexto, parseNumeroGuiaBuscado, formatGuiaResultado, EJEMPLOS_CONSULTA } from '@/lib/ai/preservacionAssistant';
 import { useAIAssistantContext, VIEW_LABELS } from './AIAssistantContext';
 
@@ -46,9 +47,9 @@ const EJEMPLOS_POR_ROL = {
 // para que el estado vacío se sienta orientado a la pantalla/rol real
 // del usuario en vez de un texto genérico.
 const SALUDO_POR_ROL = {
-  admin: '¿En qué te puedo ayudar? Puedo orientarte con usuarios, configuración, o lo que necesites.',
-  operador: '¿En qué te puedo ayudar? Pregúntame por materiales, stock, recepciones o despachos.',
-  preservacion: '¿En qué te puedo ayudar? Pregúntame por protocolos, vencimientos o evidencia.',
+  admin: '¡Hola! ¿En qué te ayudo? Pregúntame por usuarios, configuración o cualquier otra cosa.',
+  operador: '¡Hola! ¿En qué te ayudo? Pregúntame por materiales, stock, recepciones, despachos o lo que necesites.',
+  preservacion: '¡Hola! ¿En qué te ayudo? Pregúntame por protocolos, vencimientos, evidencia o lo que necesites.',
 };
 
 const ACCIONES_PROTOCOLO = [
@@ -221,6 +222,7 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
   const [protocolos, setProtocolos] = useState([]);
   const [guias, setGuias] = useState([]);
   const [recepciones, setRecepciones] = useState([]);
+  const [ranking, setRanking] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
@@ -250,6 +252,10 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
     // fallaba siempre que el N° correspondiera a una recepción ya
     // procesada y no a una guía pendiente de chequear.
     recepcionesService.listar().then((data) => { if (!cancelled) setRecepciones(data); }).catch(() => {});
+    // Best-effort igual que Guías: Preservación no tiene acceso a este
+    // reporte (MODULE_ACCESS['ranking']), así que para ese rol esto 403 y
+    // el resumen simplemente sigue sin la línea de "Avance por turno".
+    actividadService.getRanking('semana').then((data) => { if (!cancelled) setRanking(data); }).catch(() => {});
     return () => { cancelled = true; };
   }, [open]);
 
@@ -282,7 +288,7 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const contexto = useMemo(() => ({ statuses, ejecuciones, protocolos, items, movimientos, guias, recepciones }), [statuses, ejecuciones, protocolos, items, movimientos, guias, recepciones]);
+  const contexto = useMemo(() => ({ statuses, ejecuciones, protocolos, items, movimientos, guias, recepciones, ranking }), [statuses, ejecuciones, protocolos, items, movimientos, guias, recepciones, ranking]);
 
   const handleEnviar = useCallback(async (texto) => {
     const pregunta = (texto ?? query).trim();

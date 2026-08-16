@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles, LayoutDashboard, Warehouse, PackagePlus, PackageMinus, ClipboardCheck,
   Truck, MapPin, ShieldCheck, History, Trophy, Activity, ListChecks, KeyRound, User,
-  PartyPopper, ChevronLeft, ChevronRight, X,
+  PartyPopper, ChevronLeft, ChevronRight, X, Lightbulb,
 } from 'lucide-react';
 import { canAccessModule } from '@/lib/permissions';
 import { TOUR_STEPS } from '@/lib/tour/steps';
@@ -18,6 +18,18 @@ const FIND_TIMEOUT_MS = 3000;
 const FIND_INTERVAL_MS = 100;
 const MARGIN = 14;
 const CARD_WIDTH = 400;
+
+// Marcas de esquina tipo visor de cámara sobre el recorte resaltado —
+// mismo truco visual que un HUD de videojuego o el foco de una cámara
+// profesional para decir "esto exacto" sin depender solo de un brillo
+// redondo genérico.
+const CORNER_POSITIONS = ['tl', 'tr', 'bl', 'br'];
+const CORNER_CLASS = {
+  tl: '-left-1 -top-1 border-l-[3px] border-t-[3px] rounded-tl-lg',
+  tr: '-right-1 -top-1 border-r-[3px] border-t-[3px] rounded-tr-lg',
+  bl: '-left-1 -bottom-1 border-l-[3px] border-b-[3px] rounded-bl-lg',
+  br: '-right-1 -bottom-1 border-r-[3px] border-b-[3px] rounded-br-lg',
+};
 
 // Tutorial de bienvenida tipo videojuego (PS5/Xbox): un overlay oscuro
 // con un "recorte" (spotlight) sobre el elemento real de la pantalla que
@@ -211,6 +223,12 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
             animate={{ opacity: 0, scale: 1.12 }}
             transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
           />
+          {/* Corner brackets tipo visor de cámara/HUD de videojuego —
+              encima del anillo, refuerzan "esto exacto" con un lenguaje
+              más técnico/profesional que un simple resplandor redondo. */}
+          {CORNER_POSITIONS.map((corner) => (
+            <span key={corner} className={`absolute h-4 w-4 border-blue-300 ${CORNER_CLASS[corner]}`} />
+          ))}
         </motion.div>
       )}
 
@@ -240,8 +258,14 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
                 <Icon size={26} className="text-blue-600 dark:text-blue-400" />
               </motion.div>
               <div className="min-w-0 flex-1 pt-0.5">
-                <p className="text-[11px] font-black uppercase tracking-widest text-blue-500 dark:text-blue-400">
-                  Paso {stepIndex + 1} de {steps.length}
+                <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-blue-500 dark:text-blue-400">
+                  {step.category && (
+                    <>
+                      <span>{step.category}</span>
+                      <span className="text-blue-300 dark:text-blue-700">·</span>
+                    </>
+                  )}
+                  <span>Paso {stepIndex + 1} de {steps.length}</span>
                 </p>
                 <h3 className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white leading-tight">{step.title}</h3>
               </div>
@@ -257,6 +281,16 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
 
             <p className="mt-4 text-sm font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{step.body}</p>
 
+            {/* Tip corto y accionable, separado del cuerpo — nunca repite
+                lo que el body ya dice, mismo lenguaje que un "tip de
+                carga" de videojuego: un dato extra, de un vistazo. */}
+            {step.tip && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-3 py-2.5 ring-1 ring-inset ring-amber-500/20">
+                <Lightbulb size={14} className="mt-0.5 shrink-0 text-amber-500 dark:text-amber-400" />
+                <p className="text-xs font-semibold leading-snug text-amber-800 dark:text-amber-300">{step.tip}</p>
+              </div>
+            )}
+
             {/* Barra de progreso llena hasta el paso actual, más los
                 puntitos individuales debajo — tocar uno salta directo a
                 ese paso, mismo gesto que la paginación de fotos de iOS. */}
@@ -269,18 +303,25 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
               />
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-              {steps.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onStepChange(i)}
-                  aria-label={`Ir al paso ${i + 1}: ${s.title}`}
-                  title={s.title}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    i === stepIndex ? 'w-6 bg-blue-500' : 'w-2 bg-slate-250 dark:bg-slate-700 hover:bg-slate-350 dark:hover:bg-slate-600'
-                  }`}
-                />
-              ))}
+              {steps.map((s, i) => {
+                // Un hueco extra entre "bloques" de categoría (Uso diario /
+                // Preservación / Historial y control / etc.) en vez de una
+                // fila plana de puntitos idéntica — se nota de un vistazo
+                // en qué sección del recorrido va, sin leer nada.
+                const nuevoBloque = i > 0 && s.category && s.category !== steps[i - 1].category;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onStepChange(i)}
+                    aria-label={`Ir al paso ${i + 1}: ${s.title}`}
+                    title={s.title}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${nuevoBloque ? 'ml-2' : ''} ${
+                      i === stepIndex ? 'w-6 bg-blue-500' : 'w-2 bg-slate-250 dark:bg-slate-700 hover:bg-slate-350 dark:hover:bg-slate-600'
+                    }`}
+                  />
+                );
+              })}
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-2">
@@ -316,6 +357,16 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
                 </motion.button>
               </div>
             </div>
+
+            {/* Atajos de teclado — solo tiene sentido mostrarlos en un
+                dispositivo con teclado real, así que quedan ocultos en
+                celular/tablet táctil (mismo criterio md: que el resto de
+                la app usa para separar mobile de escritorio). */}
+            <p className="mt-3 hidden md:flex items-center justify-center gap-3 text-[10px] font-semibold text-slate-400 dark:text-slate-600">
+              <span className="flex items-center gap-1"><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">←</kbd><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">→</kbd> moverte</span>
+              <span className="flex items-center gap-1"><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">Enter</kbd> siguiente</span>
+              <span className="flex items-center gap-1"><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">Esc</kbd> saltar</span>
+            </p>
           </div>
         </motion.div>
       </AnimatePresence>
