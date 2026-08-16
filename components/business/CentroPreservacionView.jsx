@@ -58,6 +58,8 @@ export default function CentroPreservacionView({
   catalogos,
   onEditItem,
   onPaintItems,
+  onAjustarStock,
+  onEditMovimiento,
   prefillItemId,
   clearPrefill,
   user,
@@ -428,7 +430,11 @@ export default function CentroPreservacionView({
           estadoStock={computeEstadoStock(fichaStockInfo.actual, fichaStockInfo.entradas)}
           execs={fichaEjecuciones}
           movs={fichaMovimientos}
+          onAjustarStock={onAjustarStock}
+          onEditMovimiento={onEditMovimiento}
           user={user}
+          onEvidenceChange={refreshData}
+          showToast={showToast}
         />
       )}
     </div>

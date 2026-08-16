@@ -207,6 +207,8 @@ function AppContent({
           catalogos={catalogos}
           onEditItem={editItem}
           onPaintItems={paintItems}
+          onAjustarStock={ajustarStock}
+          onEditMovimiento={editMovimiento}
           onAddEjecucion={addEjecucion}
           prefillItemId={prefillItemId}
           clearPrefill={clearPrefill}

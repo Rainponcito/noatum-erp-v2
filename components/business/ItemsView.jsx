@@ -860,6 +860,7 @@ function ItemsView({
           movs={selectedMovs} 
           onEdit={() => { setEditing(selectedStatus.item); setDetailItem(null); }}
           onAjustarStock={onAjustarStock}
+          onEditMovimiento={onEditMovimiento}
           user={user}
           onEvidenceChange={refreshData}
           showToast={showToast}

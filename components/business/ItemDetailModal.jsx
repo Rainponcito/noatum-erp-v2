@@ -7,10 +7,11 @@ import Badge from '@/components/ui/Badge';
 import EvidenceManager from '@/components/business/EvidenceManager';
 import ProtocolBadge from '@/components/ui/ProtocolBadge';
 import AjusteStockModal from './AjusteStockModal';
+import EditarCantidadModal from './EditarCantidadModal';
 import { formatDisplay, formatDias } from '@/lib/helpers';
 import { STOCK_STYLES } from '@/lib/constants';
 import { clasificacionService } from '@/lib/services/clasificacionService';
-import { hasAdminAccess } from '@/lib/permissions';
+import { hasAdminAccess, canAccessModule } from '@/lib/permissions';
 
 function ActividadesTags({ codes = [] }) {
   if (!codes || !codes.length) return <span className="text-slate-400 dark:text-slate-500">—</span>;
@@ -23,10 +24,12 @@ function ActividadesTags({ codes = [] }) {
   );
 }
 
-export default function ItemDetailModal({ open, onClose, item, status, stockInfo, estadoStock, execs = [], movs = [], onEdit, onAjustarStock, user, onEvidenceChange, showToast }) {
+export default function ItemDetailModal({ open, onClose, item, status, stockInfo, estadoStock, execs = [], movs = [], onEdit, onAjustarStock, onEditMovimiento, user, onEvidenceChange, showToast }) {
   const [activeTab, setActiveTab] = useState('info');
   const [clasifHistorial, setClasifHistorial] = useState([]);
   const [ajusteOpen, setAjusteOpen] = useState(false);
+  const [editCantidadTipo, setEditCantidadTipo] = useState(null); // 'Entrada' | 'Salida' | null
+  const puedeEditarMovimientos = !!onEditMovimiento && canAccessModule(user?.role, 'movimientos');
 
   // El historial de clasificación (Sí/No requiere preservación) se carga
   // solo al abrir el modal para este material puntual — no se precarga
@@ -167,8 +170,33 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-150 dark:border-slate-800/80">
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500 mb-1">Movimientos</p>
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                  <span className="text-emerald-600 dark:text-emerald-500">+{stockInfo.entradas}</span> / <span className="text-rose-600 dark:text-rose-500">−{stockInfo.salidas}</span>
+                <p className="flex items-center gap-2.5 text-sm font-bold text-slate-800 dark:text-slate-200">
+                  <span className="inline-flex items-center gap-0.5">
+                    <span className="text-emerald-600 dark:text-emerald-500">+{stockInfo.entradas}</span>
+                    {puedeEditarMovimientos && (
+                      <button
+                        type="button"
+                        onClick={() => setEditCantidadTipo('Entrada')}
+                        title="Editar cantidad recibida"
+                        className="rounded-lg p-1 text-slate-350 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                      >
+                        <Pencil size={11} />
+                      </button>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5">
+                    <span className="text-rose-600 dark:text-rose-500">−{stockInfo.salidas}</span>
+                    {puedeEditarMovimientos && (
+                      <button
+                        type="button"
+                        onClick={() => setEditCantidadTipo('Salida')}
+                        title="Editar cantidad despachada"
+                        className="rounded-lg p-1 text-slate-350 hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                      >
+                        <Pencil size={11} />
+                      </button>
+                    )}
+                  </span>
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-150 dark:border-slate-800/80">
@@ -312,6 +340,17 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
         item={item}
         stockActual={stockInfo.actual}
         onConfirm={(nuevoStock, motivo) => onAjustarStock(item.id, nuevoStock, motivo)}
+      />
+    )}
+    {puedeEditarMovimientos && (
+      <EditarCantidadModal
+        open={!!editCantidadTipo}
+        onClose={() => setEditCantidadTipo(null)}
+        item={item}
+        tipo={editCantidadTipo}
+        movimientos={movs.filter((m) => m.tipo === editCantidadTipo)}
+        onEditMovimiento={onEditMovimiento}
+        showToast={showToast}
       />
     )}
     </>
