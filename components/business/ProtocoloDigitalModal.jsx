@@ -17,7 +17,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { protocolosService } from '@/lib/services/protocolosService';
 import { instrumentosService } from '@/lib/services/instrumentosService';
 import { useProtocoloRealtime } from '@/lib/hooks/useProtocoloRealtime';
-import { PROTOCOLO_NUMERO_EDIT_ROLES, PROTOCOLO_REOPEN_ROLES, PROTOCOLO_UPDATE_MATERIAL_ROLES, PROTOCOLO_PDF_DELETE_ROLES, PROTOCOLO_CORREO_DELETE_ROLES } from '@/lib/permissions';
+import { PROTOCOLO_NUMERO_EDIT_ROLES, PROTOCOLO_REOPEN_ROLES, PROTOCOLO_UPDATE_MATERIAL_ROLES, PROTOCOLO_PDF_DELETE_ROLES, PROTOCOLO_CORREO_DELETE_ROLES, ROLES } from '@/lib/permissions';
 import { useAIAssistantContext } from '@/components/ui/AIAssistantContext';
 
 const DEFAULT_FIRMAS = (user, today) => [
@@ -378,11 +378,16 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
   const autosaveTimer = useRef(null);
 
   const isFinalizado = protocolo && ['FINALIZADO', 'APROBADO'].includes(protocolo.estado);
-  const puedeEditarNumero = PROTOCOLO_NUMERO_EDIT_ROLES.includes(user?.role);
-  const puedeReabrir = PROTOCOLO_REOPEN_ROLES.includes(user?.role);
-  const puedeActualizarFicha = PROTOCOLO_UPDATE_MATERIAL_ROLES.includes(user?.role);
-  const puedeEliminarPdf = PROTOCOLO_PDF_DELETE_ROLES.includes(user?.role);
-  const puedeEliminarCorreo = PROTOCOLO_CORREO_DELETE_ROLES.includes(user?.role);
+  // Soporte tiene acceso absoluto a todo el sistema (ver requireRole.js —
+  // los endpoints de estas acciones lo dejan pasar sin mirar la lista de
+  // roles), pero ninguna de estas listas lo incluye — sin este bypass acá,
+  // los botones se escondían aunque el servidor igual lo permitiera.
+  const esSoporte = user?.role === ROLES.SOPORTE;
+  const puedeEditarNumero = esSoporte || PROTOCOLO_NUMERO_EDIT_ROLES.includes(user?.role);
+  const puedeReabrir = esSoporte || PROTOCOLO_REOPEN_ROLES.includes(user?.role);
+  const puedeActualizarFicha = esSoporte || PROTOCOLO_UPDATE_MATERIAL_ROLES.includes(user?.role);
+  const puedeEliminarPdf = esSoporte || PROTOCOLO_PDF_DELETE_ROLES.includes(user?.role);
+  const puedeEliminarCorreo = esSoporte || PROTOCOLO_CORREO_DELETE_ROLES.includes(user?.role);
 
   // Carga inicial: reutiliza un protocolo BORRADOR/EN_PROCESO ya existente
   // para este material si lo hay, o crea uno nuevo (con número automático

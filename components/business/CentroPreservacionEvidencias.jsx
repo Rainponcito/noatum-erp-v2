@@ -6,7 +6,7 @@ import Card from '@/components/ui/Card';
 import IconTile from '@/components/ui/IconTile';
 import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { EVIDENCE_DELETE_ROLES } from '@/lib/permissions';
+import { EVIDENCE_DELETE_ROLES, ROLES } from '@/lib/permissions';
 
 async function loadPhotos(recordId) {
   const controller = new AbortController();
@@ -28,7 +28,9 @@ export default function CentroPreservacionEvidencias({ ejecuciones = [], items =
   const [viewer, setViewer] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const canDelete = EVIDENCE_DELETE_ROLES.includes(user?.role);
+  // Soporte tiene acceso absoluto (ver requireRole.js) — sin esto el
+  // botón se escondía aunque el servidor igual lo permitiera.
+  const canDelete = user?.role === ROLES.SOPORTE || EVIDENCE_DELETE_ROLES.includes(user?.role);
   const itemsById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
 
   const rows = useMemo(() => {

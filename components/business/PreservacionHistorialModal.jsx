@@ -6,7 +6,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ProtocolBadge from '@/components/ui/ProtocolBadge';
 import EvidenceManager from '@/components/business/EvidenceManager';
 import { displayNoatumCode, formatDisplay } from '@/lib/helpers';
-import { EVIDENCE_DELETE_ROLES } from '@/lib/permissions';
+import { EVIDENCE_DELETE_ROLES, ROLES } from '@/lib/permissions';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 // Historial de chequeos de preservación de un material, con acceso a sus
@@ -18,7 +18,11 @@ export default function PreservacionHistorialModal({ open, onClose, item, ejecuc
   const [expandedId, setExpandedId] = useState(null);
   const [deleteExecutionId, setDeleteExecutionId] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const canDeleteEvidence = EVIDENCE_DELETE_ROLES.includes(user?.role);
+  // Soporte tiene acceso absoluto (requireRole() lo deja pasar sin mirar
+  // la lista de roles del endpoint) — sin esto, el botón se escondía
+  // aunque el servidor igual lo permitiera. Mismo criterio que canClassify
+  // en CentroPreservacionLista.jsx.
+  const canDeleteEvidence = user?.role === ROLES.SOPORTE || EVIDENCE_DELETE_ROLES.includes(user?.role);
 
   const historial = useMemo(
     () => [...ejecuciones].sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))),

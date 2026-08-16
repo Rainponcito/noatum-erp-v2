@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Camera, Images, Trash2, Loader2, X, ChevronLeft, ChevronRight, ZoomIn, CloudOff } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { EVIDENCE_DELETE_ROLES, EVIDENCE_UPLOAD_ROLES } from '@/lib/permissions';
+import { EVIDENCE_DELETE_ROLES, EVIDENCE_UPLOAD_ROLES, ROLES } from '@/lib/permissions';
 import { useOffline } from '@/lib/context/OfflineContext';
 
 function compressImage(file, maxDim = 1000, quality = 0.62) {
@@ -60,8 +60,10 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
   // "isAdmin" en nombre histórico, pero ya no significa solo el rol admin:
   // Preservación también tiene poder completo de borrado dentro de su
   // propia área (Centro de Preservación) — ver EVIDENCE_DELETE_ROLES.
-  const isAdmin = EVIDENCE_DELETE_ROLES.includes(user?.role);
-  const canAdd = EVIDENCE_UPLOAD_ROLES.includes(user?.role);
+  // Soporte tiene acceso absoluto (ver requireRole.js) y se agrega acá
+  // aparte porque no está en ninguna de las dos listas.
+  const isAdmin = user?.role === ROLES.SOPORTE || EVIDENCE_DELETE_ROLES.includes(user?.role);
+  const canAdd = user?.role === ROLES.SOPORTE || EVIDENCE_UPLOAD_ROLES.includes(user?.role);
 
   const notify = (message, type = 'success') => {
     showToast?.(message, type);
