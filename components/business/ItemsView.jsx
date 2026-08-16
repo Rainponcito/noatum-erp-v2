@@ -14,6 +14,7 @@ import Modal from '@/components/ui/Modal';
 import ItemsGrid from './ItemsGrid';
 import ItemDetailModal from './ItemDetailModal';
 import ItemEditModal from './ItemEditModal';
+import EditarCantidadModal from './EditarCantidadModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
@@ -40,6 +41,7 @@ function ItemsView({
   onEditItem,
   onPaintItems,
   onAjustarStock,
+  onEditMovimiento,
   onAddCatalogo,
   customHeaders = {},
   onOpenHeadersConfig,
@@ -54,6 +56,7 @@ function ItemsView({
 }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [stockDetailOpen, setStockDetailOpen] = useState(false);
+  const [editStockMovTarget, setEditStockMovTarget] = useState(null); // { item, tipo }
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
@@ -735,6 +738,7 @@ function ItemsView({
               sortKey={sortKey}
               sortDir={sortDir}
               onSortChange={handleSortChange}
+              onEditStockMov={onEditMovimiento && canAccessModule(user?.role, 'movimientos') ? (item, tipo) => setEditStockMovTarget({ item, tipo }) : undefined}
             />
           </div>
 
@@ -858,6 +862,18 @@ function ItemsView({
           onAjustarStock={onAjustarStock}
           user={user}
           onEvidenceChange={refreshData}
+          showToast={showToast}
+        />
+      )}
+
+      {editStockMovTarget && (
+        <EditarCantidadModal
+          open={!!editStockMovTarget}
+          onClose={() => setEditStockMovTarget(null)}
+          item={editStockMovTarget.item}
+          tipo={editStockMovTarget.tipo}
+          movimientos={movimientos.filter((m) => m.itemId === editStockMovTarget.item.id && m.tipo === editStockMovTarget.tipo)}
+          onEditMovimiento={onEditMovimiento}
           showToast={showToast}
         />
       )}

@@ -103,6 +103,7 @@ function AppContent({
           onEditItem={editItem}
           onPaintItems={paintItems}
           onAjustarStock={ajustarStock}
+          onEditMovimiento={editMovimiento}
           onAddCatalogo={addCatalogo}
           customHeaders={customHeaders}
           onOpenHeadersConfig={handleOpenHeadersConfig}
@@ -178,6 +179,7 @@ function AppContent({
           onEditItem={editItem}
           onPaintItems={paintItems}
           onAjustarStock={ajustarStock}
+          onEditMovimiento={editMovimiento}
           onAddCatalogo={addCatalogo}
           customHeaders={customHeaders}
           onOpenHeadersConfig={handleOpenHeadersConfig}

@@ -165,6 +165,7 @@ export default function ItemsGrid({
   renderRowActions,
   onActionClick,
   rowTone,
+  onEditStockMov,
 }) {
   const isDark = useNoatumTheme();
   const theme = isDark ? DARK_THEME : LIGHT_THEME;
@@ -222,11 +223,11 @@ export default function ItemsGrid({
     }
     if (key === 'stockInicial') {
       const val = s.stockInfo?.entradas ?? 0;
-      return { kind: GridCellKind.Number, data: val, displayData: String(val), allowOverlay: false, readonly: true, contentAlign: 'center', themeOverride: { baseFontStyle, ...paintOverride } };
+      return { kind: GridCellKind.Number, data: val, displayData: String(val), allowOverlay: false, readonly: true, contentAlign: 'center', themeOverride: { textDark: onEditStockMov ? theme.linkColor : undefined, baseFontStyle: onEditStockMov ? `700 ${baseFontStyle}` : baseFontStyle, ...paintOverride } };
     }
     if (key === 'egreso') {
       const val = s.stockInfo?.salidas ?? 0;
-      return { kind: GridCellKind.Number, data: val, displayData: String(val), allowOverlay: false, readonly: true, contentAlign: 'center', themeOverride: { baseFontStyle, ...paintOverride } };
+      return { kind: GridCellKind.Number, data: val, displayData: String(val), allowOverlay: false, readonly: true, contentAlign: 'center', themeOverride: { textDark: onEditStockMov ? theme.linkColor : undefined, baseFontStyle: onEditStockMov ? `700 ${baseFontStyle}` : baseFontStyle, ...paintOverride } };
     }
     if (key === 'stock') {
       const val = s.stockInfo?.actual ?? 0;
@@ -374,8 +375,18 @@ export default function ItemsGrid({
     if (key === 'id' || key === 'codigo' || key === 'material') {
       const s = rows[row];
       if (s) onOpenDetail(s.item.id);
+      return;
     }
-  }, [rows, colDefs, onOpenDetail, onActionClick, isAdmin]);
+    // "Stock inicial" (cantidad recibida) y "Egreso" (cantidad
+    // despachada) son sumas de los movimientos de ese material — clic
+    // abre el o los movimientos detrás de esa suma para corregir la
+    // cantidad ahí (ver EditarCantidadModal en ItemsView.jsx); el stock
+    // se recalcula solo apenas se guarda, es la misma cuenta de siempre.
+    if ((key === 'stockInicial' || key === 'egreso') && onEditStockMov) {
+      const s = rows[row];
+      if (s) onEditStockMov(s.item, key === 'stockInicial' ? 'Entrada' : 'Salida');
+    }
+  }, [rows, colDefs, onOpenDetail, onActionClick, isAdmin, onEditStockMov]);
 
   const [menu, setMenu] = useState(null); // { x, y, itemId }
   const handleCellContextMenu = useCallback(([, row], event) => {
