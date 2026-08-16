@@ -14,6 +14,7 @@ import AppShell from '@/components/layout/AppShell';
 import AppContent from '@/components/layout/AppContent';
 import AIAssistantWidget from '@/components/ui/AIAssistantWidget';
 import TempGrantWatcher from '@/components/ui/TempGrantWatcher';
+import TourGuide from '@/components/ui/TourGuide';
 import { AIAssistantProvider } from '@/components/ui/AIAssistantContext';
 import { QuickActionProvider } from '@/components/ui/QuickActionContext';
 import { OfflineProvider } from '@/lib/context/OfflineContext';
@@ -178,6 +179,28 @@ export default function App() {
       hasSetInitialView.current = false;
     }
   }, [user, refreshData]);
+
+  // Tutorial de bienvenida (TourGuide.jsx): arranca solo una vez, la
+  // primera vez que el perfil real del servidor confirma que esta cuenta
+  // todavía no lo vio (tourCompletado === false explícito, nunca
+  // undefined — eso es dato viejo cacheado en localStorage antes de que
+  // useAuth.js termine de sincronizar con el servidor). Se rearma al
+  // cerrar sesión, igual que hasSetInitialView, para que otra cuenta en
+  // el mismo dispositivo compartido pueda ver el suyo.
+  const [tourActive, setTourActive] = useState(false);
+  const hasTriggeredTour = useRef(false);
+  useEffect(() => {
+    if (!user) { hasTriggeredTour.current = false; return; }
+    if (hasTriggeredTour.current || user.tourCompletado !== false) return;
+    hasTriggeredTour.current = true;
+    const timer = setTimeout(() => setTourActive(true), 900);
+    return () => clearTimeout(timer);
+  }, [user]);
+  const handleStartTour = useCallback(() => setTourActive(true), []);
+  const handleFinishTour = useCallback(() => {
+    setTourActive(false);
+    fetch('/api/auth/tour', { method: 'POST' }).catch(() => {});
+  }, []);
   
   const handleUpdateUser = useCallback((updatedUser) => {
     updateUser(updatedUser);
@@ -417,6 +440,7 @@ export default function App() {
         showToast={showToast}
         refreshData={refreshData}
         activitySignal={activitySignal}
+        onStartTour={handleStartTour}
       />
 
       <AlertModal
@@ -551,6 +575,7 @@ export default function App() {
 
       <AIAssistantWidget statuses={statuses} ejecuciones={ejecuciones} items={items} movimientos={movimientos} user={user} />
       <TempGrantWatcher user={user} />
+      <TourGuide active={tourActive} user={user} view={view} onNavigate={setView} onFinish={handleFinishTour} />
     </AppShell>
     </QuickActionProvider>
     </AIAssistantProvider>

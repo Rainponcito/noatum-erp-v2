@@ -581,7 +581,7 @@ function MovimientoTipoView({
   return (
     <div className="space-y-4 font-sans animate-fade-in">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto flex-1">
+        <div data-tour="movimiento-toolbar" className="flex flex-wrap items-center gap-2 w-full sm:w-auto flex-1">
           <SearchInput
             value={searchDraft}
             onChange={handleSearchChange}

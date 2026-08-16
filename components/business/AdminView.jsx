@@ -701,7 +701,7 @@ function AdminView({
       {/* Título grande + ícono en placa redondeada con tinte de color, en
           vez de un ícono suelto al lado del texto — mismo lenguaje visual
           que un "large title" de iOS o la cabecera de Google Fotos. */}
-      <div className="flex items-center gap-3.5">
+      <div data-tour="soporte-header" className="flex items-center gap-3.5">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400/20 to-amber-500/10 ring-1 ring-inset ring-amber-500/20 dark:from-amber-400/15 dark:to-amber-500/5">
           <KeyRound size={22} className="text-amber-600 dark:text-amber-400" strokeWidth={2.2} />
         </div>

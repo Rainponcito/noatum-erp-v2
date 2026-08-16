@@ -53,6 +53,7 @@ export default function PaintBucketButton({ disabled, disabledClear, onPaint, on
         icon={PaintBucket}
         disabled={disabled}
         onClick={toggleOpen}
+        data-tour="paint-bucket"
       >
         Bote de pintura
       </Button>

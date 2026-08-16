@@ -714,7 +714,7 @@ export default function CentroPreservacionLista({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/90 p-4 shadow-none">
+      <div data-tour="preservacion-header" className="rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/90 p-4 shadow-none">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-450 dark:text-slate-500">Vista operacional</p>

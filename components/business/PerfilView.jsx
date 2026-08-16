@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown, Compass } from 'lucide-react';
 import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
 import { roleLabel } from '@/lib/permissions';
 import { timeAgo } from '@/lib/helpers';
@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { key: 'cuentas', label: 'Cuentas', icon: Users },
 ];
 
-export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) {
+export default function PerfilView({ user, onUpdateUser, onLogout, showToast, onStartTour }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -360,7 +360,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
             <div className="tab-transition-panel space-y-6">
               {/* Tarjeta de identidad estilo Discord: banner de color +
                   avatar superpuesto abajo-izquierda + nombre/tag al lado. */}
-              <div className="overflow-hidden rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-lg">
+              <div data-tour="perfil-header" className="overflow-hidden rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-lg">
                 <div style={accentStyle} className={`h-24 sm:h-28 ${bannerClass}`} />
                 <div className="px-5 pb-5 sm:px-6">
                   <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -430,6 +430,22 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
               </div>
 
               <AccesoTemporalCard user={user} showToast={showToast} />
+
+              {onStartTour && (
+                <button
+                  type="button"
+                  onClick={onStartTour}
+                  className="flex w-full items-center gap-3.5 rounded-3xl border border-slate-200/70 dark:border-slate-800/70 bg-white dark:bg-slate-900/80 p-4 text-left shadow-sm transition-colors hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400/25 to-emerald-500/10 ring-1 ring-inset ring-emerald-500/25">
+                    <Compass size={19} className="text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-slate-900 dark:text-white">Ver tutorial de nuevo</p>
+                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Un repaso rápido por toda la app, sección por sección.</p>
+                  </div>
+                </button>
+              )}
 
               <form
                 onSubmit={handleSave}

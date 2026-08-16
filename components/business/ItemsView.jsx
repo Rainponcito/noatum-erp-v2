@@ -559,7 +559,7 @@ function ItemsView({
         </div>
       </PageHeader>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-premium-sm dark:border-slate-800 dark:bg-slate-900/70">
+      <div data-tour="materiales-buscar" className="rounded-2xl border border-slate-200 bg-white p-3 shadow-premium-sm dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <SearchInput
             value={searchDraft}

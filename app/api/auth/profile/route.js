@@ -39,6 +39,20 @@ export async function GET() {
       ? await getPendingRequest(auth.supabase, user.username)
       : null;
 
+    // Tutorial de bienvenida (ver TourGuide.jsx): consulta aparte y con
+    // fail-open hacia "ya lo vio" — si la migración que agrega esta
+    // columna todavía no se corrió, el SELECT de más arriba (que sí es
+    // crítico para poder entrar a la app) no puede depender de esto.
+    let tourCompletado = true;
+    try {
+      const { data: tourRow } = await auth.supabase
+        .from('usuarios')
+        .select('tour_completado')
+        .eq('username', user.username)
+        .maybeSingle();
+      if (tourRow) tourCompletado = !!tourRow.tour_completado;
+    } catch {}
+
     return NextResponse.json({
       user: {
         ...user,
@@ -46,6 +60,7 @@ export async function GET() {
         baseRole: auth.user.baseRole,
         tempGrant: tieneAccesoTemporal ? { expiraEn: auth.user.tempGrantExpiraEn } : null,
         tempGrantPendiente: !!pendiente,
+        tourCompletado,
       },
     });
   } catch (err) {

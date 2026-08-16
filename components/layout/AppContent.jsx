@@ -58,7 +58,8 @@ function AppContent({
   onUpdateUser,
   showToast,
   refreshData,
-  activitySignal
+  activitySignal,
+  onStartTour,
 }) {
   // Guarda de acceso centralizada: cubre cualquier camino que cambie
   // `view` (Sidebar, BottomNavBar, o llamadas directas como
@@ -272,6 +273,7 @@ function AppContent({
           onLogout={onLogout}
           showToast={showToast}
           onOpenHeadersConfig={handleOpenHeadersConfig}
+          onStartTour={onStartTour}
         />
       );
 

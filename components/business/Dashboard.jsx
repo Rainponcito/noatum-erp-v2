@@ -414,7 +414,7 @@ function Dashboard({
   return (
     <div className="dashboard-container-root space-y-6">
       {/* Cabecera del Dashboard */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between py-4 border-b border-slate-100 dark:border-slate-800/60 pb-6 w-full">
+      <div data-tour="dashboard-header" className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between py-4 border-b border-slate-100 dark:border-slate-800/60 pb-6 w-full">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white font-sans flex items-center gap-1.5">
             Centro de Operaciones

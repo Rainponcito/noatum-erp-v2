@@ -237,7 +237,7 @@ export default function GuiasDespachoView({ user, showToast }) {
         )}
       />
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div data-tour="guias-toolbar" className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80" role="group">
           {['TODAS', 'PENDIENTE', 'EN_PROCESO', 'FINALIZADO'].map((key) => (
             <button

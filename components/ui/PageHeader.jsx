@@ -8,7 +8,10 @@ import React from 'react';
 // se mantiene la versión con tarjeta de siempre.
 export default function PageHeader({ eyebrow, title, subtitle, actions, children }) {
   return (
-    <section className="rounded-none sm:rounded-3xl border-0 sm:border border-transparent sm:border-slate-200 bg-transparent sm:bg-white shadow-none sm:shadow-premium sm:dark:border-slate-800 sm:dark:bg-slate-900/70">
+    <section
+      data-tour="page-header"
+      className="rounded-none sm:rounded-3xl border-0 sm:border border-transparent sm:border-slate-200 bg-transparent sm:bg-white shadow-none sm:shadow-premium sm:dark:border-slate-800 sm:dark:bg-slate-900/70"
+    >
       <div className="relative px-0 py-1 sm:px-6 sm:py-6">
         <div className="pointer-events-none absolute inset-x-0 top-0 hidden h-1 rounded-t-3xl bg-gradient-to-r from-blue-600 via-cyan-500 to-emerald-500 sm:block" />
         <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
