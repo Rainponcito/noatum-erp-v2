@@ -13,6 +13,7 @@ import RecepcionAssistantModal from '@/components/business/recepciones/Recepcion
 import AppShell from '@/components/layout/AppShell';
 import AppContent from '@/components/layout/AppContent';
 import AIAssistantWidget from '@/components/ui/AIAssistantWidget';
+import TempGrantWatcher from '@/components/ui/TempGrantWatcher';
 import { AIAssistantProvider } from '@/components/ui/AIAssistantContext';
 import { QuickActionProvider } from '@/components/ui/QuickActionContext';
 import { OfflineProvider } from '@/lib/context/OfflineContext';
@@ -549,6 +550,7 @@ export default function App() {
       )}
 
       <AIAssistantWidget statuses={statuses} ejecuciones={ejecuciones} items={items} movimientos={movimientos} user={user} />
+      <TempGrantWatcher user={user} />
     </AppShell>
     </QuickActionProvider>
     </AIAssistantProvider>

@@ -3,6 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { uploadToR2, parseDataUrl } from '@/lib/storage/r2';
 import { verifyPassword, hashPassword } from '@/lib/auth/password';
 import { serverError } from '@/lib/apiError';
+import { ROLES } from '@/lib/permissions';
+import { getPendingRequest } from '@/lib/server/soporteTemporal';
 
 // GET: identidad REAL de la sesión activa (según la cookie httpOnly
 // session_token), no lo que el cliente tenga cacheado en localStorage.
@@ -24,7 +26,28 @@ export async function GET() {
       .maybeSingle();
     if (error) throw error;
     if (!user) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 });
-    return NextResponse.json({ user });
+
+    // Acceso temporal de Soporte (ver lib/server/soporteTemporal.js): el
+    // `role` que se manda al cliente es el EFECTIVO (ya calculado por
+    // requireRole), así que cualquier chequeo de permiso del lado cliente
+    // (hasAdminAccess, canAccessModule, etc.) trata a esta persona como
+    // Soporte sin que haya que tocar esos chequeos uno por uno.
+    // `baseRole` es el real, para mostrar "actuando como Soporte
+    // (temporal)" en vez de esconder de qué rol partió.
+    const tieneAccesoTemporal = !!auth.user.tempGrantExpiraEn;
+    const pendiente = auth.user.baseRole !== ROLES.SOPORTE && !tieneAccesoTemporal
+      ? await getPendingRequest(auth.supabase, user.username)
+      : null;
+
+    return NextResponse.json({
+      user: {
+        ...user,
+        role: auth.user.role,
+        baseRole: auth.user.baseRole,
+        tempGrant: tieneAccesoTemporal ? { expiraEn: auth.user.tempGrantExpiraEn } : null,
+        tempGrantPendiente: !!pendiente,
+      },
+    });
   } catch (err) {
     return serverError(err, 'No se pudo obtener el perfil.');
   }

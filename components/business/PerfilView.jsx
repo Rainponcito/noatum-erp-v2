@@ -3,6 +3,7 @@ import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, P
 import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
 import { roleLabel } from '@/lib/permissions';
 import { timeAgo } from '@/lib/helpers';
+import AccesoTemporalCard from './AccesoTemporalCard';
 import { NAV_ITEMS as SIDEBAR_NAV_ITEMS, GROUPS } from '@/components/Sidebar';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
 import { reorderByKeys } from '@/lib/layoutOrder';
@@ -427,6 +428,8 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast }) 
                   )}
                 </div>
               </div>
+
+              <AccesoTemporalCard user={user} showToast={showToast} />
 
               <form
                 onSubmit={handleSave}

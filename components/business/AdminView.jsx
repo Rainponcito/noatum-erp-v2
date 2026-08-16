@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
+import SoporteTemporalPanel from './SoporteTemporalPanel';
 import TextInput from '@/components/ui/TextInput';
 import SearchInput from '@/components/ui/SearchInput';
 import Button from '@/components/ui/Button';
@@ -301,7 +302,7 @@ function AdminView({
   useEffect(() => {
     if (activeTab === 'validaciones') {
       fetchRules();
-    } else if (activeTab === 'usuarios') {
+    } else if (activeTab === 'usuarios' || activeTab === 'soporte-temporal') {
       fetchUsers();
     }
   }, [activeTab]);
@@ -713,6 +714,9 @@ function AdminView({
             { key: 'catalogos', label: 'Catálogos', icon: FolderKanban },
             { key: 'usuarios', label: 'Usuarios', icon: Users, count: usersList.length },
             { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+            // Solo baseRole (rol real) — un acceso temporal no debe poder
+            // administrar otros accesos temporales, ver SoporteTemporalPanel.jsx.
+            ...(user?.baseRole === ROLES.SOPORTE ? [{ key: 'soporte-temporal', label: 'Acceso temporal', icon: ShieldAlert }] : []),
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.key;
@@ -742,6 +746,12 @@ function AdminView({
       {activeTab === 'whatsapp' && (
         <div className="tab-transition-panel">
           <WhatsAppConfigPanel showToast={showToast} />
+        </div>
+      )}
+
+      {activeTab === 'soporte-temporal' && user?.baseRole === ROLES.SOPORTE && (
+        <div className="tab-transition-panel">
+          <SoporteTemporalPanel usersList={usersList} showToast={showToast} />
         </div>
       )}
 
