@@ -364,12 +364,14 @@ export default function ItemsGrid({
       if (inside) onActionClick?.(s.item, slot === 0 ? 'REQUIERE' : slot === 1 ? 'NO_REQUIERE' : 'CONTROL_INVENTARIO');
       return;
     }
-    // Clickear Código o Descripción abre la ficha completa — es la forma
-    // de ver el texto entero cuando no entra en la celda (alineado a la
-    // izquierda ya ayuda, pero una descripción larga en una columna
-    // angosta igual se corta al final; acá se ve completa, sin cortes,
-    // como título del modal).
-    if (key === 'id' || key === 'codigo' || key === 'material' || key === 'descripcion') {
+    // Clickear Código o Descripción (esta última solo en Preservación,
+    // clave 'material' — ahí es de solo lectura) abre la ficha completa:
+    // es la forma de ver el texto entero cuando no entra en la celda. En
+    // Materiales/Stock la clave es 'descripcion' y SÍ es editable (ver
+    // EDITABLE_FIELDS) — ahí a propósito NO se intercepta el clic, para no
+    // taparle el gesto de doble clic para editar (que además ya muestra
+    // el texto completo en el editor).
+    if (key === 'id' || key === 'codigo' || key === 'material') {
       const s = rows[row];
       if (s) onOpenDetail(s.item.id);
     }

@@ -116,7 +116,7 @@ export default function ImportarDespachosModal({ open, onClose, items = [], movi
   };
 
   return (
-    <Modal open={open} onClose={handleClose} wide title="Importar Despachos desde Excel" subtitle="Sube una planilla y revisa cada fila antes de crear los despachos.">
+    <Modal open={open} onClose={handleClose} wide isDirty={rows.length > 0} title="Importar Despachos desde Excel" subtitle="Sube una planilla y revisa cada fila antes de crear los despachos.">
       <div className="space-y-4 font-sans">
         {!rows.length && (
           <>

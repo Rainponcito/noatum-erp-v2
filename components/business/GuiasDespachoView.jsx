@@ -359,7 +359,7 @@ export default function GuiasDespachoView({ user, showToast }) {
         </div>
       )}
 
-      <Modal open={uploadOpen} onClose={closeUpload} title="Subir guía de despacho" size="sm">
+      <Modal open={uploadOpen} onClose={closeUpload} title="Subir guía de despacho" size="sm" isDirty={!!file || !!plFile}>
         <form onSubmit={handleUpload} className="space-y-4">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Solo el archivo — quien tome la guía para chequearla completa después el N° de guía, camión, OC y el resto de los datos.

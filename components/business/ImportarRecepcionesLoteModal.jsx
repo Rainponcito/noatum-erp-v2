@@ -131,7 +131,7 @@ export default function ImportarRecepcionesLoteModal({ open, onClose, showToast,
   const totalLineas = grupos.reduce((sum, g) => sum + g.lineas.length, 0);
 
   return (
-    <Modal open={open} onClose={handleClose} wide title="Importar recepciones en lote" subtitle="Una sola planilla con varias guías — cada guía se crea como una recepción aparte, automáticamente.">
+    <Modal open={open} onClose={handleClose} wide isDirty={grupos.length > 0 && !done} title="Importar recepciones en lote" subtitle="Una sola planilla con varias guías — cada guía se crea como una recepción aparte, automáticamente.">
       <div className="space-y-4 font-sans">
         {!grupos.length && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-slate-250 dark:border-slate-750 bg-slate-50/50 dark:bg-slate-900/40 px-6 py-10 text-center">
