@@ -728,7 +728,7 @@ function MovimientoTipoView({
       </div>
 
       {filtrados.length === 0 ? (
-        <EmptyState icon={EmptyIcon} title={`Sin ${tipo === 'Entrada' ? 'recepciones' : 'despachos'} todavía`} subtitle="Se van a listar acá apenas registres el primero." />
+        <EmptyState icon={EmptyIcon} title={`Sin ${tipo === 'Entrada' ? 'recepciones' : 'despachos'} todavía`} subtitle="Se van a listar aquí apenas registres el primero." />
       ) : (
         <>
           {/* Vista Escritorio / Tablet: grilla tipo Excel — mismo patrón que

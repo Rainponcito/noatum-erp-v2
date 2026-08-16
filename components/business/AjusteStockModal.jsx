@@ -42,7 +42,7 @@ export default function AjusteStockModal({ open, onClose, item, stockActual, onC
       return;
     }
     if (!motivo.trim()) {
-      setError('Contá brevemente por qué estás ajustando el stock');
+      setError('Cuenta brevemente por qué estás ajustando el stock');
       return;
     }
     setError('');

@@ -783,7 +783,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
 
   const handleEnviarCorreo = async () => {
     const destinatarios = correoTo.split(',').map((s) => s.trim()).filter(Boolean);
-    if (!destinatarios.length) { showToast?.('Ingresá al menos un destinatario', 'error'); return; }
+    if (!destinatarios.length) { showToast?.('Ingresa al menos un destinatario', 'error'); return; }
     setCorreoEnviando(true);
     try {
       const resultado = await protocolosService.enviarCorreo(protocolo.id, { destinatarios });

@@ -50,7 +50,7 @@ export default function AccesoTemporalCard({ user, showToast }) {
         </div>
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-amber-800 dark:text-amber-300">Acceso Soporte temporal activo</p>
-          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">{formatRestante(user.tempGrant.expiraEn)} — volvés a tu rol normal solo, no hace falta hacer nada.</p>
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">{formatRestante(user.tempGrant.expiraEn)} — vuelves a tu rol normal solo, no hace falta hacer nada.</p>
         </div>
       </div>
     );
@@ -64,7 +64,7 @@ export default function AccesoTemporalCard({ user, showToast }) {
         </div>
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-blue-800 dark:text-blue-300">Solicitud de acceso Soporte pendiente</p>
-          <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">Ya le avisamos a Soporte — esperá su aprobación.</p>
+          <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">Ya le avisamos a Soporte — espera su aprobación.</p>
         </div>
       </div>
     );
@@ -79,7 +79,7 @@ export default function AccesoTemporalCard({ user, showToast }) {
         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Acceso temporal de Soporte</h3>
       </div>
       <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-        Si necesitás por un rato el acceso total de Soporte (ej. para corregir algo puntual), pedíselo — decide si te lo da y por cuánto tiempo.
+        Si necesitas por un rato el acceso total de Soporte (ej. para corregir algo puntual), pídeselo — decide si te lo da y por cuánto tiempo.
       </p>
       <TextArea
         value={motivo}

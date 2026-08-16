@@ -288,7 +288,7 @@ export default function GuiasDespachoView({ user, showToast }) {
         <EmptyState
           icon={FileText}
           title={q ? 'Sin resultados para esa búsqueda' : 'No hay guías en esta categoría'}
-          subtitle={q ? 'Probá con otro N° de guía, camión u OC.' : 'Subí una guía de despacho (PDF o foto) para que alguien la chequee.'}
+          subtitle={q ? 'Prueba con otro N° de guía, camión u OC.' : 'Sube una guía de despacho (PDF o foto) para que alguien la chequee.'}
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -1718,7 +1718,7 @@ function AdminView({
               // se manda `role` en el guardado (ver handleSaveUser).
               <Field label="Rol del Usuario">
                 <div className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3.5 py-2 text-sm font-bold text-slate-500 dark:text-slate-400">
-                  Soporte — no editable desde acá
+                  Soporte — no editable desde aquí
                 </div>
               </Field>
             ) : (

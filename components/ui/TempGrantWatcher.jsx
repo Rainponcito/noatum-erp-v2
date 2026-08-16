@@ -78,7 +78,7 @@ export default function TempGrantWatcher({ user }) {
                 </button>
               </div>
               <p className="mt-3.5 text-xs font-semibold leading-relaxed text-slate-600 dark:text-slate-300">
-                Te quedan {texto}. Cuando se acabe volvés sola/o a tu rol normal — si necesitás más tiempo, pedile a Soporte que te lo extienda.
+                Te quedan {texto}. Cuando se acabe vuelves sola/o a tu rol normal — si necesitas más tiempo, pídele a Soporte que te lo extienda.
               </p>
             </motion.div>
           </motion.div>

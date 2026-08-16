@@ -134,7 +134,7 @@ export default function SoporteTemporalPanel({ usersList = [], showToast }) {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-          Aprobá lo que te pidan, o dáselo directo a alguien sin que lo pida.
+          Aprueba lo que te pidan, o dáselo directo a alguien sin que lo pida.
         </p>
         <Button type="button" variant="ghost" size="sm" icon={RefreshCw} onClick={cargar} loading={loading}>Actualizar</Button>
       </div>
