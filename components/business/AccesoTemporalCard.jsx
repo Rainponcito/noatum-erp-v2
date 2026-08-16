@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert, Hourglass, Send, Loader2 } from 'lucide-react';
+import { KeyRound, Hourglass, Send, Loader2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import TextArea from '@/components/ui/TextArea';
 import { ROLES } from '@/lib/permissions';
@@ -44,8 +44,10 @@ export default function AccesoTemporalCard({ user, showToast }) {
 
   if (user.tempGrant) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border-2 border-amber-400/40 bg-amber-50 dark:bg-amber-950/20 p-4 shadow-lg">
-        <Hourglass size={20} className="shrink-0 text-amber-600 dark:text-amber-400" />
+      <div className="flex items-center gap-3.5 rounded-3xl border border-amber-400/25 bg-amber-50/80 dark:bg-amber-950/15 p-4 shadow-sm">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400/25 to-amber-500/10 ring-1 ring-inset ring-amber-500/25">
+          <Hourglass size={19} className="text-amber-600 dark:text-amber-400" />
+        </div>
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-amber-800 dark:text-amber-300">Acceso Soporte temporal activo</p>
           <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">{formatRestante(user.tempGrant.expiraEn)} — volvés a tu rol normal solo, no hace falta hacer nada.</p>
@@ -56,8 +58,10 @@ export default function AccesoTemporalCard({ user, showToast }) {
 
   if (user.tempGrantPendiente || enviada) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border-2 border-blue-400/40 bg-blue-50 dark:bg-blue-950/20 p-4 shadow-lg">
-        <Send size={20} className="shrink-0 text-blue-600 dark:text-blue-400" />
+      <div className="flex items-center gap-3.5 rounded-3xl border border-blue-400/25 bg-blue-50/80 dark:bg-blue-950/15 p-4 shadow-sm">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-400/25 to-blue-500/10 ring-1 ring-inset ring-blue-500/25">
+          <Send size={18} className="text-blue-600 dark:text-blue-400" />
+        </div>
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-blue-800 dark:text-blue-300">Solicitud de acceso Soporte pendiente</p>
           <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">Ya le avisamos a Soporte — esperá su aprobación.</p>
@@ -67,9 +71,11 @@ export default function AccesoTemporalCard({ user, showToast }) {
   }
 
   return (
-    <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-lg space-y-3">
+    <div className="rounded-3xl border border-slate-200/70 dark:border-slate-800/70 bg-white dark:bg-slate-900/80 p-5 shadow-sm space-y-3.5">
       <div className="flex items-center gap-2.5">
-        <ShieldAlert size={18} className="text-slate-500 dark:text-slate-400" />
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-400/15 to-slate-500/5 dark:from-slate-600/20 dark:to-slate-700/10 ring-1 ring-inset ring-slate-400/20 dark:ring-slate-600/25">
+          <KeyRound size={16} className="text-slate-500 dark:text-slate-400" />
+        </div>
         <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Acceso temporal de Soporte</h3>
       </div>
       <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">

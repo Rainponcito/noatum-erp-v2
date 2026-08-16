@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
 import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, Camera, LifeBuoy,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, Camera, KeyRound,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
@@ -696,55 +697,62 @@ function AdminView({
   };
 
   return (
-    <div className="space-y-5 font-sans animate-fade-in">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2 select-none">
-            <LifeBuoy size={20} className="text-amber-500" />
-            <span>Panel de Soporte</span>
-          </h2>
-          <p className="text-xs text-slate-455 dark:text-slate-500 font-sans mt-0.5 select-none">Configura reglas corporativas y gestiona la base de datos.</p>
+    <div className="space-y-6 font-sans animate-fade-in">
+      {/* Título grande + ícono en placa redondeada con tinte de color, en
+          vez de un ícono suelto al lado del texto — mismo lenguaje visual
+          que un "large title" de iOS o la cabecera de Google Fotos. */}
+      <div className="flex items-center gap-3.5">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400/20 to-amber-500/10 ring-1 ring-inset ring-amber-500/20 dark:from-amber-400/15 dark:to-amber-500/5">
+          <KeyRound size={22} className="text-amber-600 dark:text-amber-400" strokeWidth={2.2} />
         </div>
+        <div className="min-w-0">
+          <h2 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white select-none">Soporte</h2>
+          <p className="text-xs font-semibold text-slate-450 dark:text-slate-500 select-none">Configura reglas corporativas y gestiona la base de datos.</p>
+        </div>
+      </div>
 
-        {/* Tab Switcher — deslizante en vez de envolver en varias filas
-            (antes con flex-wrap quedaban 3 filas de 2 pestañas en
-            celular, tapando media pantalla): una sola fila que se
-            desplaza horizontalmente, mismo patrón ya usado en el
-            segmentado de Estado Preservación (ItemsView.jsx). */}
-        <div className="flex w-full sm:w-auto gap-0.5 overflow-x-auto p-0.5 rounded-lg bg-slate-100 dark:bg-slate-855 border border-slate-200 dark:border-slate-800/80 shrink-0 shadow-sm scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]">
-          {[
-            { key: 'materiales', label: 'Materiales', icon: Boxes, count: statuses.length },
-            { key: 'validaciones', label: 'Reglas', icon: ShieldCheck, count: rules.length },
-            { key: 'catalogos', label: 'Catálogos', icon: FolderKanban },
-            { key: 'usuarios', label: 'Usuarios', icon: Users, count: usersList.length },
-            { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-            // Solo baseRole (rol real) — un acceso temporal no debe poder
-            // administrar otros accesos temporales, ver SoporteTemporalPanel.jsx.
-            ...(user?.baseRole === ROLES.SOPORTE ? [{ key: 'soporte-temporal', label: 'Acceso temporal', icon: ShieldAlert }] : []),
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-bold transition-all rounded-md cursor-pointer ${
-                  active
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
-                }`}
-              >
-                <Icon size={14} strokeWidth={2.5} />
-                <span>{tab.label}</span>
-                {typeof tab.count === 'number' && tab.count > 0 && (
-                  <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none ${active ? 'bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Selector segmentado tipo iOS: una sola fila que desliza en vez
+          de envolverse en varias filas (antes tapaba media pantalla en
+          celular), con la pastilla activa animada de una pestaña a otra
+          en vez de aparecer de golpe. */}
+      <div className="flex w-full gap-0.5 overflow-x-auto rounded-2xl bg-slate-100/80 p-1 shadow-inner dark:bg-slate-900/60 scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]">
+        {[
+          { key: 'materiales', label: 'Materiales', icon: Boxes, count: statuses.length },
+          { key: 'validaciones', label: 'Reglas', icon: ShieldCheck, count: rules.length },
+          { key: 'catalogos', label: 'Catálogos', icon: FolderKanban },
+          { key: 'usuarios', label: 'Usuarios', icon: Users, count: usersList.length },
+          { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+          // Solo baseRole (rol real) — un acceso temporal no debe poder
+          // administrar otros accesos temporales, ver SoporteTemporalPanel.jsx.
+          ...(user?.baseRole === ROLES.SOPORTE ? [{ key: 'soporte-temporal', label: 'Acceso temporal', icon: ShieldAlert }] : []),
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="adminTabIndicator"
+                  className="absolute inset-0 rounded-xl bg-white shadow-sm dark:bg-slate-800"
+                  transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                />
+              )}
+              <Icon size={14} strokeWidth={2.5} className="relative z-10" />
+              <span className="relative z-10">{tab.label}</span>
+              {typeof tab.count === 'number' && tab.count > 0 && (
+                <span className={`relative z-10 rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none ${active ? 'bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-slate-300/50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400'}`}>
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {activeTab === 'whatsapp' && (
