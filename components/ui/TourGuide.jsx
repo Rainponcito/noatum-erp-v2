@@ -28,13 +28,21 @@ const MARGIN = 12;
 // borde de toda la pantalla y, con una costura de ida y vuelta, entra y
 // sale del rectángulo del elemento — el resultado visual es un agujero
 // rectangular en el overlay oscuro, sin SVG ni canvas ni una segunda capa.
-export default function TourGuide({ active, user, view, onNavigate, onFinish }) {
+//
+// `stepIndex` viaja CONTROLADO desde el padre (app/page.js), igual que
+// `active` y `view` — nunca como estado propio acá. Este componente vive
+// dentro de varios providers (AIAssistantProvider, QuickActionProvider,
+// etc.) que se remontan solos cuando `view` cambia de sección — con
+// stepIndex como useState local, cada paso que cambiaba de vista
+// reiniciaba el tutorial al paso 1 sin ningún aviso ("aprieto Siguiente
+// y no pasa nada"). app/page.js nunca se remonta, así que ahí el
+// progreso sí sobrevive.
+export default function TourGuide({ active, user, view, stepIndex, onStepChange, onNavigate, onFinish }) {
   const steps = React.useMemo(
     () => TOUR_STEPS.filter((s) => !s.view || canAccessModule(user?.role, s.view)),
     [user?.role]
   );
 
-  const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState(null);
   const [searching, setSearching] = useState(true);
   const [mounted, setMounted] = useState(false);
@@ -42,7 +50,6 @@ export default function TourGuide({ active, user, view, onNavigate, onFinish }) 
   const searchDeadline = useRef(0);
 
   useEffect(() => setMounted(true), []);
-  useEffect(() => { if (active) setStepIndex(0); }, [active]);
 
   const step = steps[stepIndex] || null;
 
@@ -134,8 +141,8 @@ export default function TourGuide({ active, user, view, onNavigate, onFinish }) 
   if (!mounted || !active || !step) return null;
 
   const isLast = stepIndex === steps.length - 1;
-  const handleNext = () => { if (isLast) onFinish?.(); else setStepIndex((i) => Math.min(i + 1, steps.length - 1)); };
-  const handleBack = () => setStepIndex((i) => Math.max(i - 1, 0));
+  const handleNext = () => { if (isLast) onFinish?.(); else onStepChange((i) => Math.min(i + 1, steps.length - 1)); };
+  const handleBack = () => onStepChange((i) => Math.max(i - 1, 0));
   const handleSkip = () => onFinish?.();
 
   const Icon = ICONS[step.icon] || Sparkles;
@@ -227,7 +234,7 @@ export default function TourGuide({ active, user, view, onNavigate, onFinish }) 
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => setStepIndex(i)}
+                  onClick={() => onStepChange(i)}
                   aria-label={`Ir al paso ${i + 1}`}
                   className={`h-1.5 rounded-full transition-all cursor-pointer ${
                     i === stepIndex ? 'w-5 bg-blue-500' : 'w-1.5 bg-slate-250 dark:bg-slate-700 hover:bg-slate-350 dark:hover:bg-slate-600'

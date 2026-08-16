@@ -187,7 +187,27 @@ export default function App() {
   // useAuth.js termine de sincronizar con el servidor). Se rearma al
   // cerrar sesión, igual que hasSetInitialView, para que otra cuenta en
   // el mismo dispositivo compartido pueda ver el suyo.
+  //
+  // Las dependencias son valores primitivos (tourCompletado + si hay
+  // usuario), NUNCA el objeto `user` completo: useAuth.js llama
+  // setUser(objetoNuevo) en cada sondeo (cada 5s) y también dos veces
+  // seguidas al iniciar sesión (localStorage, después el servidor) —
+  // cada uno de esos es una referencia distinta aunque el contenido sea
+  // igual. Con `user` entero como dependencia, ese cambio de referencia
+  // disparaba de nuevo este efecto DENTRO de la ventana de 900ms, y la
+  // limpieza del efecto anterior (clearTimeout) cancelaba el timer antes
+  // de que llegara a activar el tutorial — quedaba armado pero nunca
+  // arrancaba solo.
   const [tourActive, setTourActive] = useState(false);
+  // El paso actual también vive acá, controlado, y NO como estado propio
+  // de TourGuide.jsx: ese componente cuelga de varios providers
+  // (AIAssistantProvider, QuickActionProvider) que se remontan solos al
+  // cambiar `view` — con el paso como estado local, cada vez que un paso
+  // del tutorial navegaba a otra sección, TourGuide se remontaba y el
+  // progreso volvía a cero (se sentía como "aprieto Siguiente y no pasa
+  // nada"). Este componente (app/page.js) nunca se remonta, así que acá
+  // el número de paso sí sobrevive.
+  const [tourStepIndex, setTourStepIndex] = useState(0);
   const hasTriggeredTour = useRef(false);
   useEffect(() => {
     if (!user) { hasTriggeredTour.current = false; return; }
@@ -195,8 +215,8 @@ export default function App() {
     hasTriggeredTour.current = true;
     const timer = setTimeout(() => setTourActive(true), 900);
     return () => clearTimeout(timer);
-  }, [user]);
-  const handleStartTour = useCallback(() => setTourActive(true), []);
+  }, [!!user, user?.tourCompletado]);
+  const handleStartTour = useCallback(() => { setTourStepIndex(0); setTourActive(true); }, []);
   const handleFinishTour = useCallback(() => {
     setTourActive(false);
     fetch('/api/auth/tour', { method: 'POST' }).catch(() => {});
@@ -575,7 +595,15 @@ export default function App() {
 
       <AIAssistantWidget statuses={statuses} ejecuciones={ejecuciones} items={items} movimientos={movimientos} user={user} />
       <TempGrantWatcher user={user} />
-      <TourGuide active={tourActive} user={user} view={view} onNavigate={setView} onFinish={handleFinishTour} />
+      <TourGuide
+        active={tourActive}
+        user={user}
+        view={view}
+        stepIndex={tourStepIndex}
+        onStepChange={setTourStepIndex}
+        onNavigate={setView}
+        onFinish={handleFinishTour}
+      />
     </AppShell>
     </QuickActionProvider>
     </AIAssistantProvider>
