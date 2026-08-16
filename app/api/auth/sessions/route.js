@@ -19,13 +19,19 @@ export async function GET() {
       .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
 
-    // Ciudad/país (2026_sesiones_activas_geo.sql) es una migración
-    // aparte de la tabla base (2026_sesiones_activas.sql) — si esa
-    // segunda todavía no se corrió, se cae de vuelta a la consulta sin
-    // esas 3 columnas en vez de perder toda la lista.
+    // Institución/ISP (2026_sesiones_activas_isp.sql) y ciudad/país
+    // (2026_sesiones_activas_geo.sql) son migraciones aparte de la tabla
+    // base (2026_sesiones_activas.sql), corridas a mano y por separado —
+    // en cascada, del más completo al más básico, para que faltar SOLO
+    // la última no tire abajo también las columnas de la anterior (un
+    // select falla entero si CUALQUIER columna pedida no existe).
     let { data, error } = await baseQuery()
-      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo');
+      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo, geo_isp');
     let geoMigrated = true;
+    if (error) {
+      ({ data, error } = await baseQuery()
+        .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo'));
+    }
     if (error) {
       geoMigrated = false;
       ({ data, error } = await baseQuery()
@@ -48,6 +54,7 @@ export async function GET() {
       ciudad: row.geo_ciudad || null,
       pais: row.geo_pais || null,
       bandera: bandera(row.geo_pais_codigo),
+      institucion: row.geo_isp || null,
       createdAt: row.created_at,
       lastActiveAt: row.last_active_at,
       actual: row.session_id === auth.sid,

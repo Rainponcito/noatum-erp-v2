@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown, Compass } from 'lucide-react';
+import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown, Compass, Building2, CalendarClock } from 'lucide-react';
 import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
-import { roleLabel } from '@/lib/permissions';
-import { timeAgo } from '@/lib/helpers';
+import { roleLabel, ROLES } from '@/lib/permissions';
+import { timeAgo, formatFechaHoraChile } from '@/lib/helpers';
 import AccesoTemporalCard from './AccesoTemporalCard';
 import { NAV_ITEMS as SIDEBAR_NAV_ITEMS, GROUPS } from '@/components/Sidebar';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
@@ -67,6 +67,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
 
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [geoMigrated, setGeoMigrated] = useState(true);
   const [revokingId, setRevokingId] = useState(null);
   const [revokingAll, setRevokingAll] = useState(false);
 
@@ -133,7 +134,10 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
     try {
       const res = await fetch('/api/auth/sessions');
       const data = await res.json();
-      if (res.ok) setSessions(data.sessions || []);
+      if (res.ok) {
+        setSessions(data.sessions || []);
+        setGeoMigrated(data.geoMigrated !== false);
+      }
     } catch {
       // Sin conexión: se deja lo que ya había cargado.
     } finally {
@@ -715,6 +719,15 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                 )}
               </div>
 
+              {!geoMigrated && !sessionsLoading && sessions.length > 0 && user?.baseRole === ROLES.SOPORTE && (
+                <div className="rounded-xl border-2 border-dashed border-amber-400/40 bg-amber-50/60 dark:bg-amber-500/10 p-3.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:text-amber-300">
+                  Falta correr en Supabase las migraciones de ubicación/institución de sesiones
+                  (<code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">2026_sesiones_activas_geo.sql</code> y{' '}
+                  <code className="rounded bg-amber-500/15 px-1 py-0.5 font-mono">2026_sesiones_activas_isp.sql</code>) — hasta entonces cada
+                  sesión solo muestra dispositivo, IP y hora, sin ciudad/país ni institución. Solo Soporte ve este aviso.
+                </div>
+              )}
+
               {sessionsLoading ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-xs font-bold text-slate-500 dark:text-slate-400">
                   <Loader2 size={16} className="animate-spin" />
@@ -743,13 +756,21 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                               )}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                              <span className="flex items-center gap-1"><Clock size={11} />{timeAgo(s.lastActiveAt)}</span>
+                              <span className="flex items-center gap-1" title="Última actividad"><Clock size={11} />{timeAgo(s.lastActiveAt)}</span>
+                              {s.createdAt && (
+                                <span className="flex items-center gap-1" title="Cuándo inició sesión"><CalendarClock size={11} />Inició: {formatFechaHoraChile(s.createdAt)}</span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                               {s.ip && (
-                                <span className="flex items-center gap-1">
+                                <span className="flex items-center gap-1" title="Ubicación aproximada">
                                   <MapPin size={11} />
                                   {s.ip}
                                   {[s.ciudad, s.pais].filter(Boolean).length > 0 && ` · ${s.bandera ? `${s.bandera} ` : ''}${[s.ciudad, s.pais].filter(Boolean).join(', ')}`}
                                 </span>
+                              )}
+                              {s.institucion && (
+                                <span className="flex items-center gap-1" title="Institución / proveedor de internet"><Building2 size={11} />{s.institucion}</span>
                               )}
                             </div>
                           </div>
