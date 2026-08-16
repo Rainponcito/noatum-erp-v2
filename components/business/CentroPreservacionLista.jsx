@@ -295,6 +295,7 @@ export default function CentroPreservacionLista({
 }) {
   const [searchDraft, setSearchDraft] = useState('');
   const [soloProximos, setSoloProximos] = useState(false);
+  const [filterColor, setFilterColor] = useState('Todos');
   const [clasificando, setClasificando] = useState(null); // { item, estadoObjetivo }
   const [sort, setSort] = useState({ key: 'fechas', dir: 'asc' });
   const [columnsOpen, setColumnsOpen] = useState(false);
@@ -394,13 +395,18 @@ export default function CentroPreservacionLista({
     if (showProximosToggle && soloProximos) {
       list = list.filter((r) => r.estado === 'Próximo');
     }
+    if (filterColor !== 'Todos') {
+      list = filterColor === 'Sin color'
+        ? list.filter((r) => !r.item?.paintColor)
+        : list.filter((r) => r.item?.paintColor === filterColor);
+    }
     for (const [key, selectedList] of Object.entries(columnFilters)) {
       if (!selectedList || selectedList.length === 0) continue;
       list = list.filter((r) => selectedList.includes(cellValueFor(r, key)));
     }
     const sorted = [...list].sort((a, b) => compareRows(a, b, sort.key) * (sort.dir === 'asc' ? 1 : -1));
     return sorted;
-  }, [rows, searchDraft, showProximosToggle, soloProximos, sort, columnFilters, mode]);
+  }, [rows, searchDraft, showProximosToggle, soloProximos, filterColor, sort, columnFilters, mode]);
 
   const toggleSort = (key) => {
     setSort((prev) => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' });
@@ -746,6 +752,28 @@ export default function CentroPreservacionLista({
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 dark:border-slate-900">
           <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[11px] font-black uppercase tracking-wide text-blue-700 dark:bg-blue-500/10 dark:text-blue-400">{mode.replaceAll('-', ' ')}</span>
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Orden: {activeColumns.find((c) => c.key === sort.key)?.label || sort.key} {sort.dir === 'asc' ? 'ascendente' : 'descendente'}</span>
+          {/* Filtrar por color del bote de pintura, mismo criterio que en
+              Materiales/Stock (ItemsView.jsx). */}
+          <div className="relative shrink-0">
+            <span
+              className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
+              style={{ backgroundColor: PAINT_PALETTE.find((c) => c.key === filterColor)?.swatch || '#cbd5e1' }}
+            />
+            <select
+              value={filterColor}
+              onChange={(e) => setFilterColor(e.target.value)}
+              className="pl-9 pr-8 min-h-[34px] rounded-lg border border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-705 dark:text-slate-200 outline-none cursor-pointer focus:ring-1 focus:ring-blue-500/50 appearance-none"
+            >
+              <option value="Todos">Todos los colores</option>
+              <option value="Sin color">Sin color</option>
+              {PAINT_PALETTE.map((c) => (
+                <option key={c.key} value={c.key}>{c.label}</option>
+              ))}
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+              <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+            </div>
+          </div>
           {showProximosToggle && (
             <label className="ml-auto flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-400 select-none cursor-pointer shrink-0">
               <input

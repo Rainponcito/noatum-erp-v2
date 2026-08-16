@@ -24,7 +24,7 @@ import {
   displayNoatumCode,
   fuzzyIncludes,
 } from '@/lib/helpers';
-import { DEFAULT_HEADERS, STOCK_STYLES, STATUS_ORDER } from '@/lib/constants';
+import { DEFAULT_HEADERS, STOCK_STYLES, STATUS_ORDER, PAINT_PALETTE } from '@/lib/constants';
 import { useDebouncedValue } from '@/lib/hooks';
 import { exportMaterialesXlsx, parseMaterialesXlsx } from '@/lib/excel/materialesExcel';
 import { MODULE_ACCESS, hasAdminAccess, canAccessModule } from '@/lib/permissions';
@@ -76,6 +76,7 @@ function ItemsView({
 
   const [filterEstado, setFilterEstado] = useState('Todos');
   const [filterUbicacion, setFilterUbicacion] = useState('Todos');
+  const [filterColor, setFilterColor] = useState('Todos');
   const [columnFilters, setColumnFilters] = useState({});
   const [sortKey, setSortKey] = useState('estado');
   const [sortDir, setSortDir] = useState('asc');
@@ -319,6 +320,10 @@ function ItemsView({
         }
       }
       if (filterUbicacion !== 'Todos' && s.item.ubicacion !== filterUbicacion) return false;
+      if (filterColor !== 'Todos') {
+        if (filterColor === 'Sin color') { if (s.item.paintColor) return false; }
+        else if (s.item.paintColor !== filterColor) return false;
+      }
 
       // Apply column-specific checklist filters
       for (const [key, selectedList] of Object.entries(columnFilters)) {
@@ -363,7 +368,7 @@ function ItemsView({
       return 0;
     });
     return list;
-  }, [enriched, query, filterEstado, filterUbicacion, columnFilters, sortKey, sortDir]);
+  }, [enriched, query, filterEstado, filterUbicacion, filterColor, columnFilters, sortKey, sortDir]);
 
   const selectedAllVisible = filtered.length > 0 && filtered.every((s) => selectedIds.includes(s.item.id));
   const toggleSelectAllVisible = () => {
@@ -597,6 +602,30 @@ function ItemsView({
                   {e}
                 </button>
               ))}
+            </div>
+
+            {/* Filtrar por color del bote de pintura — mismo criterio que
+                Ubicación (select nativo), con un puntito del color elegido
+                a la izquierda en vez del ícono de mapa. */}
+            <div className="relative min-w-[170px]">
+              <span
+                className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
+                style={{ backgroundColor: PAINT_PALETTE.find((c) => c.key === filterColor)?.swatch || '#cbd5e1' }}
+              />
+              <select
+                value={filterColor}
+                onChange={(e) => setFilterColor(e.target.value)}
+                className="pl-9 pr-8 w-full min-h-[34px] rounded-xl border border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-705 dark:text-slate-200 outline-none cursor-pointer focus:ring-1 focus:ring-blue-500/50 appearance-none"
+              >
+                <option value="Todos" className="dark:bg-slate-950">Todos los colores</option>
+                <option value="Sin color" className="dark:bg-slate-950">Sin color</option>
+                {PAINT_PALETTE.map((c) => (
+                  <option key={c.key} value={c.key} className="dark:bg-slate-950">{c.label}</option>
+                ))}
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+                <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+              </div>
             </div>
 
             <span className="ml-auto text-xs font-bold text-slate-400 dark:text-slate-500">{filtered.length} de {statuses.length} materiales</span>

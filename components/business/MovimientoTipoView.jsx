@@ -10,7 +10,7 @@ import { useQuickActionContext } from '@/components/ui/QuickActionContext';
 import PaintBucketButton from '@/components/ui/PaintBucketButton';
 import MovimientosGrid from './MovimientosGrid';
 import { formatDisplay, displayNoatumCode, fuzzyIncludes } from '@/lib/helpers';
-import { DEFAULT_HEADERS } from '@/lib/constants';
+import { DEFAULT_HEADERS, PAINT_PALETTE } from '@/lib/constants';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import PhotoGallery from '@/components/ui/PhotoGallery';
@@ -65,6 +65,7 @@ function MovimientoTipoView({
 
   const [filterUbicacion, setFilterUbicacion] = useState('Todos');
   const [filterUsuario, setFilterUsuario] = useState('Todos');
+  const [filterColor, setFilterColor] = useState('Todos');
 
   const [columnFilters, setColumnFilters] = useState({});
   const [sortKey, setSortKey] = useState('fechaHora');
@@ -318,6 +319,10 @@ function MovimientoTipoView({
           if (it?.ubicacion !== filterUbicacion) return false;
         }
         if (filterUsuario !== 'Todos' && m.usuario !== filterUsuario) return false;
+        if (filterColor !== 'Todos') {
+          if (filterColor === 'Sin color') { if (m.paintColor) return false; }
+          else if (m.paintColor !== filterColor) return false;
+        }
 
         // Apply column-specific checklist filters
         for (const [key, selectedList] of Object.entries(columnFilters)) {
@@ -356,7 +361,7 @@ function MovimientoTipoView({
                fuzzyIncludes(it?.itemCode, q) ||
                fuzzyIncludes(displayNoatumCode(it), q);
       });
-  }, [movimientos, tipo, query, filterUbicacion, filterUsuario, itemsById, columnFilters, stockTransitions]);
+  }, [movimientos, tipo, query, filterUbicacion, filterUsuario, filterColor, itemsById, columnFilters, stockTransitions]);
 
   // Ordenación interactiva de movimientos
   const ordenados = useMemo(() => {
@@ -450,7 +455,7 @@ function MovimientoTipoView({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, filterUbicacion, filterUsuario]);
+  }, [query, filterUbicacion, filterUsuario, filterColor]);
 
   const totalPages = Math.ceil(filtrados.length / pageSize) || 1;
 
@@ -669,6 +674,29 @@ function MovimientoTipoView({
             className="pl-9 pr-8 w-full min-h-[34px] rounded-xl border border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-705 dark:text-slate-200 outline-none cursor-pointer focus:ring-1 focus:ring-blue-500/50 appearance-none"
           >
             {operadores.map((o) => <option key={o} value={o} className="dark:bg-slate-950">{o === 'Todos' ? 'Todos los operadores' : o}</option>)}
+          </select>
+          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+            <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+          </div>
+        </div>
+
+        {/* Filtrar por color del bote de pintura — mismo criterio que
+            Materiales/Stock (ItemsView.jsx). */}
+        <div className="relative sm:min-w-[170px]">
+          <span
+            className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
+            style={{ backgroundColor: PAINT_PALETTE.find((c) => c.key === filterColor)?.swatch || '#cbd5e1' }}
+          />
+          <select
+            value={filterColor}
+            onChange={(e) => setFilterColor(e.target.value)}
+            className="pl-9 pr-8 w-full min-h-[34px] rounded-xl border border-slate-250 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-705 dark:text-slate-200 outline-none cursor-pointer focus:ring-1 focus:ring-blue-500/50 appearance-none"
+          >
+            <option value="Todos" className="dark:bg-slate-950">Todos los colores</option>
+            <option value="Sin color" className="dark:bg-slate-950">Sin color</option>
+            {PAINT_PALETTE.map((c) => (
+              <option key={c.key} value={c.key} className="dark:bg-slate-950">{c.label}</option>
+            ))}
           </select>
           <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
             <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
