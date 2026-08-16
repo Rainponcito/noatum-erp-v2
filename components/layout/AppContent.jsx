@@ -50,6 +50,7 @@ function AppContent({
   editMovimiento,
   paintMovimientos,
   deleteMovimiento,
+  ajustarStock,
   addEjecucion,
   linkEjecucion,
   clearPrefill,
@@ -101,6 +102,7 @@ function AppContent({
           catalogos={catalogos}
           onEditItem={editItem}
           onPaintItems={paintItems}
+          onAjustarStock={ajustarStock}
           onAddCatalogo={addCatalogo}
           customHeaders={customHeaders}
           onOpenHeadersConfig={handleOpenHeadersConfig}
@@ -175,6 +177,7 @@ function AppContent({
           catalogos={catalogos}
           onEditItem={editItem}
           onPaintItems={paintItems}
+          onAjustarStock={ajustarStock}
           onAddCatalogo={addCatalogo}
           customHeaders={customHeaders}
           onOpenHeadersConfig={handleOpenHeadersConfig}

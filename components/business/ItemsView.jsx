@@ -39,6 +39,7 @@ function ItemsView({
   catalogos,
   onEditItem,
   onPaintItems,
+  onAjustarStock,
   onAddCatalogo,
   customHeaders = {},
   onOpenHeadersConfig,
@@ -853,7 +854,8 @@ function ItemsView({
           estadoStock={selectedStatus.estadoStock} 
           execs={selectedExecs} 
           movs={selectedMovs} 
-          onEdit={() => { setEditing(selectedStatus.item); setDetailItem(null); }} 
+          onEdit={() => { setEditing(selectedStatus.item); setDetailItem(null); }}
+          onAjustarStock={onAjustarStock}
           user={user}
           onEvidenceChange={refreshData}
           showToast={showToast}

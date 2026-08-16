@@ -1,11 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { displayNoatumCode } from '@/lib/helpers';
-import { MapPin, Info, Camera, History, Truck, Pencil, Calendar, ShieldCheck, ShieldOff } from 'lucide-react';
+import { MapPin, Info, Camera, History, Truck, Pencil, Calendar, ShieldCheck, ShieldOff, SlidersHorizontal } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import EvidenceManager from '@/components/business/EvidenceManager';
 import ProtocolBadge from '@/components/ui/ProtocolBadge';
+import AjusteStockModal from './AjusteStockModal';
 import { formatDisplay, formatDias } from '@/lib/helpers';
 import { STOCK_STYLES } from '@/lib/constants';
 import { clasificacionService } from '@/lib/services/clasificacionService';
@@ -22,9 +23,10 @@ function ActividadesTags({ codes = [] }) {
   );
 }
 
-export default function ItemDetailModal({ open, onClose, item, status, stockInfo, estadoStock, execs = [], movs = [], onEdit, user, onEvidenceChange, showToast }) {
+export default function ItemDetailModal({ open, onClose, item, status, stockInfo, estadoStock, execs = [], movs = [], onEdit, onAjustarStock, user, onEvidenceChange, showToast }) {
   const [activeTab, setActiveTab] = useState('info');
   const [clasifHistorial, setClasifHistorial] = useState([]);
+  const [ajusteOpen, setAjusteOpen] = useState(false);
 
   // El historial de clasificación (Sí/No requiere preservación) se carga
   // solo al abrir el modal para este material puntual — no se precarga
@@ -89,6 +91,7 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
   if (!open || !item) return null;
 
   return (
+    <>
     <Modal open={open} onClose={onClose} wide title={item.descripcion} subtitle={`Código Noatum: ${displayNoatumCode(item)}`}>
       <div className="space-y-4 font-sans">
         {/* Status badges row */}
@@ -145,7 +148,19 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
             {/* Info Grid */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-150 dark:border-slate-800/80">
-                <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500 mb-1">Stock actual</p>
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-500">Stock actual</p>
+                  {onAjustarStock && hasAdminAccess(user?.role) && (
+                    <button
+                      type="button"
+                      onClick={() => setAjusteOpen(true)}
+                      title="Ajustar stock"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-blue-500/10 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                    >
+                      <SlidersHorizontal size={12} />
+                    </button>
+                  )}
+                </div>
                 <p className="font-mono text-base font-bold text-slate-800 dark:text-slate-200">
                   {stockInfo.actual} <span className="text-xs font-semibold text-slate-450 dark:text-slate-500 font-sans">{item.unidad}</span>
                 </p>
@@ -290,5 +305,15 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
         )}
       </div>
     </Modal>
+    {onAjustarStock && (
+      <AjusteStockModal
+        open={ajusteOpen}
+        onClose={() => setAjusteOpen(false)}
+        item={item}
+        stockActual={stockInfo.actual}
+        onConfirm={(nuevoStock, motivo) => onAjustarStock(item.id, nuevoStock, motivo)}
+      />
+    )}
+    </>
   );
 }

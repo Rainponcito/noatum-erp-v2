@@ -111,7 +111,7 @@ export default function App() {
     handleOfflineSave
   });
 
-  const { addRecepcion, addDespacho, editMovimiento, paintMovimientos, deleteMovimiento } = useMovimientos({
+  const { addRecepcion, addDespacho, editMovimiento, paintMovimientos, deleteMovimiento, ajustarStock } = useMovimientos({
     setMovimientos,
     setSaving,
     refreshData,
@@ -451,6 +451,7 @@ export default function App() {
         editMovimiento={editMovimiento}
         paintMovimientos={paintMovimientos}
         deleteMovimiento={deleteMovimiento}
+        ajustarStock={ajustarStock}
         addEjecucion={addEjecucion}
         linkEjecucion={linkEjecucion}
         clearPrefill={clearPrefill}
