@@ -16,7 +16,8 @@ const ICONS = {
 
 const FIND_TIMEOUT_MS = 3000;
 const FIND_INTERVAL_MS = 100;
-const MARGIN = 12;
+const MARGIN = 14;
+const CARD_WIDTH = 400;
 
 // Tutorial de bienvenida tipo videojuego (PS5/Xbox): un overlay oscuro
 // con un "recorte" (spotlight) sobre el elemento real de la pantalla que
@@ -150,16 +151,26 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
   // Posición de la tarjeta: pegada al costado del recorte con más lugar
   // libre en la ventana; si no hay recorte (o todavía se está buscando),
   // va centrada en pantalla como un modal común.
+  // maxHeight + overflow-y interno es la red de seguridad: con textos más
+  // largos (a pedido, "que explique más") la tarjeta puede ser más alta
+  // que el hueco disponible arriba/abajo del recorte, sobre todo en un
+  // celular en horizontal o con letra grande — sin este tope, el botón
+  // "Siguiente" quedaba literalmente fuera de la pantalla y no había
+  // forma de tocarlo. Con el tope, en el peor caso el texto scrollea
+  // adentro de la tarjeta, pero los botones nunca se van de la vista.
   let cardStyle = {};
   let placement = 'center';
   if (rect) {
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
-    placement = spaceBelow >= 220 || spaceBelow >= spaceAbove ? 'below' : 'above';
+    placement = spaceBelow >= 300 || spaceBelow >= spaceAbove ? 'below' : 'above';
     const top = placement === 'below' ? Math.min(rect.bottom + MARGIN + 8, window.innerHeight - 40) : undefined;
     const bottom = placement === 'above' ? Math.max(window.innerHeight - rect.top + MARGIN + 8, 16) : undefined;
-    const left = Math.min(Math.max(rect.left, 16), Math.max(window.innerWidth - 336, 16));
-    cardStyle = { position: 'fixed', left, top, bottom, width: 'min(320px, calc(100vw - 32px))' };
+    const left = Math.min(Math.max(rect.left, 16), Math.max(window.innerWidth - (CARD_WIDTH + 16), 16));
+    const maxHeight = placement === 'below' ? Math.max(window.innerHeight - top - 16, 160) : Math.max(window.innerHeight - bottom - 16, 160);
+    cardStyle = { position: 'fixed', left, top, bottom, width: `min(${CARD_WIDTH}px, calc(100vw - 32px))`, maxHeight };
+  } else {
+    cardStyle = { maxHeight: 'calc(100vh - 32px)' };
   }
 
   return createPortal(
@@ -181,13 +192,24 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
           key={step.id}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="pointer-events-none absolute rounded-2xl ring-2 ring-blue-400 shadow-[0_0_0_4px_rgba(96,165,250,0.25)]"
+          className="pointer-events-none absolute rounded-2xl ring-[3px] ring-blue-400 shadow-[0_0_0_5px_rgba(96,165,250,0.3),0_0_32px_rgba(59,130,246,0.35)]"
           style={{ left: rect.left - 4, top: rect.top - 4, width: rect.width + 8, height: rect.height + 8 }}
         >
+          {/* Anillo que respira, marcando "esto es" de forma continua. */}
           <motion.div
             className="absolute inset-0 rounded-2xl ring-2 ring-blue-300"
-            animate={{ opacity: [0.9, 0.2, 0.9] }}
+            animate={{ opacity: [0.9, 0.25, 0.9] }}
             transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          {/* "Ping" tipo radar: un anillo que crece y se desvanece hacia
+              afuera en loop, para que el ojo encuentre el recorte apenas
+              cambia de paso — mismo lenguaje visual que un tutorial de
+              consola marcando el próximo botón a apretar. */}
+          <motion.div
+            className="absolute inset-0 rounded-2xl border-2 border-blue-300"
+            initial={{ opacity: 0.6, scale: 1 }}
+            animate={{ opacity: 0, scale: 1.12 }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
           />
         </motion.div>
       )}
@@ -195,81 +217,103 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
       <AnimatePresence mode="wait">
         <motion.div
           key={stepIndex}
-          initial={{ opacity: 0, y: 10, scale: 0.97 }}
+          initial={{ opacity: 0, y: 14, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -6, scale: 0.98 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          exit={{ opacity: 0, y: -8, scale: 0.97 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
           className={placement === 'center'
-            ? 'fixed left-1/2 top-1/2 w-[min(340px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2'
+            ? `fixed left-1/2 top-1/2 w-[min(${CARD_WIDTH}px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2`
             : ''}
-          style={placement !== 'center' ? cardStyle : undefined}
+          style={placement !== 'center' ? { position: cardStyle.position, left: cardStyle.left, top: cardStyle.top, bottom: cardStyle.bottom, width: cardStyle.width } : undefined}
         >
-          <div className="rounded-3xl border border-white/10 bg-white dark:bg-slate-900 p-5 shadow-2xl">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-400/25 to-blue-500/10 ring-1 ring-inset ring-blue-500/25">
-                <Icon size={19} className="text-blue-600 dark:text-blue-400" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-black uppercase tracking-widest text-blue-500 dark:text-blue-400">
-                  {stepIndex + 1} de {steps.length}
+          <div
+            className="rounded-3xl border border-white/10 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-2xl overflow-y-auto"
+            style={{ maxHeight: cardStyle.maxHeight }}
+          >
+            <div className="flex items-start gap-4">
+              <motion.div
+                initial={{ scale: 0.5, rotate: -8 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 16, delay: 0.05 }}
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-400/25 to-blue-500/10 ring-1 ring-inset ring-blue-500/25"
+              >
+                <Icon size={26} className="text-blue-600 dark:text-blue-400" />
+              </motion.div>
+              <div className="min-w-0 flex-1 pt-0.5">
+                <p className="text-[11px] font-black uppercase tracking-widest text-blue-500 dark:text-blue-400">
+                  Paso {stepIndex + 1} de {steps.length}
                 </p>
-                <h3 className="mt-0.5 text-base font-extrabold text-slate-900 dark:text-white leading-tight">{step.title}</h3>
+                <h3 className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white leading-tight">{step.title}</h3>
               </div>
               <button
                 type="button"
                 onClick={handleSkip}
-                className="shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300 cursor-pointer transition-colors"
                 aria-label="Saltar tutorial"
               >
-                <X size={18} />
+                <X size={20} />
               </button>
             </div>
 
-            <p className="mt-3 text-xs font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{step.body}</p>
+            <p className="mt-4 text-sm font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{step.body}</p>
 
-            {/* Puntitos de progreso — tocar uno salta directo a ese paso,
-                mismo gesto que la paginación de fotos de iOS. */}
-            <div className="mt-4 flex items-center justify-center gap-1.5">
+            {/* Barra de progreso llena hasta el paso actual, más los
+                puntitos individuales debajo — tocar uno salta directo a
+                ese paso, mismo gesto que la paginación de fotos de iOS. */}
+            <div className="mt-5 h-1 w-full overflow-hidden rounded-full bg-slate-150 dark:bg-slate-800">
+              <motion.div
+                className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400"
+                initial={false}
+                animate={{ width: `${((stepIndex + 1) / steps.length) * 100}%` }}
+                transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+              />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               {steps.map((s, i) => (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => onStepChange(i)}
-                  aria-label={`Ir al paso ${i + 1}`}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    i === stepIndex ? 'w-5 bg-blue-500' : 'w-1.5 bg-slate-250 dark:bg-slate-700 hover:bg-slate-350 dark:hover:bg-slate-600'
+                  aria-label={`Ir al paso ${i + 1}: ${s.title}`}
+                  title={s.title}
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    i === stepIndex ? 'w-6 bg-blue-500' : 'w-2 bg-slate-250 dark:bg-slate-700 hover:bg-slate-350 dark:hover:bg-slate-600'
                   }`}
                 />
               ))}
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-2">
+            <div className="mt-5 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={handleSkip}
-                className="text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
+                className="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
               >
                 Saltar tutorial
               </button>
               <div className="flex items-center gap-2">
                 {stepIndex > 0 && (
-                  <button
+                  <motion.button
                     type="button"
+                    whileHover={{ scale: 1.06 }}
+                    whileTap={{ scale: 0.94 }}
                     onClick={handleBack}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                     aria-label="Anterior"
                   >
-                    <ChevronLeft size={16} />
-                  </button>
+                    <ChevronLeft size={18} />
+                  </motion.button>
                 )}
-                <button
+                <motion.button
                   type="button"
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{ scale: 0.96 }}
                   onClick={handleNext}
-                  className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm shadow-blue-600/25 hover:bg-blue-700 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-sm shadow-blue-600/25 hover:bg-blue-700 cursor-pointer"
                 >
                   {isLast ? '¡Listo!' : 'Siguiente'}
-                  {!isLast && <ChevronRight size={15} />}
-                </button>
+                  {!isLast && <ChevronRight size={16} />}
+                </motion.button>
               </div>
             </div>
           </div>
