@@ -46,6 +46,6 @@ export const VIEW_LABELS = {
   ranking: 'Avance por Turno',
   'historial-actividad': 'Historial de Actividad',
   auditoria: 'Auditoría',
-  admin: 'Administración',
+  admin: 'Soporte',
   perfil: 'Perfil',
 };

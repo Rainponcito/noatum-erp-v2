@@ -6,7 +6,7 @@ import {
   Boxes,
   Sparkles,
   History,
-  Settings2,
+  LifeBuoy,
   PanelLeftClose,
   PanelLeftOpen,
   PackagePlus,
@@ -54,7 +54,7 @@ export const NAV_ITEMS = [
   { key: 'ranking', label: 'Avance por Turno', icon: Trophy, group: 'reportes' },
   { key: 'historial-actividad', label: 'Historial de Actividad', icon: ShieldCheck, group: 'reportes' },
   { key: 'auditoria', label: 'Auditoría', icon: ListChecks, group: 'reportes' },
-  { key: 'admin', label: 'Administración', icon: Settings2, group: 'sistema' },
+  { key: 'admin', label: 'Soporte', icon: LifeBuoy, group: 'sistema' },
 ];
 
 export const GROUPS = [

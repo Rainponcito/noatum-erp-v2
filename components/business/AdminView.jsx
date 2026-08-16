@@ -3,7 +3,7 @@ import { displayNoatumCode, timeAgo } from '@/lib/helpers';
 import {
   Settings2, Pencil, ArrowDownToLine, Trash2, Check, Settings, ToggleLeft, ToggleRight,
   ChevronRight, Plus, Gauge, Boxes, ShieldCheck, FolderKanban, Users, MessageCircle, Mail,
-  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, Camera,
+  Monitor, Smartphone, MapPin, Clock, ShieldX, Loader2, X, ShieldAlert, UserCog, Wrench, RefreshCw, Truck, Camera, LifeBuoy,
 } from 'lucide-react';
 import InstrumentosCatalogoManager from './InstrumentosCatalogoManager';
 import WhatsAppConfigPanel from './WhatsAppConfigPanel';
@@ -700,14 +700,18 @@ function AdminView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2 select-none">
-            <Settings2 size={20} className="text-amber-500" /> 
-            <span>Panel de Administración</span>
+            <LifeBuoy size={20} className="text-amber-500" />
+            <span>Panel de Soporte</span>
           </h2>
           <p className="text-xs text-slate-455 dark:text-slate-500 font-sans mt-0.5 select-none">Configura reglas corporativas y gestiona la base de datos.</p>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="inline-flex flex-wrap gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-855 border border-slate-200 dark:border-slate-800/80 shrink-0 shadow-sm">
+        {/* Tab Switcher — deslizante en vez de envolver en varias filas
+            (antes con flex-wrap quedaban 3 filas de 2 pestañas en
+            celular, tapando media pantalla): una sola fila que se
+            desplaza horizontalmente, mismo patrón ya usado en el
+            segmentado de Estado Preservación (ItemsView.jsx). */}
+        <div className="flex w-full sm:w-auto gap-0.5 overflow-x-auto p-0.5 rounded-lg bg-slate-100 dark:bg-slate-855 border border-slate-200 dark:border-slate-800/80 shrink-0 shadow-sm scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]">
           {[
             { key: 'materiales', label: 'Materiales', icon: Boxes, count: statuses.length },
             { key: 'validaciones', label: 'Reglas', icon: ShieldCheck, count: rules.length },
@@ -724,7 +728,7 @@ function AdminView({
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold transition-all rounded-md cursor-pointer ${
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-bold transition-all rounded-md cursor-pointer ${
                   active
                     ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
