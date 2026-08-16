@@ -221,6 +221,27 @@ function MovimientoTipoView({
       showToast?.('La cantidad debe ser un número positivo', 'error');
       return;
     }
+    // "corregir un movimiento mal cargado" a pedido de un usuario: la
+    // celda de fecha llega como texto libre en DD-MM-AAAA (lo que ya
+    // mostraba la celda) — se valida y convierte a AAAA-MM-DD acá, antes
+    // de mandarla; el servidor la vuelve a validar igual (nunca confiar
+    // solo en la validación del cliente).
+    if (field === 'fecha') {
+      const datePart = String(value).trim().split(/\s+/)[0] || '';
+      const match = datePart.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      if (!match) {
+        showToast?.('Fecha inválida — escríbela como DD-MM-AAAA', 'error');
+        return;
+      }
+      const [, dd, mm, yyyy] = match;
+      const day = Number(dd), month = Number(mm), year = Number(yyyy);
+      if (month < 1 || month > 12 || day < 1 || day > 31 || year < 2000 || year > 2100) {
+        showToast?.('Fecha inválida — revisa el día, mes y año', 'error');
+        return;
+      }
+      onEditMovimiento(mov.id, { fecha: `${yyyy}-${mm}-${dd}` });
+      return;
+    }
     onEditMovimiento(mov.id, { [field]: value });
   };
 

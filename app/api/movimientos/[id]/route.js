@@ -38,6 +38,21 @@ export async function PUT(req, { params }) {
       }
     }
 
+    // Corregir la fecha de un movimiento mal cargado — nunca se confía en
+    // el formato que ya validó el cliente (MovimientoTipoView.jsx), se
+    // vuelve a validar acá con la misma regla estricta AAAA-MM-DD.
+    if (form.fecha !== undefined) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(form.fecha)) {
+        return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 });
+      }
+      const [y, m, d] = form.fecha.split('-').map(Number);
+      const asDate = new Date(Date.UTC(y, m - 1, d));
+      const valid = asDate.getUTCFullYear() === y && asDate.getUTCMonth() === m - 1 && asDate.getUTCDate() === d;
+      if (!valid) {
+        return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 });
+      }
+    }
+
     // Actualización parcial de verdad: solo se tocan los campos que
     // vinieron en la request. Antes, un update que no incluía `cantidad`
     // (ej. editar solo la guía desde el modo Excel) la pisaba con 0 y
@@ -48,6 +63,7 @@ export async function PUT(req, { params }) {
     }
     if (form.detalle !== undefined) updatePayload.detalle = form.detalle || '';
     if (form.cantidad !== undefined) updatePayload.cantidad = Number(form.cantidad);
+    if (form.fecha !== undefined) updatePayload.fecha = form.fecha;
 
     if (Object.keys(updatePayload).length === 0) {
       return NextResponse.json({ error: 'No se indicó ningún campo para actualizar' }, { status: 400 });

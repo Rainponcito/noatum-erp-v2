@@ -120,8 +120,13 @@ export default function MovimientosGrid({
       return { kind: GridCellKind.Text, data: displayNoatumCode(it), displayData: displayNoatumCode(it), allowOverlay: false, readonly: true, contentAlign, themeOverride: { textDark: theme.linkColor, baseFontStyle: `700 ${baseFontStyle}`, ...paintOverride } };
     }
     if (key === 'fechaHora') {
+      // Editable para poder corregir un movimiento mal cargado (fecha
+      // equivocada) sin tener que borrarlo y recrearlo — solo la fecha
+      // (DD-MM-AAAA al principio del texto) se toma en cuenta al guardar,
+      // la hora queda como quedó registrada. Ver applyCellEdit más abajo
+      // y MovimientoTipoView.handleGridEditField (valida el formato).
       const txt = `${formatDisplay(m.fecha)} ${m.hora || ''}`.trim();
-      return { kind: GridCellKind.Text, data: txt, displayData: txt, allowOverlay: false, readonly: true, contentAlign: 'center', themeOverride: { baseFontStyle, ...paintOverride } };
+      return { kind: GridCellKind.Text, data: txt, displayData: txt, allowOverlay: true, readonly: false, contentAlign: 'center', themeOverride: { baseFontStyle, ...paintOverride } };
     }
     if (key === 'stockAnterior') {
       return { kind: GridCellKind.Number, data: trans.stockAnterior, displayData: String(trans.stockAnterior), allowOverlay: false, readonly: true, contentAlign: 'center', themeOverride: { baseFontStyle, ...paintOverride } };
@@ -178,6 +183,12 @@ export default function MovimientosGrid({
     const key = colDefs[col]?.key;
     const m = rows[row];
     if (!m) return;
+    if (key === 'fechaHora') {
+      const raw = String(newValue.data ?? '').trim();
+      if (raw === `${formatDisplay(m.fecha)} ${m.hora || ''}`.trim()) return;
+      onEditField(m, 'fecha', raw);
+      return;
+    }
     const nextVal = key === 'cantidad' ? Number(newValue.data ?? 0) : (newValue.data ?? '');
     if (ITEM_EDITABLE_FIELDS.has(key)) {
       const it = itemsById[m.itemId];
