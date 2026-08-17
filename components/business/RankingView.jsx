@@ -15,9 +15,19 @@ const PERIODS = [
   { key: 'mes', label: 'Mes' },
 ];
 
+// Integrantes de cada cuadrilla, copiados tal cual de la hoja "Mapa
+// Personas" del Excel de seguimiento (Bodega_HR_KPI_Turnos.xlsm) — la
+// misma fuente del histórico mensual. Lista fija de referencia, igual que
+// ese histórico: si alguien cambia de turno hay que actualizarla acá.
 const TURNOS = {
-  A: { label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20' },
-  B: { label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20' },
+  A: {
+    label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20',
+    integrantes: ['G. Laferte', 'Aldo Zelaya', 'C. Miqueles', 'A. Olivares', 'C. Caucota', 'M. Zelaya', 'C. Ramirez', 'F. Vasquez', 'C. Arias', 'V. Pantoja', 'H. Lutz', 'F. Gonzalez', 'E. Robles'],
+  },
+  B: {
+    label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20',
+    integrantes: ['R. Bustamante', 'C. Riquelme', 'Jessica Lopez', 'Jose Vasquez', 'S. Veloso', 'Paul Harris', 'C. Muñoz', 'N. Gonzalez', 'A. Arriagada', 'M. Alvarez', 'S. Fredes', 'L. Salinas', 'L. Acevedo', 'M. Nuñes', 'G. Arriagada', 'R. Cruz', 'C. Lavin'],
+  },
 };
 
 // "Turno A" / "Turno B" son dos cuadrillas que rotan 8 días trabajando /
@@ -58,10 +68,10 @@ const QUANTITY_CHIPS = [
 ];
 
 function formatCantidad(n) {
-  // Enteros redondeados a propósito: mostrar "47.315,6" mezclaba punto de
-  // miles y coma decimal y en planta se leía como dos números pegados —
-  // para comparar turnos la fracción de unidad no aporta nada.
-  return Math.round(Number(n || 0)).toLocaleString('es-CL');
+  // Número plano, redondeado y SIN separador de miles ni decimales
+  // ("47316", nunca "47.316" ni "47.315,6") — pedido expreso: igual que
+  // se ve la celda cruda en el Excel de seguimiento.
+  return String(Math.round(Number(n) || 0));
 }
 
 // Fila de chips de cantidad — reutilizada por la tarjeta de turno, la de
@@ -179,6 +189,14 @@ function TurnoCard({ turno, stats, estado }) {
       <div className="mt-2">
         <QuantityChips stats={stats} />
       </div>
+      {t.integrantes?.length > 0 && (
+        <div className="mt-3 border-t border-slate-200/60 dark:border-slate-800/60 pt-2">
+          <p className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Integrantes ({t.integrantes.length})</p>
+          <p className="mt-0.5 text-[10px] font-semibold leading-relaxed text-slate-500 dark:text-slate-400">
+            {t.integrantes.join(' · ')}
+          </p>
+        </div>
+      )}
     </Card>
   );
 }
@@ -188,9 +206,8 @@ function TurnoCard({ turno, stats, estado }) {
 // compañero. "Turno A/B" son dos cuadrillas que rotan 8 días trabajando
 // / 6 descansando (no es turno día/noche) — a qué cuadrilla pertenece
 // cada acción se calcula solo por la fecha (ver ANCLA_TURNO_A en
-// app/api/actividad/ranking/route.js). El detalle nombre por nombre
-// sigue existiendo pero solo llega en la respuesta si quien pregunta es
-// Soporte.
+// app/api/actividad/ranking/route.js). Más abajo va también el ranking
+// nombre por nombre con los puntos de cada persona, visible para todos.
 export default function RankingView({ user, activitySignal }) {
   const [period, setPeriod] = useState('semana');
   const [data, setData] = useState(null);
