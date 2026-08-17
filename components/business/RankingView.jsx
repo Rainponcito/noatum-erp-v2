@@ -402,7 +402,7 @@ export default function RankingView({ user, activitySignal }) {
         <>
           {esHistorico && (
             <p className="text-[11px] font-semibold text-slate-450">
-              Acumulado desde marzo 2026 según el seguimiento histórico (recepciones, chequeos y despachos con sus cantidades) — 1 punto por operación. Las secciones en vivo de más abajo no aplican a este período.
+              Acumulado desde marzo 2026 según el seguimiento histórico. Recepciones, chequeos y despachos contados por guía (una guía con muchos ítems cuenta 1), 1 punto por guía; las cantidades sí suman todas las unidades. Las secciones en vivo de más abajo no aplican a este período.
             </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
