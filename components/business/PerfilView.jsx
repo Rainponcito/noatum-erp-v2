@@ -4,6 +4,7 @@ import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentS
 import { roleLabel, ROLES } from '@/lib/permissions';
 import { timeAgo, formatFechaHoraChile } from '@/lib/helpers';
 import AccesoTemporalCard from './AccesoTemporalCard';
+import MantenimientoCard from './MantenimientoCard';
 import { NAV_ITEMS as SIDEBAR_NAV_ITEMS, GROUPS } from '@/components/Sidebar';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
 import { reorderByKeys } from '@/lib/layoutOrder';
@@ -442,6 +443,10 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
               </div>
 
               <AccesoTemporalCard user={user} showToast={showToast} />
+
+              {(user?.role === ROLES.SOPORTE || user?.baseRole === ROLES.SOPORTE) && (
+                <MantenimientoCard showToast={showToast} />
+              )}
 
               {onStartTour && (
                 <button

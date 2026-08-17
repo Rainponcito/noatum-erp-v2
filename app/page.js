@@ -35,7 +35,8 @@ import { useRealtimeSync } from '@/lib/hooks/useRealtimeSync';
 import { catalogosService } from '@/lib/services/catalogosService';
 import { excelService } from '@/lib/services/excelService';
 import { todayISO, enrichMovimientosConStock, computeItemStatus } from '@/lib/helpers';
-import { canAccessModule, getDefaultViewForRole, hasAdminAccess } from '@/lib/permissions';
+import { canAccessModule, getDefaultViewForRole, hasAdminAccess, ROLES } from '@/lib/permissions';
+import MantenimientoScreen from '@/components/ui/MantenimientoScreen';
 
 // Reporta la vista actual al canal de Presence compartido, para que el
 // indicador de "conectados" del Header pueda mostrar en qué pantalla
@@ -89,6 +90,34 @@ export default function App() {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   }, []);
+
+  // Modo mantenimiento (ver supabase/migrations/2026_modo_mantenimiento.sql):
+  // se consulta el estado público al cargar y cada un minuto — si Soporte lo
+  // prende mientras alguien está adentro, a lo más en un minuto le aparece
+  // la pantalla de mantenimiento (el backend ya le venía rechazando todo
+  // desde antes vía requireRole, esto es solo la cara visible). Soporte
+  // nunca ve la pantalla; `accesoSoporte` deja llegar al login desde la
+  // pantalla de mantenimiento para poder entrar a apagarlo.
+  const [mantenimiento, setMantenimiento] = useState(null);
+  const [accesoSoporte, setAccesoSoporte] = useState(false);
+  useEffect(() => {
+    let cancelado = false;
+    const consultar = async () => {
+      try {
+        const res = await fetch('/api/status/mantenimiento');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelado) setMantenimiento(data);
+      } catch {
+        // Sin red: se mantiene el último estado conocido, el modo offline
+        // de la app sigue funcionando como siempre.
+      }
+    };
+    consultar();
+    const timer = setInterval(consultar, 60_000);
+    return () => { cancelado = true; clearInterval(timer); };
+  }, []);
+  const esSoporte = user?.role === ROLES.SOPORTE || user?.baseRole === ROLES.SOPORTE;
 
   const { handleOfflineSave, cancelQueuedTask } = useOfflineSync({
     items, setItems,
@@ -376,6 +405,22 @@ export default function App() {
 
   if (loading) {
     return <LoadingScreen />;
+  }
+
+  // Con mantenimiento prendido, cualquiera que no sea Soporte ve esta
+  // pantalla y nada más — con sesión iniciada o sin ella. La única salida
+  // es el botón "Acceso Soporte" (solo sin sesión), que muestra el login
+  // normal: si entra alguien que no es Soporte, el propio login lo rechaza
+  // (app/api/auth/login/route.js) y esta pantalla vuelve a aparecer.
+  if (mantenimiento?.activo && !esSoporte && !(!user && accesoSoporte)) {
+    return (
+      <MantenimientoScreen
+        mensaje={mantenimiento.mensaje}
+        onReintentar={() => window.location.reload()}
+        onAccesoSoporte={!user ? () => setAccesoSoporte(true) : undefined}
+        onLogout={user ? logout : undefined}
+      />
+    );
   }
 
   if (!user) {

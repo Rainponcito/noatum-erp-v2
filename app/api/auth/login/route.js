@@ -6,6 +6,8 @@ import { serverError } from '@/lib/apiError';
 import { finalizarLogin } from '@/lib/auth/finishLogin';
 import { generarCodigoOtp, generarTokenOtp, hashOtp, enmascararEmail } from '@/lib/auth/otp';
 import { enviarCorreoOtp } from '@/lib/email/mailer';
+import { getMantenimiento } from '@/lib/server/mantenimiento';
+import { ROLES } from '@/lib/permissions';
 
 // Mensaje único para credenciales inválidas — nunca distinguir "usuario no
 // encontrado" de "contraseña incorrecta", porque eso permite a un atacante
@@ -46,6 +48,21 @@ export async function POST(request) {
     }
 
     await clearAttempts(rateLimitKey);
+
+    // Modo mantenimiento: con la clave correcta y todo, solo Soporte puede
+    // entrar mientras esté prendido — el resto recibe el mismo mensaje que
+    // muestra la pantalla de mantenimiento. Se chequea DESPUÉS de verificar
+    // la contraseña a propósito, para no delatar si el usuario existe ni
+    // saltarse el rate limit de intentos fallidos.
+    if (user.role !== ROLES.SOPORTE) {
+      const mant = await getMantenimiento(supabase);
+      if (mant.activo) {
+        return NextResponse.json(
+          { error: mant.mensaje || 'El sistema está en mantenimiento. Vuelve a intentar más tarde.', code: 'MANTENIMIENTO' },
+          { status: 503 }
+        );
+      }
+    }
 
     // Migración en caliente: si la contraseña todavía estaba en texto
     // plano, se re-guarda hasheada ahora que se verificó correctamente.
