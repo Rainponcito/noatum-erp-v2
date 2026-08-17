@@ -290,6 +290,16 @@ export default function RankingView({ user, activitySignal }) {
     despacho: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadDespachada || 0, 'Turno B': m.B?.cantidadDespachada || 0 })),
   };
   const hayHistorico = (historico || []).length > 0;
+  // Total (suma de todos los meses) y promedio mensual por turno — mismo
+  // dato que ya está en el chart, pero como número exacto en vez de solo
+  // la altura de una barra, más una fila de cierre que el chart solo no
+  // puede dar.
+  const totalesHistorico = (rows) => {
+    const totalA = rows.reduce((acc, r) => acc + r['Turno A'], 0);
+    const totalB = rows.reduce((acc, r) => acc + r['Turno B'], 0);
+    const n = rows.length || 1;
+    return { totalA, totalB, promedioA: totalA / n, promedioB: totalB / n };
+  };
 
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
@@ -417,42 +427,87 @@ export default function RankingView({ user, activitySignal }) {
                 { key: 'recepcion', title: 'Recibido por mes', subtitle: 'Cantidad recepcionada, por turno' },
                 { key: 'chequeo', title: 'Chequeado por mes', subtitle: 'Cantidad chequeada, por turno' },
                 { key: 'despacho', title: 'Despachado por mes', subtitle: 'Cantidad despachada, por turno' },
-              ].map((cfg) => (
-                <ChartPanel key={cfg.key} title={cfg.title} subtitle={cfg.subtitle} isEmpty={false} height={200}>
-                  <ResponsiveContainer width="100%" height={200}>
-                    <BarChart data={historicoChartData[cfg.key]} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                      <CartesianGridThemed />
-                      <XAxis dataKey="mes" tick={{ fontSize: 10, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
-                      <YAxis tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} />
-                      <Tooltip
-                        content={({ active, payload, label }) => {
-                          if (!active || !payload?.length) return null;
-                          return (
-                            <div className="dashboard-chart-tooltip-glass p-2.5 text-xs">
-                              <p className="font-bold text-slate-800 dark:text-slate-200 mb-1.5">{label}</p>
-                              <div className="space-y-1">
-                                {payload.map((item) => (
-                                  <div key={item.dataKey} className="flex items-center gap-4 justify-between">
-                                    <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
-                                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
-                                      {item.name}:
-                                    </span>
-                                    <span className="font-mono font-bold text-slate-900 dark:text-white">{formatCantidad(item.value)}</span>
-                                  </div>
-                                ))}
+              ].map((cfg) => {
+                const rows = historicoChartData[cfg.key];
+                const { totalA, totalB, promedioA, promedioB } = totalesHistorico(rows);
+                return (
+                  <ChartPanel key={cfg.key} title={cfg.title} subtitle={cfg.subtitle} isEmpty={false} height={200}>
+                    <ResponsiveContainer width="100%" height={200}>
+                      <BarChart data={rows} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+                        <CartesianGridThemed />
+                        <XAxis dataKey="mes" tick={{ fontSize: 10, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                        <YAxis tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                        <Tooltip
+                          content={({ active, payload, label }) => {
+                            if (!active || !payload?.length) return null;
+                            return (
+                              <div className="dashboard-chart-tooltip-glass p-2.5 text-xs">
+                                <p className="font-bold text-slate-800 dark:text-slate-200 mb-1.5">{label}</p>
+                                <div className="space-y-1">
+                                  {payload.map((item) => (
+                                    <div key={item.dataKey} className="flex items-center gap-4 justify-between">
+                                      <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
+                                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
+                                        {item.name}:
+                                      </span>
+                                      <span className="font-mono font-bold text-slate-900 dark:text-white">{formatCantidad(item.value)}</span>
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          );
-                        }}
-                        cursor={{ fill: 'rgba(100,116,139,0.05)' }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} iconType="circle" iconSize={8} />
-                      <Bar dataKey="Turno A" fill={TURNOS.A.color} radius={[4, 4, 0, 0]} maxBarSize={26} />
-                      <Bar dataKey="Turno B" fill={TURNOS.B.color} radius={[4, 4, 0, 0]} maxBarSize={26} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </ChartPanel>
-              ))}
+                            );
+                          }}
+                          cursor={{ fill: 'rgba(100,116,139,0.05)' }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} iconType="circle" iconSize={8} />
+                        <Bar dataKey="Turno A" fill={TURNOS.A.color} radius={[4, 4, 0, 0]} maxBarSize={26} />
+                        <Bar dataKey="Turno B" fill={TURNOS.B.color} radius={[4, 4, 0, 0]} maxBarSize={26} />
+                      </BarChart>
+                    </ResponsiveContainer>
+
+                    {/* Los números exactos mes a mes, más el total y el
+                        promedio mensual de todo el período — el chart de
+                        arriba da la forma general, esto da la cifra
+                        precisa sin tener que pasar el mouse por cada
+                        barra. Tabla propia (no el Table/THead/TBody
+                        compartido): ese componente fuerza padding grande
+                        y centrado en todas sus celdas vía !important,
+                        pensado para grillas de datos completas, no para
+                        un resumen chico de 3 columnas alineado a la
+                        derecha. */}
+                    <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                      <table className="w-full min-w-[280px] border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                            <th className="px-3 py-2 text-left font-sans font-extrabold text-slate-600 dark:text-slate-300">Mes</th>
+                            <th className="px-3 py-2 text-right font-sans font-extrabold" style={{ color: TURNOS.A.color }}>Turno A</th>
+                            <th className="px-3 py-2 text-right font-sans font-extrabold" style={{ color: TURNOS.B.color }}>Turno B</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                          {rows.map((r) => (
+                            <tr key={r.mes}>
+                              <td className="px-3 py-1.5 font-sans font-semibold text-slate-700 dark:text-slate-300">{r.mes}</td>
+                              <td className="px-3 py-1.5 text-right font-mono text-slate-800 dark:text-slate-200">{formatCantidad(r['Turno A'])}</td>
+                              <td className="px-3 py-1.5 text-right font-mono text-slate-800 dark:text-slate-200">{formatCantidad(r['Turno B'])}</td>
+                            </tr>
+                          ))}
+                          <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                            <td className="px-3 py-1.5 font-sans font-extrabold text-slate-800 dark:text-slate-100">Total</td>
+                            <td className="px-3 py-1.5 text-right font-mono font-extrabold text-slate-900 dark:text-white">{formatCantidad(totalA)}</td>
+                            <td className="px-3 py-1.5 text-right font-mono font-extrabold text-slate-900 dark:text-white">{formatCantidad(totalB)}</td>
+                          </tr>
+                          <tr>
+                            <td className="px-3 py-1.5 font-sans font-semibold text-slate-450">Promedio/mes</td>
+                            <td className="px-3 py-1.5 text-right font-mono text-slate-450">{formatCantidad(promedioA)}</td>
+                            <td className="px-3 py-1.5 text-right font-mono text-slate-450">{formatCantidad(promedioB)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </ChartPanel>
+                );
+              })}
             </div>
           )}
 
