@@ -51,25 +51,32 @@ const ROLE_LABEL_STYLES = {
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
+// Cada etiqueta dice QUÉ se está contando — pedido expreso: "Chequeos:
+// 54282" a secas se leía como 54 mil materiales chequeados. En los
+// períodos en vivo, recepciones/despachos cuentan LÍNEAS de material
+// registradas en la app (cada ítem de una guía es una línea) y chequeos
+// cuenta GUÍAS finalizadas; en "Desde marzo" (labelHistorico) todo se
+// cuenta por GUÍA, según el seguimiento del Excel.
 const BREAKDOWN_CHIPS = [
-  { key: 'recepciones', label: 'Recepciones' },
-  { key: 'despachos', label: 'Despachos' },
+  { key: 'recepciones', label: 'Recepciones (líneas)', labelHistorico: 'Recepciones (guías)' },
+  { key: 'despachos', label: 'Despachos (líneas)', labelHistorico: 'Despachos (guías)' },
   { key: 'materialesMovidos', label: 'Materiales movidos' },
   { key: 'protocolos', label: 'Protocolos' },
-  { key: 'chequeos', label: 'Chequeos' },
+  { key: 'chequeos', label: 'Chequeos (guías)', labelHistorico: 'Chequeos (guías)' },
   { key: 'cargaCamion', label: 'Carga camión' },
   { key: 'descargaCamion', label: 'Descarga camión' },
 ];
 
-// Desglose por CANTIDAD real (unidades movidas), no cantidad de
-// operaciones — complementa los BREAKDOWN_CHIPS de arriba ("# Despachos:
-// 12" cuenta guías/movimientos; "Despachado: 340" es el volumen real).
-// Colores propios (no los de Turno A/B ni el azul genérico de "puntos")
-// para no mezclar dos dimensiones distintas en el mismo lenguaje visual.
+// Desglose por CANTIDAD (unidades sumadas de todas las líneas de
+// material), no cantidad de operaciones — etiquetado como "unid." a
+// propósito para que los totales grandes no se lean como cantidad de
+// materiales o guías distintas. Colores propios (no los de Turno A/B ni
+// el azul genérico de "puntos") para no mezclar dos dimensiones
+// distintas en el mismo lenguaje visual.
 const QUANTITY_CHIPS = [
-  { key: 'cantidadRecibida', label: 'Recibido', color: '#2a78d6' },
-  { key: 'cantidadDespachada', label: 'Despachado', color: '#eb6834' },
-  { key: 'cantidadChequeada', label: 'Chequeado', color: '#1baf7a' },
+  { key: 'cantidadRecibida', label: 'Recibido (unid.)', color: '#2a78d6' },
+  { key: 'cantidadDespachada', label: 'Despachado (unid.)', color: '#eb6834' },
+  { key: 'cantidadChequeada', label: 'Chequeado (unid.)', color: '#1baf7a' },
 ];
 
 function formatCantidad(n) {
@@ -158,7 +165,7 @@ const PersonaTooltip = ({ active, payload }) => {
 // Las dos tarjetas se muestran siempre con el mismo tratamiento visual,
 // sin destacar una por sobre la otra — esto es un resumen del aporte de
 // cada turno, no un marcador de quién le va ganando a quién.
-function TurnoCard({ turno, stats, estado }) {
+function TurnoCard({ turno, stats, estado, esHistorico }) {
   const t = TURNOS[turno];
   // El desglose por tipo (recepciones, despachos, chequeos, carga/
   // descarga, etc.) se ve completo para cualquier rol — es del equipo,
@@ -186,7 +193,7 @@ function TurnoCard({ turno, stats, estado }) {
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
         {chips.map((c) => (
           <span key={c.key} className="text-[10px] font-semibold text-slate-450">
-            {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{stats[c.key]}</span>
+            {esHistorico ? (c.labelHistorico || c.label) : c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{stats[c.key]}</span>
           </span>
         ))}
         {stats.total === 0 && <span className="text-[10px] font-semibold text-slate-400">Sin actividad todavía</span>}
@@ -412,8 +419,8 @@ export default function RankingView({ user, activitySignal }) {
             </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurnoVista.A} estado={data?.estado?.A} />
-            <TurnoCard turno="B" stats={porTurnoVista.B} estado={data?.estado?.B} />
+            <TurnoCard turno="A" stats={porTurnoVista.A} estado={data?.estado?.A} esHistorico={esHistorico} />
+            <TurnoCard turno="B" stats={porTurnoVista.B} estado={data?.estado?.B} esHistorico={esHistorico} />
           </div>
 
           {!esHistorico && dailyChartData.length > 1 && (
@@ -442,7 +449,7 @@ export default function RankingView({ user, activitySignal }) {
                 <Package size={16} className="text-slate-450" />
                 <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Cantidad movida por turno</p>
               </div>
-              <ChartPanel title="Unidades por turno" subtitle="Recibido, despachado y chequeado — el volumen real de trabajo, no solo la cantidad de operaciones" isEmpty={false} height={220}>
+              <ChartPanel title="Unidades por turno" subtitle="Suma de unidades de todas las líneas de material (un ítem con 500 unidades suma 500) — no son materiales ni guías distintas" isEmpty={false} height={220}>
                 <ResponsiveContainer width="100%" height={220}>
                   <BarChart data={cantidadChartData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                     <CartesianGridThemed />
