@@ -303,6 +303,10 @@ export default function RankingView({ user, activitySignal }) {
   // van en 0, no existen en ese seguimiento.
   const esHistorico = period === 'historico';
   const sumaHistoricoTurno = (letra) => {
+    // Solo conteos POR GUÍA — las cantidades en unidades quedan en 0 a
+    // propósito para que ni los chips ni el chart de "Cantidad movida"
+    // aparezcan en este período: sumar pernos sueltos con viajes de
+    // material a granel daba totales gigantes que no significaban nada.
     const acc = { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaCamion: 0, descargaCamion: 0, cantidadRecibida: 0, cantidadDespachada: 0, cantidadChequeada: 0 };
     for (const m of historico || []) {
       const s = m[letra];
@@ -310,9 +314,6 @@ export default function RankingView({ user, activitySignal }) {
       acc.recepciones += s.recepciones || 0;
       acc.chequeos += s.chequeos || 0;
       acc.despachos += s.despachos || 0;
-      acc.cantidadRecibida += s.cantidadRecibida || 0;
-      acc.cantidadChequeada += s.cantidadChequeada || 0;
-      acc.cantidadDespachada += s.cantidadDespachada || 0;
     }
     const puntos = acc.recepciones + acc.chequeos + acc.despachos;
     return { ...acc, total: puntos, puntos };
@@ -345,10 +346,15 @@ export default function RankingView({ user, activitySignal }) {
   const historicoFiltrado = mesFiltro === 'todos'
     ? (historico || [])
     : (historico || []).filter((m) => m.mes === mesFiltro);
+  // Todo POR GUÍA (pedido expreso): los charts y tablas muestran cuántas
+  // guías hizo cada turno, nunca la suma de unidades — esos totales de
+  // unidades mezclaban cosas incomparables (pernos sueltos con viajes de
+  // material a granel) y daban números gigantes que no le decían nada a
+  // nadie.
   const historicoChartData = {
-    recepcion: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadRecibida || 0, 'Turno B': m.B?.cantidadRecibida || 0 })),
-    chequeo: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadChequeada || 0, 'Turno B': m.B?.cantidadChequeada || 0 })),
-    despacho: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadDespachada || 0, 'Turno B': m.B?.cantidadDespachada || 0 })),
+    recepcion: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.recepciones || 0, 'Turno B': m.B?.recepciones || 0 })),
+    chequeo: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.chequeos || 0, 'Turno B': m.B?.chequeos || 0 })),
+    despacho: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.despachos || 0, 'Turno B': m.B?.despachos || 0 })),
   };
   const hayHistorico = (historico || []).length > 0;
   // Total (suma de todos los meses) y promedio mensual por turno — mismo
@@ -402,7 +408,7 @@ export default function RankingView({ user, activitySignal }) {
         <>
           {esHistorico && (
             <p className="text-[11px] font-semibold text-slate-450">
-              Acumulado desde marzo 2026 según el seguimiento histórico. Recepciones, chequeos y despachos contados por guía (una guía con muchos ítems cuenta 1), 1 punto por guía; las cantidades sí suman todas las unidades. Las secciones en vivo de más abajo no aplican a este período.
+              Acumulado desde marzo 2026 según el seguimiento histórico — todo contado por guía: una guía con muchos ítems cuenta 1, y cada guía vale 1 punto. Las secciones en vivo de más abajo no aplican a este período.
             </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -510,9 +516,9 @@ export default function RankingView({ user, activitySignal }) {
               </div>
 
               {[
-                { key: 'recepcion', title: 'Recibido por mes', subtitle: 'Cantidad recepcionada, por turno' },
-                { key: 'chequeo', title: 'Chequeado por mes', subtitle: 'Cantidad chequeada, por turno' },
-                { key: 'despacho', title: 'Despachado por mes', subtitle: 'Cantidad despachada, por turno' },
+                { key: 'recepcion', title: 'Recepciones por mes', subtitle: 'Guías recepcionadas por cada turno' },
+                { key: 'chequeo', title: 'Chequeos por mes', subtitle: 'Guías chequeadas por cada turno' },
+                { key: 'despacho', title: 'Despachos por mes', subtitle: 'Guías despachadas por cada turno' },
               ].map((cfg) => {
                 const rows = historicoChartData[cfg.key];
                 const { totalA, totalB, promedioA, promedioB } = totalesHistorico(rows);
