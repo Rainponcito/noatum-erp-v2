@@ -52,17 +52,17 @@ const ROLE_LABEL_STYLES = {
 const MEDALS = ['🥇', '🥈', '🥉'];
 
 // Cada etiqueta dice QUÉ se está contando — pedido expreso: "Chequeos:
-// 54282" a secas se leía como 54 mil materiales chequeados. En los
-// períodos en vivo, recepciones/despachos cuentan LÍNEAS de material
-// registradas en la app (cada ítem de una guía es una línea) y chequeos
-// cuenta GUÍAS finalizadas; en "Desde marzo" (labelHistorico) todo se
-// cuenta por GUÍA, según el seguimiento del Excel.
+// 54282" a secas se leía como 54 mil materiales chequeados. Recepciones,
+// despachos y chequeos se cuentan POR GUÍA en todos los períodos (en
+// vivo la API agrupa las líneas de una misma guía/PT en un solo evento,
+// ver app/api/actividad/ranking/route.js; el histórico del Excel ya
+// viene así); las cantidades en unidades van aparte, en QUANTITY_CHIPS.
 const BREAKDOWN_CHIPS = [
-  { key: 'recepciones', label: 'Recepciones (líneas)', labelHistorico: 'Recepciones (guías)' },
-  { key: 'despachos', label: 'Despachos (líneas)', labelHistorico: 'Despachos (guías)' },
+  { key: 'recepciones', label: 'Recepciones (guías)' },
+  { key: 'despachos', label: 'Despachos (guías)' },
   { key: 'materialesMovidos', label: 'Materiales movidos' },
   { key: 'protocolos', label: 'Protocolos' },
-  { key: 'chequeos', label: 'Chequeos (guías)', labelHistorico: 'Chequeos (guías)' },
+  { key: 'chequeos', label: 'Chequeos (guías)' },
   { key: 'cargaCamion', label: 'Carga camión' },
   { key: 'descargaCamion', label: 'Descarga camión' },
 ];
@@ -165,7 +165,7 @@ const PersonaTooltip = ({ active, payload }) => {
 // Las dos tarjetas se muestran siempre con el mismo tratamiento visual,
 // sin destacar una por sobre la otra — esto es un resumen del aporte de
 // cada turno, no un marcador de quién le va ganando a quién.
-function TurnoCard({ turno, stats, estado, esHistorico }) {
+function TurnoCard({ turno, stats, estado }) {
   const t = TURNOS[turno];
   // El desglose por tipo (recepciones, despachos, chequeos, carga/
   // descarga, etc.) se ve completo para cualquier rol — es del equipo,
@@ -193,7 +193,7 @@ function TurnoCard({ turno, stats, estado, esHistorico }) {
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5">
         {chips.map((c) => (
           <span key={c.key} className="text-[10px] font-semibold text-slate-450">
-            {esHistorico ? (c.labelHistorico || c.label) : c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{stats[c.key]}</span>
+            {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{stats[c.key]}</span>
           </span>
         ))}
         {stats.total === 0 && <span className="text-[10px] font-semibold text-slate-400">Sin actividad todavía</span>}
@@ -419,8 +419,8 @@ export default function RankingView({ user, activitySignal }) {
             </p>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurnoVista.A} estado={data?.estado?.A} esHistorico={esHistorico} />
-            <TurnoCard turno="B" stats={porTurnoVista.B} estado={data?.estado?.B} esHistorico={esHistorico} />
+            <TurnoCard turno="A" stats={porTurnoVista.A} estado={data?.estado?.A} />
+            <TurnoCard turno="B" stats={porTurnoVista.B} estado={data?.estado?.B} />
           </div>
 
           {!esHistorico && dailyChartData.length > 1 && (

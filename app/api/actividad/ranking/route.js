@@ -89,7 +89,7 @@ export async function GET(req) {
 
     const [usuarios, movimientos, cambios, historial, guias, cargasDescargas] = await Promise.all([
       fetchAllRows(() => supabase.from('usuarios').select('username, name, role, avatar')),
-      fetchAllRows(() => supabase.from('movimientos').select('usuario, tipo, fecha, hora, cantidad').gte('fecha', desde)),
+      fetchAllRows(() => supabase.from('movimientos').select('id, usuario, tipo, fecha, hora, cantidad, guia, pickingTicket, fmr').gte('fecha', desde)),
       fuenteOpcional('cambios_ubicacion', fetchAllRows(() => supabase.from('cambios_ubicacion').select('usuario, created_at').gte('created_at', margenUTC))),
       fuenteOpcional('protocolo_historial', fetchAllRows(() =>
         supabase
@@ -155,11 +155,37 @@ export async function GET(req) {
     // Normaliza las fuentes a una sola lista de eventos {usuario, fecha,
     // hora, tipo}, ya en hora Chile, para clasificarlos todos igual.
     const eventos = [];
+
+    // Recepciones y despachos se cuentan POR GUÍA, no por línea de
+    // material (pedido expreso, mismo criterio que el histórico del
+    // Excel): todas las líneas de una misma guía/documento hechas por la
+    // misma persona se agrupan en UN solo evento — 1 punto por guía, con
+    // la cantidad sumando las unidades de todas sus líneas. La llave del
+    // documento es `guia` en las Entradas y `pickingTicket` (o FMR, si no
+    // hay PT) en las Salidas; una línea sin documento no se puede agrupar
+    // con nada y cuenta sola, igual que antes. Se toma la fecha/hora más
+    // temprana del grupo para clasificar el turno.
+    const gruposMov = new Map();
     for (const m of movimientos) {
       const cantidad = Number(m.cantidad) || 0;
-      if (m.tipo === 'Entrada') eventos.push({ usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo: 'recepciones', cantidad });
-      else if (m.tipo === 'Salida') eventos.push({ usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo: 'despachos', cantidad });
+      let tipo;
+      let doc;
+      if (m.tipo === 'Entrada') { tipo = 'recepciones'; doc = String(m.guia || '').trim(); }
+      else if (m.tipo === 'Salida') { tipo = 'despachos'; doc = String(m.pickingTicket || '').trim() || String(m.fmr || '').trim(); }
+      else continue;
+      const key = doc ? `${tipo}|${m.usuario}|${doc}` : `${tipo}|linea|${m.id}`;
+      const g = gruposMov.get(key);
+      if (!g) {
+        gruposMov.set(key, { usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo, cantidad });
+      } else {
+        g.cantidad += cantidad;
+        if (m.fecha < g.fecha || (m.fecha === g.fecha && String(m.hora || '') < String(g.hora || ''))) {
+          g.fecha = m.fecha;
+          g.hora = m.hora;
+        }
+      }
     }
+    for (const g of gruposMov.values()) eventos.push(g);
     for (const c of cambios) {
       const { fecha, hora } = nowChile(new Date(c.created_at));
       if (fecha >= desde) eventos.push({ usuario: c.usuario, fecha, hora, tipo: 'materialesMovidos' });
