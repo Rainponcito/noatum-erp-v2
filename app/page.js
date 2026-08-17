@@ -105,12 +105,17 @@ export default function App() {
     const consultar = async () => {
       try {
         const res = await fetch('/api/status/mantenimiento');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('status no ok');
         const data = await res.json();
         if (!cancelado) setMantenimiento(data);
       } catch {
-        // Sin red: se mantiene el último estado conocido, el modo offline
-        // de la app sigue funcionando como siempre.
+        // Sin red o error: se mantiene el último estado conocido — pero la
+        // PRIMERA consulta siempre debe resolver a algo, porque mientras
+        // `mantenimiento` sea null el render de abajo aguanta la pantalla
+        // de carga (para no mostrar el login un instante antes de saber si
+        // hay mantenimiento). Sin esto, un fallo en esa primera consulta
+        // dejaba la app pegada cargando para siempre.
+        if (!cancelado) setMantenimiento((prev) => prev || { activo: false, mensaje: null });
       }
     };
     consultar();
@@ -404,6 +409,16 @@ export default function App() {
   }, [statuses]);
 
   if (loading) {
+    return <LoadingScreen />;
+  }
+
+  // Hasta no saber si hay mantenimiento no se muestra nada más — sin esta
+  // espera, el login (o la app) aparecía un instante y recién después lo
+  // tapaba la pantalla de mantenimiento. Soporte no espera: a él nunca lo
+  // bloquea el mantenimiento. La primera consulta siempre resuelve (ver
+  // el catch de `consultar` más arriba), así que esto no puede quedarse
+  // pegado.
+  if (mantenimiento === null && !esSoporte) {
     return <LoadingScreen />;
   }
 

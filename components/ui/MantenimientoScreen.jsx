@@ -1,7 +1,7 @@
 "use client";
 
-import React from 'react';
-import { Wrench, Cog, RefreshCw, LogIn, LogOut } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Wrench, Cog, RefreshCw, LogOut } from 'lucide-react';
 
 // Pantalla completa de "Sistema en mantenimiento" — la ve todo el mundo
 // menos Soporte mientras el modo esté prendido (ver
@@ -13,6 +13,22 @@ import { Wrench, Cog, RefreshCw, LogIn, LogOut } from 'lucide-react';
 // respirando): una pantalla estática parecía página caída — el movimiento
 // dice "estamos trabajando en esto", que es exactamente lo que pasa.
 export default function MantenimientoScreen({ mensaje, onReintentar, onAccesoSoporte, onLogout }) {
+  // Salida de emergencia SIN botón visible (se pidió sacar el "Acceso
+  // Soporte" de la pantalla): 5 toques seguidos sobre el ícono de la
+  // llave abren el login para que Soporte pueda entrar a apagar el
+  // mantenimiento. El resto del equipo no tiene cómo descubrirlo mirando
+  // la pantalla — y aunque lo descubra, el login igual rechaza a
+  // cualquier rol que no sea Soporte mientras el modo esté prendido.
+  const toquesRef = useRef(0);
+  const manejarToqueIcono = () => {
+    if (!onAccesoSoporte) return;
+    toquesRef.current += 1;
+    if (toquesRef.current >= 5) {
+      toquesRef.current = 0;
+      onAccesoSoporte();
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[200] flex min-h-screen items-center justify-center overflow-hidden bg-slate-50 dark:bg-slate-950 p-6">
       <style>{`
@@ -35,7 +51,8 @@ export default function MantenimientoScreen({ mensaje, onReintentar, onAccesoSop
 
       <div className="w-full max-w-md text-center animate-fade-in">
         <div
-          className="relative mx-auto mb-7 flex h-24 w-24 items-center justify-center rounded-3xl bg-gradient-to-br from-amber-400/25 to-amber-500/10 ring-1 ring-inset ring-amber-500/30 shadow-lg shadow-amber-500/10"
+          onClick={manejarToqueIcono}
+          className="relative mx-auto mb-7 flex h-24 w-24 items-center justify-center rounded-3xl bg-gradient-to-br from-amber-400/25 to-amber-500/10 ring-1 ring-inset ring-amber-500/30 shadow-lg shadow-amber-500/10 select-none"
           style={{ animation: 'mant-flotar 3.5s ease-in-out infinite' }}
         >
           <Wrench
@@ -92,17 +109,6 @@ export default function MantenimientoScreen({ mensaje, onReintentar, onAccesoSop
             >
               <LogOut size={13} />
               <span>Cerrar sesión</span>
-            </button>
-          )}
-
-          {onAccesoSoporte && (
-            <button
-              type="button"
-              onClick={onAccesoSoporte}
-              className="mt-2 flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-bold text-slate-400 dark:text-slate-500 transition hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
-            >
-              <LogIn size={13} />
-              <span>Acceso Soporte</span>
             </button>
           )}
         </div>
