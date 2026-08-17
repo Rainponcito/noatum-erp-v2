@@ -17,8 +17,20 @@ const PERIOD_DAYS = { dia: 0, semana: 6, mes: 29 };
 // como KPI propio, no solo el total combinado.
 const POINTS = { recepciones: 1, despachos: 1, materialesMovidos: 1, protocolos: 3, chequeos: 1, cargaCamion: 1, descargaCamion: 1 };
 
+// Qué campo de CANTIDAD (unidades reales, no cantidad de operaciones)
+// acumula cada tipo de evento — información aparte del puntaje, nunca
+// suma puntos por sí sola. Un evento sin cantidad natural (ej. un
+// protocolo finalizado) simplemente no tiene entrada acá.
+const CAMPO_CANTIDAD = { recepciones: 'cantidadRecibida', despachos: 'cantidadDespachada', chequeos: 'cantidadChequeada' };
+
 function statsVacio() {
-  return { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaCamion: 0, descargaCamion: 0 };
+  return {
+    recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaCamion: 0, descargaCamion: 0,
+    // Desglose por CANTIDAD real (unidades), no solo cantidad de
+    // operaciones — ej. "# Despachos: 12" cuenta guías/movimientos,
+    // "Cantidad Despachada: 340" sirve el volumen real que salió.
+    cantidadRecibida: 0, cantidadDespachada: 0, cantidadChequeada: 0,
+  };
 }
 
 function puntosDe(s) {
@@ -78,7 +90,7 @@ export async function GET(req) {
 
     const [usuarios, movimientos, cambios, historial, guias, cargasDescargas] = await Promise.all([
       fetchAllRows(() => supabase.from('usuarios').select('username, name, role, avatar')),
-      fetchAllRows(() => supabase.from('movimientos').select('usuario, tipo, fecha, hora').gte('fecha', desde)),
+      fetchAllRows(() => supabase.from('movimientos').select('usuario, tipo, fecha, hora, cantidad').gte('fecha', desde)),
       fuenteOpcional('cambios_ubicacion', fetchAllRows(() => supabase.from('cambios_ubicacion').select('usuario, created_at').gte('created_at', margenUTC))),
       fuenteOpcional('protocolo_historial', fetchAllRows(() =>
         supabase
@@ -88,10 +100,29 @@ export async function GET(req) {
           .gte('created_at', margenUTC)
       )),
       fuenteOpcional('guias_despacho', fetchAllRows(() =>
-        supabase.from('guias_despacho').select('finalizada_por, finalizada_en').eq('estado', 'FINALIZADO').gte('finalizada_en', margenUTC)
+        supabase.from('guias_despacho').select('id, finalizada_por, finalizada_en').eq('estado', 'FINALIZADO').gte('finalizada_en', margenUTC)
       )),
       fuenteOpcional('cargas_descargas_camion', fetchAllRows(() => supabase.from('cargas_descargas_camion').select('usuario, tipo, created_at').gte('created_at', margenUTC))),
     ]);
+
+    // Cantidad real chequeada (no solo cantidad de guías): suma de
+    // "cantidad_verificada" del checklist de cada guía ya finalizada en
+    // el período — consulta aparte porque depende de qué guías salieron
+    // arriba. Best-effort igual que las demás fuentes opcionales: si
+    // guia_chequeo_items no tiene filas para esos ids (o la tabla no
+    // existe), el chequeo simplemente cuenta 0 de cantidad sin romper el
+    // resto del reporte.
+    const guiaIds = guias.map((g) => g.id).filter(Boolean);
+    const cantidadPorGuia = new Map();
+    if (guiaIds.length) {
+      const itemsChequeo = await fuenteOpcional('guia_chequeo_items', fetchAllRows(() =>
+        supabase.from('guia_chequeo_items').select('guia_id, cantidad_verificada').in('guia_id', guiaIds)
+      ));
+      for (const it of itemsChequeo) {
+        const actual = cantidadPorGuia.get(it.guia_id) || 0;
+        cantidadPorGuia.set(it.guia_id, actual + (Number(it.cantidad_verificada) || 0));
+      }
+    }
 
     // Reabrir un protocolo (ver /api/protocolos/[id]/reabrir) inserta un
     // evento REAPERTURA en el historial pero NUNCA borra ni invalida el
@@ -126,8 +157,9 @@ export async function GET(req) {
     // hora, tipo}, ya en hora Chile, para clasificarlos todos igual.
     const eventos = [];
     for (const m of movimientos) {
-      if (m.tipo === 'Entrada') eventos.push({ usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo: 'recepciones' });
-      else if (m.tipo === 'Salida') eventos.push({ usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo: 'despachos' });
+      const cantidad = Number(m.cantidad) || 0;
+      if (m.tipo === 'Entrada') eventos.push({ usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo: 'recepciones', cantidad });
+      else if (m.tipo === 'Salida') eventos.push({ usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo: 'despachos', cantidad });
     }
     for (const c of cambios) {
       const { fecha, hora } = nowChile(new Date(c.created_at));
@@ -142,7 +174,7 @@ export async function GET(req) {
       if (!g.finalizada_por || !g.finalizada_en) continue;
       const { fecha, hora } = nowChile(new Date(g.finalizada_en));
       const usuario = usernameByName.get(g.finalizada_por) || g.finalizada_por;
-      if (fecha >= desde) eventos.push({ usuario, fecha, hora, tipo: 'chequeos' });
+      if (fecha >= desde) eventos.push({ usuario, fecha, hora, tipo: 'chequeos', cantidad: cantidadPorGuia.get(g.id) || 0 });
     }
     for (const cd of cargasDescargas) {
       const { fecha, hora } = nowChile(new Date(cd.created_at));
@@ -161,18 +193,17 @@ export async function GET(req) {
     for (const ev of eventos) {
       if (!ev.usuario || ev.fecha < desde) continue;
       const turno = turnoDeEvento(ev.fecha, ev.hora);
-
-      porTurno[turno][ev.tipo] += 1;
+      const campoCantidad = CAMPO_CANTIDAD[ev.tipo];
 
       if (!porDiaMap.has(ev.fecha)) porDiaMap.set(ev.fecha, { fecha: ev.fecha, A: statsVacio(), B: statsVacio() });
-      porDiaMap.get(ev.fecha)[turno][ev.tipo] += 1;
-
       if (!porPersonaMap.has(ev.usuario)) porPersonaMap.set(ev.usuario, statsVacio());
-      porPersonaMap.get(ev.usuario)[ev.tipo] += 1;
-
       const rol = usuariosByUsername.get(ev.usuario)?.role || 'sin_rol';
       if (!porRolMap.has(rol)) porRolMap.set(rol, statsVacio());
-      porRolMap.get(rol)[ev.tipo] += 1;
+
+      for (const bucket of [porTurno[turno], porDiaMap.get(ev.fecha)[turno], porPersonaMap.get(ev.usuario), porRolMap.get(rol)]) {
+        bucket[ev.tipo] += 1;
+        if (campoCantidad) bucket[campoCantidad] += ev.cantidad;
+      }
     }
 
     const respuesta = {
@@ -200,8 +231,8 @@ export async function GET(req) {
         })),
       // Por rol (equipo), no por persona — va para cualquiera que pueda
       // ver este reporte, a diferencia de porPersona (nombres, exclusivo
-      // de Soporte más abajo): compara Operador vs Operador de Grúa vs
-      // Preservación, etc., sin exponer quién hizo qué.
+      // de Soporte más abajo): muestra el aporte de Operador, Operador de
+      // Grúa, Preservación, etc., sin exponer quién hizo qué.
       porRol: Array.from(porRolMap.entries())
         .map(([role, s]) => ({ role, ...s, total: totalDe(s), puntos: puntosDe(s) }))
         .sort((a, b) => b.puntos - a.puntos),

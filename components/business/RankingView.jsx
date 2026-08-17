@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
-import { Trophy, Users2, CircleDot } from 'lucide-react';
+import { Trophy, Users2, CircleDot, Package } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
@@ -45,6 +45,39 @@ const BREAKDOWN_CHIPS = [
   { key: 'cargaCamion', label: 'Carga camión' },
   { key: 'descargaCamion', label: 'Descarga camión' },
 ];
+
+// Desglose por CANTIDAD real (unidades movidas), no cantidad de
+// operaciones — complementa los BREAKDOWN_CHIPS de arriba ("# Despachos:
+// 12" cuenta guías/movimientos; "Despachado: 340" es el volumen real).
+// Colores propios (no los de Turno A/B ni el azul genérico de "puntos")
+// para no mezclar dos dimensiones distintas en el mismo lenguaje visual.
+const QUANTITY_CHIPS = [
+  { key: 'cantidadRecibida', label: 'Recibido', color: '#2a78d6' },
+  { key: 'cantidadDespachada', label: 'Despachado', color: '#eb6834' },
+  { key: 'cantidadChequeada', label: 'Chequeado', color: '#1baf7a' },
+];
+
+function formatCantidad(n) {
+  return Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 1 });
+}
+
+// Fila de chips de cantidad — reutilizada por la tarjeta de turno, la de
+// rol y la de persona, siempre con el mismo criterio: solo se muestran
+// los valores > 0, cada uno con su punto de color fijo.
+function QuantityChips({ stats }) {
+  const visibles = QUANTITY_CHIPS.filter((c) => stats[c.key] > 0);
+  if (!visibles.length) return null;
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+      {visibles.map((c) => (
+        <span key={c.key} className="flex items-center gap-1 text-[10px] font-semibold text-slate-450">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+          {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{formatCantidad(stats[c.key])}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function fechaCorta(iso) {
   const [, m, d] = iso.split('-');
@@ -98,7 +131,10 @@ const PersonaTooltip = ({ active, payload }) => {
   );
 };
 
-function TurnoCard({ turno, stats, estado, leading }) {
+// Las dos tarjetas se muestran siempre con el mismo tratamiento visual,
+// sin destacar una por sobre la otra — esto es un resumen del aporte de
+// cada turno, no un marcador de quién le va ganando a quién.
+function TurnoCard({ turno, stats, estado }) {
   const t = TURNOS[turno];
   // El desglose por tipo (recepciones, despachos, chequeos, carga/
   // descarga, etc.) se ve completo para cualquier rol — es del equipo,
@@ -107,7 +143,7 @@ function TurnoCard({ turno, stats, estado, leading }) {
   // solo llega en la respuesta del servidor si quien pregunta es Soporte.
   const chips = BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0);
   return (
-    <Card padding="p-4 sm:p-5" rounded="rounded-2xl" shadow="shadow-none" className={`relative overflow-hidden border ${t.border} ${leading ? 'ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-950' : ''}`} style={leading ? { '--tw-ring-color': t.color } : undefined}>
+    <Card padding="p-4 sm:p-5" rounded="rounded-2xl" shadow="shadow-none" className={`relative overflow-hidden border ${t.border}`}>
       <div className="flex items-center gap-3">
         <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${t.bg} ${t.text} border ${t.border} font-mono text-lg font-extrabold`}>
           {turno}
@@ -119,7 +155,6 @@ function TurnoCard({ turno, stats, estado, leading }) {
             {estadoTexto(estado)}
           </p>
         </div>
-        {leading && <span className="shrink-0 text-lg" title="Va ganando">👑</span>}
       </div>
       <p className="mt-3 font-mono text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">
         {stats.puntos}<span className="ml-1 text-xs font-bold text-slate-400">pts</span>
@@ -131,6 +166,9 @@ function TurnoCard({ turno, stats, estado, leading }) {
           </span>
         ))}
         {stats.total === 0 && <span className="text-[10px] font-semibold text-slate-400">Sin actividad todavía</span>}
+      </div>
+      <div className="mt-2">
+        <QuantityChips stats={stats} />
       </div>
     </Card>
   );
@@ -205,13 +243,23 @@ export default function RankingView({ user, activitySignal }) {
   const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos, _raw: d }));
   const personaChartData = (porPersona || []).slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
   const rolChartData = (porRol || []).map((r) => ({ name: roleLabel(r.role), puntos: r.puntos }));
+  // Volumen real (unidades), no cantidad de operaciones — mismo desglose
+  // que QuantityChips, en formato de barras agrupadas para comparar
+  // Recibido/Despachado/Chequeado de un vistazo.
+  const cantidadChartData = porTurno
+    ? [
+        { turno: 'Turno A', Recibido: porTurno.A.cantidadRecibida, Despachado: porTurno.A.cantidadDespachada, Chequeado: porTurno.A.cantidadChequeada },
+        { turno: 'Turno B', Recibido: porTurno.B.cantidadRecibida, Despachado: porTurno.B.cantidadDespachada, Chequeado: porTurno.B.cantidadChequeada },
+      ]
+    : [];
+  const hayCantidad = cantidadChartData.some((d) => d.Recibido > 0 || d.Despachado > 0 || d.Chequeado > 0);
 
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
       <PageHeader
         eyebrow="Actividad del equipo"
         title="Avance por Turno"
-        subtitle="Turno A contra Turno B (rotación 8x6) — un marcador de equipo para motivar, sin comparar a nadie uno a uno."
+        subtitle="Cuánto aportó cada turno (rotación 8x6) — un resumen del trabajo del equipo, no una competencia."
         actions={
           <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
             {PERIODS.map((p) => (
@@ -245,8 +293,8 @@ export default function RankingView({ user, activitySignal }) {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} leading={porTurno.A.puntos > porTurno.B.puntos} />
-            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} leading={porTurno.B.puntos > porTurno.A.puntos} />
+            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} />
+            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} />
           </div>
 
           {dailyChartData.length > 1 && (
@@ -265,11 +313,59 @@ export default function RankingView({ user, activitySignal }) {
             </ChartPanel>
           )}
 
+          {/* Volumen real (unidades recibidas/despachadas/chequeadas), no
+              cantidad de operaciones — desglose pedido aparte del
+              puntaje, mismo criterio de equipo (nunca nombre por
+              nombre acá). */}
+          {hayCantidad && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
+                <Package size={16} className="text-slate-450" />
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Cantidad movida por turno</p>
+              </div>
+              <ChartPanel title="Unidades por turno" subtitle="Recibido, despachado y chequeado — el volumen real de trabajo, no solo la cantidad de operaciones" isEmpty={false} height={220}>
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={cantidadChartData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+                    <CartesianGridThemed />
+                    <XAxis dataKey="turno" tick={{ fontSize: 10, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                    <Tooltip
+                      content={({ active, payload, label }) => {
+                        if (!active || !payload?.length) return null;
+                        return (
+                          <div className="dashboard-chart-tooltip-glass p-2.5 text-xs">
+                            <p className="font-bold text-slate-800 dark:text-slate-200 mb-1.5">{label}</p>
+                            <div className="space-y-1">
+                              {payload.map((item) => (
+                                <div key={item.dataKey} className="flex items-center gap-4 justify-between">
+                                  <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
+                                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
+                                    {item.name}:
+                                  </span>
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">{formatCantidad(item.value)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      }}
+                      cursor={{ fill: 'rgba(100,116,139,0.05)' }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} iconType="circle" iconSize={8} />
+                    {QUANTITY_CHIPS.map((c) => (
+                      <Bar key={c.key} dataKey={c.label} fill={c.color} radius={[4, 4, 0, 0]} maxBarSize={40} />
+                    ))}
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartPanel>
+            </div>
+          )}
+
           {/* Por rol (equipo, no persona) — se ve para cualquiera MENOS
               Soporte, que ya tiene el detalle con nombre (más abajo) y no
-              necesita además el agregado por rol. Para el resto compara
-              Operador vs Operador de Grúa vs Preservación, etc., sin decir
-              quién hizo qué puntualmente. */}
+              necesita además el agregado por rol. Para el resto muestra el
+              aporte de Operador, Operador de Grúa, Preservación, etc., sin
+              decir quién hizo qué puntualmente. */}
           {user?.role !== ROLES.SOPORTE && rolChartData.length > 0 && (
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
@@ -293,12 +389,15 @@ export default function RankingView({ user, activitySignal }) {
                     <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${ROLE_LABEL_STYLES[r.role] || 'bg-slate-500/10 text-slate-500 border-slate-500/20'}`}>
                       {roleLabel(r.role)}
                     </span>
-                    <div className="min-w-0 flex-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                      {BREAKDOWN_CHIPS.filter((c) => r[c.key] > 0).map((c) => (
-                        <span key={c.key} className="text-[10px] font-semibold text-slate-450">
-                          {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{r[c.key]}</span>
-                        </span>
-                      ))}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                        {BREAKDOWN_CHIPS.filter((c) => r[c.key] > 0).map((c) => (
+                          <span key={c.key} className="text-[10px] font-semibold text-slate-450">
+                            {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{r[c.key]}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <QuantityChips stats={r} />
                     </div>
                     <p className="shrink-0 font-mono text-base font-extrabold text-blue-600 dark:text-blue-400">{r.puntos}<span className="text-[10px] font-bold text-slate-400 ml-0.5">pts</span></p>
                   </Card>
@@ -360,6 +459,9 @@ export default function RankingView({ user, activitySignal }) {
                             {c.label}: <span className="font-mono text-slate-600 dark:text-slate-300">{r[c.key]}</span>
                           </span>
                         ))}
+                      </div>
+                      <div className="mt-0.5">
+                        <QuantityChips stats={r} />
                       </div>
                     </div>
                     <p className="shrink-0 font-mono text-lg font-extrabold text-blue-600 dark:text-blue-400">{r.puntos}<span className="text-[10px] font-bold text-slate-400 ml-0.5">pts</span></p>
