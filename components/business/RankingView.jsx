@@ -9,10 +9,15 @@ import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
 import { ROLES, roleLabel } from '@/lib/permissions';
 
+// 'historico' no consulta la API en vivo: suma el histórico mensual del
+// Excel (marzo en adelante) y arma el marcador con eso — los períodos en
+// vivo solo pueden mirar hasta 30 días hacia atrás, y ahí la foto salía
+// distinta a la del seguimiento completo.
 const PERIODS = [
   { key: 'dia', label: 'Hoy' },
   { key: 'semana', label: 'Semana' },
   { key: 'mes', label: 'Mes' },
+  { key: 'historico', label: 'Desde marzo' },
 ];
 
 // Integrantes de cada cuadrilla, copiados tal cual de la hoja "Mapa
@@ -247,7 +252,10 @@ export default function RankingView({ user, activitySignal }) {
   const fetchRanking = useCallback(async (isFirstLoad) => {
     if (isFirstLoad) { setLoading(true); setError(null); }
     try {
-      const res = await actividadService.getRanking(period);
+      // En "Desde marzo" el marcador sale del histórico, pero igual se pide
+      // el ranking en vivo ('mes') para tener el estado de cada cuadrilla
+      // (en turno / descansando), que siempre es el de hoy.
+      const res = await actividadService.getRanking(period === 'historico' ? 'mes' : period);
       // El error solo se limpia cuando REALMENTE hay datos nuevos, nunca
       // antes de pedirlos — limpiarlo antes dejaba una fracción de
       // segundo con error=null Y data todavía vacía en cada reintento,
@@ -287,17 +295,43 @@ export default function RankingView({ user, activitySignal }) {
   const porDia = data?.porDia || [];
   const porPersona = data?.porPersona;
   const porRol = data?.porRol;
-  const sinActividad = !!porTurno && porTurno.A.total === 0 && porTurno.B.total === 0;
+
+  // Marcador del período "Desde marzo": suma del histórico mensual del
+  // Excel — recepciones/chequeos/despachos con sus cantidades. Puntaje = 1
+  // punto por operación (mismo peso que en vivo); los tipos que el Excel
+  // no registraba (reubicaciones, protocolos, carga/descarga de camión)
+  // van en 0, no existen en ese seguimiento.
+  const esHistorico = period === 'historico';
+  const sumaHistoricoTurno = (letra) => {
+    const acc = { recepciones: 0, despachos: 0, materialesMovidos: 0, protocolos: 0, chequeos: 0, cargaCamion: 0, descargaCamion: 0, cantidadRecibida: 0, cantidadDespachada: 0, cantidadChequeada: 0 };
+    for (const m of historico || []) {
+      const s = m[letra];
+      if (!s) continue;
+      acc.recepciones += s.recepciones || 0;
+      acc.chequeos += s.chequeos || 0;
+      acc.despachos += s.despachos || 0;
+      acc.cantidadRecibida += s.cantidadRecibida || 0;
+      acc.cantidadChequeada += s.cantidadChequeada || 0;
+      acc.cantidadDespachada += s.cantidadDespachada || 0;
+    }
+    const puntos = acc.recepciones + acc.chequeos + acc.despachos;
+    return { ...acc, total: puntos, puntos };
+  };
+  const porTurnoVista = esHistorico
+    ? { A: sumaHistoricoTurno('A'), B: sumaHistoricoTurno('B') }
+    : porTurno;
+
+  const sinActividad = !!porTurnoVista && porTurnoVista.A.total === 0 && porTurnoVista.B.total === 0;
   const dailyChartData = porDia.map((d) => ({ fecha: fechaCorta(d.fecha), 'Turno A': d.A.puntos, 'Turno B': d.B.puntos, _raw: d }));
   const personaChartData = (porPersona || []).slice(0, 8).map((r) => ({ name: r.name, puntos: r.puntos }));
   const rolChartData = (porRol || []).map((r) => ({ name: roleLabel(r.role), puntos: r.puntos }));
   // Volumen real (unidades), no cantidad de operaciones — mismo desglose
   // que QuantityChips, en formato de barras agrupadas para comparar
   // Recibido/Despachado/Chequeado de un vistazo.
-  const cantidadChartData = porTurno
+  const cantidadChartData = porTurnoVista
     ? [
-        { turno: 'Turno A', Recibido: porTurno.A.cantidadRecibida, Despachado: porTurno.A.cantidadDespachada, Chequeado: porTurno.A.cantidadChequeada },
-        { turno: 'Turno B', Recibido: porTurno.B.cantidadRecibida, Despachado: porTurno.B.cantidadDespachada, Chequeado: porTurno.B.cantidadChequeada },
+        { turno: 'Turno A', Recibido: porTurnoVista.A.cantidadRecibida, Despachado: porTurnoVista.A.cantidadDespachada, Chequeado: porTurnoVista.A.cantidadChequeada },
+        { turno: 'Turno B', Recibido: porTurnoVista.B.cantidadRecibida, Despachado: porTurnoVista.B.cantidadDespachada, Chequeado: porTurnoVista.B.cantidadChequeada },
       ]
     : [];
   const hayCantidad = cantidadChartData.some((d) => d.Recibido > 0 || d.Despachado > 0 || d.Chequeado > 0);
@@ -336,7 +370,7 @@ export default function RankingView({ user, activitySignal }) {
         subtitle="Cuánto aportó cada turno (rotación 8x6) — un resumen del trabajo del equipo, no una competencia."
         actions={
           <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
-            {PERIODS.map((p) => (
+            {PERIODS.filter((p) => p.key !== 'historico' || hayHistorico).map((p) => (
               <button
                 key={p.key}
                 type="button"
@@ -360,18 +394,23 @@ export default function RankingView({ user, activitySignal }) {
         </div>
       ) : error ? (
         <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle={error} />
-      ) : !porTurno ? (
+      ) : !porTurnoVista ? (
         <EmptyState icon={Trophy} title="No se pudo cargar el avance por turno" subtitle="Todavía no hay datos disponibles — prueba de nuevo en un momento." />
       ) : sinActividad ? (
         <EmptyState icon={Trophy} title="Todavía no hay actividad en este período" subtitle="El marcador se arma solo, a medida que se registran recepciones, despachos, reubicaciones y protocolos." />
       ) : (
         <>
+          {esHistorico && (
+            <p className="text-[11px] font-semibold text-slate-450">
+              Acumulado desde marzo 2026 según el seguimiento histórico (recepciones, chequeos y despachos con sus cantidades) — 1 punto por operación. Las secciones en vivo de más abajo no aplican a este período.
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <TurnoCard turno="A" stats={porTurno.A} estado={data?.estado?.A} />
-            <TurnoCard turno="B" stats={porTurno.B} estado={data?.estado?.B} />
+            <TurnoCard turno="A" stats={porTurnoVista.A} estado={data?.estado?.A} />
+            <TurnoCard turno="B" stats={porTurnoVista.B} estado={data?.estado?.B} />
           </div>
 
-          {dailyChartData.length > 1 && (
+          {!esHistorico && dailyChartData.length > 1 && (
             <ChartPanel title="Avance día a día" subtitle="Puntos por turno, por fecha" isEmpty={false} height={240}>
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={dailyChartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
@@ -570,7 +609,7 @@ export default function RankingView({ user, activitySignal }) {
               necesita además el agregado por rol. Para el resto muestra el
               aporte de Operador, Operador de Grúa, Preservación, etc., sin
               decir quién hizo qué puntualmente. */}
-          {user?.role !== ROLES.SOPORTE && rolChartData.length > 0 && (
+          {!esHistorico && user?.role !== ROLES.SOPORTE && rolChartData.length > 0 && (
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
                 <Users2 size={16} className="text-slate-450" />
@@ -610,7 +649,7 @@ export default function RankingView({ user, activitySignal }) {
             </div>
           )}
 
-          {porPersona && (
+          {!esHistorico && porPersona && (
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
                 <Users2 size={16} className="text-slate-450" />
