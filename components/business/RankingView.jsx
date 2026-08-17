@@ -84,6 +84,12 @@ function fechaCorta(iso) {
   return `${d}/${m}`;
 }
 
+const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+function mesCorto(ym) {
+  const [, m] = ym.split('-');
+  return MESES_CORTOS[Number(m) - 1] || ym;
+}
+
 // dataKey es 'Turno A' / 'Turno B' — se necesita la letra sola para ir a
 // buscar el desglose por tipo de ese turno ese día (payload._raw.A/.B).
 const TURNO_KEY_A_LETRA = { 'Turno A': 'A', 'Turno B': 'B' };
@@ -187,8 +193,27 @@ export default function RankingView({ user, activitySignal }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Histórico mensual: dato fijo (no vive del poll ni de activitySignal
+  // como el resto de esta vista) — se carga una sola vez al entrar, ver
+  // fetchHistorico más abajo.
+  const [historico, setHistorico] = useState(null);
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await actividadService.getHistoricoMensual();
+        if (mountedRef.current) setHistorico(res.meses || []);
+      } catch {
+        // Best-effort: si la tabla histórica todavía no existe (falta
+        // correr la migración) o falla la consulta, esta sección
+        // simplemente no aparece — nunca debe romper el resto de Avance
+        // por Turno, que sí depende de datos en vivo.
+        if (mountedRef.current) setHistorico([]);
+      }
+    })();
+  }, []);
 
   // A diferencia del resto de la app (Materiales, Movimientos, etc., que
   // se mantienen al día solos vía useRealtimeSync), esta vista calcula un
@@ -253,6 +278,18 @@ export default function RankingView({ user, activitySignal }) {
       ]
     : [];
   const hayCantidad = cantidadChartData.some((d) => d.Recibido > 0 || d.Despachado > 0 || d.Chequeado > 0);
+
+  // Histórico mensual (marzo en adelante) — un chart por categoría
+  // (Recepción/Chequeo/Despacho), cada uno con la cantidad real de cada
+  // turno mes a mes. Dato fijo importado una sola vez (ver
+  // supabase/migrations/2026_avance_turno_historico.sql), separado del
+  // resto de esta vista que sí lee movimientos en vivo.
+  const historicoChartData = {
+    recepcion: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadRecibida || 0, 'Turno B': m.B?.cantidadRecibida || 0 })),
+    chequeo: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadChequeada || 0, 'Turno B': m.B?.cantidadChequeada || 0 })),
+    despacho: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadDespachada || 0, 'Turno B': m.B?.cantidadDespachada || 0 })),
+  };
+  const hayHistorico = (historico || []).length > 0;
 
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
@@ -358,6 +395,64 @@ export default function RankingView({ user, activitySignal }) {
                   </BarChart>
                 </ResponsiveContainer>
               </ChartPanel>
+            </div>
+          )}
+
+          {/* Histórico mensual — dato fijo importado una sola vez desde
+              el seguimiento que se llevaba en paralelo, separado del
+              resto de la vista (que lee movimientos en vivo). Un chart
+              por categoría, mes a mes, para poder ver la evolución real
+              sin tener que sumar planillas a mano. */}
+          {hayHistorico && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
+                <Trophy size={16} className="text-slate-450" />
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Histórico mensual</p>
+                  <p className="text-[10px] font-semibold text-slate-400">Referencia de meses anteriores — no se actualiza sola, no forma parte del puntaje en vivo de arriba.</p>
+                </div>
+              </div>
+
+              {[
+                { key: 'recepcion', title: 'Recibido por mes', subtitle: 'Cantidad recepcionada, por turno' },
+                { key: 'chequeo', title: 'Chequeado por mes', subtitle: 'Cantidad chequeada, por turno' },
+                { key: 'despacho', title: 'Despachado por mes', subtitle: 'Cantidad despachada, por turno' },
+              ].map((cfg) => (
+                <ChartPanel key={cfg.key} title={cfg.title} subtitle={cfg.subtitle} isEmpty={false} height={200}>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={historicoChartData[cfg.key]} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+                      <CartesianGridThemed />
+                      <XAxis dataKey="mes" tick={{ fontSize: 10, fontWeight: '600', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                      <YAxis tick={{ fontSize: 10, fontWeight: '500', fill: '#64748b' }} tickLine={false} axisLine={false} />
+                      <Tooltip
+                        content={({ active, payload, label }) => {
+                          if (!active || !payload?.length) return null;
+                          return (
+                            <div className="dashboard-chart-tooltip-glass p-2.5 text-xs">
+                              <p className="font-bold text-slate-800 dark:text-slate-200 mb-1.5">{label}</p>
+                              <div className="space-y-1">
+                                {payload.map((item) => (
+                                  <div key={item.dataKey} className="flex items-center gap-4 justify-between">
+                                    <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold">
+                                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.fill }} />
+                                      {item.name}:
+                                    </span>
+                                    <span className="font-mono font-bold text-slate-900 dark:text-white">{formatCantidad(item.value)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }}
+                        cursor={{ fill: 'rgba(100,116,139,0.05)' }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 11, fontWeight: 700 }} iconType="circle" iconSize={8} />
+                      <Bar dataKey="Turno A" fill={TURNOS.A.color} radius={[4, 4, 0, 0]} maxBarSize={26} />
+                      <Bar dataKey="Turno B" fill={TURNOS.B.color} radius={[4, 4, 0, 0]} maxBarSize={26} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartPanel>
+              ))}
             </div>
           )}
 
