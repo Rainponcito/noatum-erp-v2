@@ -17,7 +17,15 @@ export default function ChartPanel({ title, subtitle, actions, isEmpty, emptyLab
             <EmptyState icon={BarChart3} title={emptyLabel || 'Sin datos para los filtros actuales'} />
           </div>
         ) : (
-          <div className="w-full flex-1 flex items-center justify-center">
+          // Sin `flex items-center justify-center` acá a propósito: un
+          // ResponsiveContainer de Recharts adentro de un padre flex sin
+          // `min-w-0` puede medir un ancho casi nulo en el primer render
+          // (el flex item por defecto tiene min-width:auto, así que el
+          // contenido -el SVG del chart- termina dictando el tamaño en
+          // vez de heredar el ancho real del panel) — un bug intermitente
+          // que se vio recién con paneles nuevos: el chart cargaba con
+          // datos reales pero sin ninguna barra dibujada, ancho ~8px.
+          <div className="w-full flex-1 min-w-0">
             {children}
           </div>
         )}
