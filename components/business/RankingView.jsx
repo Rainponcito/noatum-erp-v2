@@ -58,7 +58,10 @@ const QUANTITY_CHIPS = [
 ];
 
 function formatCantidad(n) {
-  return Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 1 });
+  // Enteros redondeados a propósito: mostrar "47.315,6" mezclaba punto de
+  // miles y coma decimal y en planta se leía como dos números pegados —
+  // para comparar turnos la fracción de unidad no aporta nada.
+  return Math.round(Number(n || 0)).toLocaleString('es-CL');
 }
 
 // Fila de chips de cantidad — reutilizada por la tarjeta de turno, la de
@@ -197,6 +200,9 @@ export default function RankingView({ user, activitySignal }) {
   // como el resto de esta vista) — se carga una sola vez al entrar, ver
   // fetchHistorico más abajo.
   const [historico, setHistorico] = useState(null);
+  // Filtro de mes del histórico: 'todos' o un 'YYYY-MM' puntual — con un
+  // mes elegido, los charts y tablas de abajo muestran solo ese mes.
+  const [mesFiltro, setMesFiltro] = useState('todos');
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -284,10 +290,14 @@ export default function RankingView({ user, activitySignal }) {
   // turno mes a mes. Dato fijo importado una sola vez (ver
   // supabase/migrations/2026_avance_turno_historico.sql), separado del
   // resto de esta vista que sí lee movimientos en vivo.
+  const mesesDisponibles = (historico || []).map((m) => m.mes);
+  const historicoFiltrado = mesFiltro === 'todos'
+    ? (historico || [])
+    : (historico || []).filter((m) => m.mes === mesFiltro);
   const historicoChartData = {
-    recepcion: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadRecibida || 0, 'Turno B': m.B?.cantidadRecibida || 0 })),
-    chequeo: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadChequeada || 0, 'Turno B': m.B?.cantidadChequeada || 0 })),
-    despacho: (historico || []).map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadDespachada || 0, 'Turno B': m.B?.cantidadDespachada || 0 })),
+    recepcion: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadRecibida || 0, 'Turno B': m.B?.cantidadRecibida || 0 })),
+    chequeo: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadChequeada || 0, 'Turno B': m.B?.cantidadChequeada || 0 })),
+    despacho: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.cantidadDespachada || 0, 'Turno B': m.B?.cantidadDespachada || 0 })),
   };
   const hayHistorico = (historico || []).length > 0;
   // Total (suma de todos los meses) y promedio mensual por turno — mismo
@@ -423,6 +433,26 @@ export default function RankingView({ user, activitySignal }) {
                 </div>
               </div>
 
+              {/* Filtro de mes: "Todos" muestra la evolución completa;
+                  un mes puntual deja los tres paneles solo con ese mes,
+                  para leer sus números sin el ruido del resto. */}
+              <div className="flex flex-wrap gap-1.5">
+                {['todos', ...mesesDisponibles].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMesFiltro(m)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                      mesFiltro === m
+                        ? 'border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {m === 'todos' ? 'Todos los meses' : mesCorto(m)}
+                  </button>
+                ))}
+              </div>
+
               {[
                 { key: 'recepcion', title: 'Recibido por mes', subtitle: 'Cantidad recepcionada, por turno' },
                 { key: 'chequeo', title: 'Chequeado por mes', subtitle: 'Cantidad chequeada, por turno' },
@@ -492,16 +522,23 @@ export default function RankingView({ user, activitySignal }) {
                               <td className="px-3 py-1.5 text-right font-mono text-slate-800 dark:text-slate-200">{formatCantidad(r['Turno B'])}</td>
                             </tr>
                           ))}
-                          <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
-                            <td className="px-3 py-1.5 font-sans font-extrabold text-slate-800 dark:text-slate-100">Total</td>
-                            <td className="px-3 py-1.5 text-right font-mono font-extrabold text-slate-900 dark:text-white">{formatCantidad(totalA)}</td>
-                            <td className="px-3 py-1.5 text-right font-mono font-extrabold text-slate-900 dark:text-white">{formatCantidad(totalB)}</td>
-                          </tr>
-                          <tr>
-                            <td className="px-3 py-1.5 font-sans font-semibold text-slate-450">Promedio/mes</td>
-                            <td className="px-3 py-1.5 text-right font-mono text-slate-450">{formatCantidad(promedioA)}</td>
-                            <td className="px-3 py-1.5 text-right font-mono text-slate-450">{formatCantidad(promedioB)}</td>
-                          </tr>
+                          {/* Con un solo mes filtrado, Total y Promedio
+                              serían la misma fila repetida — solo
+                              aportan viendo todos los meses juntos. */}
+                          {rows.length > 1 && (
+                            <>
+                              <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                                <td className="px-3 py-1.5 font-sans font-extrabold text-slate-800 dark:text-slate-100">Total</td>
+                                <td className="px-3 py-1.5 text-right font-mono font-extrabold text-slate-900 dark:text-white">{formatCantidad(totalA)}</td>
+                                <td className="px-3 py-1.5 text-right font-mono font-extrabold text-slate-900 dark:text-white">{formatCantidad(totalB)}</td>
+                              </tr>
+                              <tr>
+                                <td className="px-3 py-1.5 font-sans font-semibold text-slate-450">Promedio/mes</td>
+                                <td className="px-3 py-1.5 text-right font-mono text-slate-450">{formatCantidad(promedioA)}</td>
+                                <td className="px-3 py-1.5 text-right font-mono text-slate-450">{formatCantidad(promedioB)}</td>
+                              </tr>
+                            </>
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -560,7 +597,7 @@ export default function RankingView({ user, activitySignal }) {
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 pt-5">
                 <Users2 size={16} className="text-slate-450" />
-                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Detalle por persona — solo lo ves tú, como Soporte</p>
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-450">Ranking por persona</p>
               </div>
 
               {personaChartData.length > 0 && (

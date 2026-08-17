@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
-import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
+import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { nowChile, addDaysISO } from '@/lib/helpers';
@@ -49,10 +49,9 @@ function totalDe(s) {
   return s.recepciones + s.despachos + s.materialesMovidos + s.protocolos + s.chequeos + s.cargaCamion + s.descargaCamion;
 }
 
-// Avance por turno (A/B) — reemplaza el ranking nombre por nombre: comparar
-// equipos en vez de personas evita que el marcador se sienta como una
-// evaluación individual entre compañeros. El detalle por persona sigue
-// existiendo pero solo se devuelve si quien pide el reporte es Admin.
+// Avance por turno (A/B) más el detalle por persona: el marcador principal
+// compara equipos, y abajo viaja el ranking nombre por nombre con los
+// puntos de cada uno (visible para cualquiera que pueda ver este reporte).
 export async function GET(req) {
   const auth = await requireRole(MODULE_ACCESS.ranking);
   if (!auth.ok) return auth.response;
@@ -238,25 +237,23 @@ export async function GET(req) {
         .sort((a, b) => b.puntos - a.puntos),
     };
 
-    // El detalle nombre por nombre solo viaja al cliente si quien pregunta
-    // es Soporte — ni Admin lo ve. El resto del equipo (y Admin) solo ve
-    // el marcador por turno con su desglose por tipo, sin nombres.
-    if (auth.user.role === ROLES.SOPORTE) {
-      respuesta.porPersona = Array.from(porPersonaMap.entries())
-        .map(([username, s]) => {
-          const u = usuariosByUsername.get(username);
-          return {
-            username,
-            name: u?.name || username,
-            role: u?.role || null,
-            avatar: u?.avatar || null,
-            ...s,
-            total: totalDe(s),
-            puntos: puntosDe(s),
-          };
-        })
-        .sort((a, b) => b.puntos - a.puntos);
-    }
+    // Detalle nombre por nombre, para todo el que pueda ver este reporte
+    // — antes era exclusivo de Soporte, pero se pidió expresamente que el
+    // ranking muestre a cada persona con sus puntos.
+    respuesta.porPersona = Array.from(porPersonaMap.entries())
+      .map(([username, s]) => {
+        const u = usuariosByUsername.get(username);
+        return {
+          username,
+          name: u?.name || username,
+          role: u?.role || null,
+          avatar: u?.avatar || null,
+          ...s,
+          total: totalDe(s),
+          puntos: puntosDe(s),
+        };
+      })
+      .sort((a, b) => b.puntos - a.puntos);
 
     return NextResponse.json(respuesta);
   } catch (err) {
