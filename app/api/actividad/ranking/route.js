@@ -49,20 +49,14 @@ function totalDe(s) {
   return s.recepciones + s.despachos + s.materialesMovidos + s.protocolos + s.chequeos + s.cargaCamion + s.descargaCamion;
 }
 
-// Avance por turno (A/B) más el detalle por persona: el marcador principal
-// compara equipos, y abajo viaja el ranking nombre por nombre con los
-// puntos de cada uno (visible para cualquiera que pueda ver este reporte).
-export async function GET(req) {
-  const auth = await requireRole(MODULE_ACCESS.ranking);
-  if (!auth.ok) return auth.response;
-  try {
-    const { searchParams } = new URL(req.url);
-    const period = searchParams.get('period') || 'semana';
+// Cálculo completo del avance por turno para un período dado — separado
+// de GET() para que la exportación a Excel (ver ./export/route.js) pida
+// EXACTAMENTE los mismos números que ve la pantalla, sin duplicar (y
+// arriesgar desincronizar) la lógica de agrupación por guía / turno.
+export async function computeRanking(supabase, period) {
     const days = PERIOD_DAYS[period] ?? PERIOD_DAYS.semana;
     const hoy = nowChile().fecha;
     const desde = addDaysISO(hoy, -days);
-
-    const supabase = auth.supabase;
 
     // `movimientos.fecha` ya es texto Chile, se filtra directo en la base.
     // El resto de las fuentes solo tienen `created_at` (timestamptz) — se
@@ -159,12 +153,23 @@ export async function GET(req) {
     // Recepciones y despachos se cuentan POR GUÍA, no por línea de
     // material (pedido expreso, mismo criterio que el histórico del
     // Excel): todas las líneas de una misma guía/documento hechas por la
-    // misma persona se agrupan en UN solo evento — 1 punto por guía, con
-    // la cantidad sumando las unidades de todas sus líneas. La llave del
-    // documento es `guia` en las Entradas y `pickingTicket` (o FMR, si no
-    // hay PT) en las Salidas; una línea sin documento no se puede agrupar
-    // con nada y cuenta sola, igual que antes. Se toma la fecha/hora más
-    // temprana del grupo para clasificar el turno.
+    // misma persona EL MISMO DÍA se agrupan en UN solo evento — 1 punto
+    // por guía, con la cantidad sumando las unidades de esas líneas.
+    //
+    // El día va DENTRO de la llave a propósito — bug real que hacía ver
+    // "todo mal" en Hoy/Semana/Mes: si una guía se seguía completando en
+    // días distintos (recepción parcial, o releída/editada después), sin
+    // el día en la llave TODA su actividad se le atribuía al primer día
+    // en que apareció, robándole el punto al día/turno que de verdad hizo
+    // el trabajo después — Hoy y Semana podían mostrar 0 por una guía que
+    // en realidad se siguió trabajando hoy, solo porque alguien la abrió
+    // días atrás. Agrupar por guía+día evita eso sin dejar de cumplir "1
+    // punto por guía": sigue siendo 1 solo punto por todas las líneas que
+    // se cargan juntas en un mismo día.
+    //
+    // La llave del documento es `guia` en las Entradas y `pickingTicket`
+    // (o FMR, si no hay PT) en las Salidas; una línea sin documento no se
+    // puede agrupar con nada y cuenta sola, igual que antes.
     const gruposMov = new Map();
     for (const m of movimientos) {
       const cantidad = Number(m.cantidad) || 0;
@@ -173,16 +178,15 @@ export async function GET(req) {
       if (m.tipo === 'Entrada') { tipo = 'recepciones'; doc = String(m.guia || '').trim(); }
       else if (m.tipo === 'Salida') { tipo = 'despachos'; doc = String(m.pickingTicket || '').trim() || String(m.fmr || '').trim(); }
       else continue;
-      const key = doc ? `${tipo}|${m.usuario}|${doc}` : `${tipo}|linea|${m.id}`;
+      const key = doc ? `${tipo}|${m.usuario}|${m.fecha}|${doc}` : `${tipo}|linea|${m.id}`;
       const g = gruposMov.get(key);
       if (!g) {
         gruposMov.set(key, { usuario: m.usuario, fecha: m.fecha, hora: m.hora, tipo, cantidad });
       } else {
         g.cantidad += cantidad;
-        if (m.fecha < g.fecha || (m.fecha === g.fecha && String(m.hora || '') < String(g.hora || ''))) {
-          g.fecha = m.fecha;
-          g.hora = m.hora;
-        }
+        // Mismo día siempre (va en la llave) — solo compite la hora, para
+        // clasificar el turno con la más temprana de ese día.
+        if (String(m.hora || '') < String(g.hora || '')) g.hora = m.hora;
       }
     }
     for (const g of gruposMov.values()) eventos.push(g);
@@ -281,6 +285,19 @@ export async function GET(req) {
       })
       .sort((a, b) => b.puntos - a.puntos);
 
+    return respuesta;
+}
+
+// Avance por turno (A/B) más el detalle por persona: el marcador principal
+// compara equipos, y abajo viaja el ranking nombre por nombre con los
+// puntos de cada uno (visible para cualquiera que pueda ver este reporte).
+export async function GET(req) {
+  const auth = await requireRole(MODULE_ACCESS.ranking);
+  if (!auth.ok) return auth.response;
+  try {
+    const { searchParams } = new URL(req.url);
+    const period = searchParams.get('period') || 'semana';
+    const respuesta = await computeRanking(auth.supabase, period);
     return NextResponse.json(respuesta);
   } catch (err) {
     return serverError(err, 'No se pudo calcular el avance de actividad.');

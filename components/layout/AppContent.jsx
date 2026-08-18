@@ -245,7 +245,7 @@ function AppContent({
       return <CargaDescargaView showToast={showToast} />;
 
     case 'ranking':
-      return <RankingView user={user} activitySignal={activitySignal} />;
+      return <RankingView user={user} activitySignal={activitySignal} showToast={showToast} />;
 
     case 'historial-actividad':
       return <HistorialActividadView showToast={showToast} activitySignal={activitySignal} />;

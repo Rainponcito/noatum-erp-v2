@@ -8,6 +8,8 @@ import ChartPanel from '@/components/dashboard/ChartPanel';
 import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
 import { ROLES, roleLabel } from '@/lib/permissions';
+import { TURNO_INTEGRANTES } from '@/lib/turnosIntegrantes';
+import { Download, Loader2 } from 'lucide-react';
 
 // 'historico' no consulta la API en vivo: suma el histórico mensual del
 // Excel (marzo en adelante) y arma el marcador con eso — los períodos en
@@ -25,14 +27,8 @@ const PERIODS = [
 // misma fuente del histórico mensual. Lista fija de referencia, igual que
 // ese histórico: si alguien cambia de turno hay que actualizarla acá.
 const TURNOS = {
-  A: {
-    label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20',
-    integrantes: ['G. Laferte', 'Aldo Zelaya', 'C. Miqueles', 'A. Olivares', 'C. Caucota', 'M. Zelaya', 'C. Ramirez', 'F. Vasquez', 'C. Arias', 'V. Pantoja', 'H. Lutz', 'F. Gonzalez', 'E. Robles'],
-  },
-  B: {
-    label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20',
-    integrantes: ['R. Bustamante', 'C. Riquelme', 'Jessica Lopez', 'Jose Vasquez', 'S. Veloso', 'Paul Harris', 'C. Muñoz', 'N. Gonzalez', 'A. Arriagada', 'M. Alvarez', 'S. Fredes', 'L. Salinas', 'L. Acevedo', 'M. Nuñes', 'G. Arriagada', 'R. Cruz', 'C. Lavin'],
-  },
+  A: { label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20', integrantes: TURNO_INTEGRANTES.A },
+  B: { label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20', integrantes: TURNO_INTEGRANTES.B },
 };
 
 // "Turno A" / "Turno B" son dos cuadrillas que rotan 8 días trabajando /
@@ -220,11 +216,12 @@ function TurnoCard({ turno, stats, estado }) {
 // cada acción se calcula solo por la fecha (ver ANCLA_TURNO_A en
 // app/api/actividad/ranking/route.js). Más abajo va también el ranking
 // nombre por nombre con los puntos de cada persona, visible para todos.
-export default function RankingView({ user, activitySignal }) {
+export default function RankingView({ user, activitySignal, showToast }) {
   const [period, setPeriod] = useState('semana');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [exportando, setExportando] = useState(false);
   // Histórico mensual: dato fijo (no vive del poll ni de activitySignal
   // como el resto de esta vista) — se carga una sola vez al entrar, ver
   // fetchHistorico más abajo.
@@ -297,6 +294,38 @@ export default function RankingView({ user, activitySignal }) {
     if (isFirstActivitySignal.current) { isFirstActivitySignal.current = false; return; }
     fetchRanking(false);
   }, [activitySignal, fetchRanking]);
+
+  // Exportar Excel: el archivo lo arma el servidor (mismos números que
+  // esta pantalla, ver app/api/actividad/ranking/export/route.js) — acá
+  // solo se pide como blob y se dispara la descarga, para poder mostrar
+  // un error real si algo falla (a diferencia de navegar directo a la
+  // URL, que no permite leer una respuesta de error JSON).
+  const exportarExcel = async () => {
+    if (exportando) return;
+    setExportando(true);
+    try {
+      const res = await fetch(`/api/actividad/ranking/export?period=${encodeURIComponent(period)}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'No se pudo generar el Excel.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/);
+      a.href = url;
+      a.download = match?.[1] || `avance-por-turno_${period}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const porTurno = data?.porTurno;
   const porDia = data?.porDia || [];
@@ -382,21 +411,33 @@ export default function RankingView({ user, activitySignal }) {
         title="Avance por Turno"
         subtitle="Cuánto aportó cada turno (rotación 8x6) — un resumen del trabajo del equipo, no una competencia."
         actions={
-          <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
-            {PERIODS.filter((p) => p.key !== 'historico' || hayHistorico).map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                onClick={() => setPeriod(p.key)}
-                className={`px-3 py-1.5 text-xs font-bold transition-all rounded-md cursor-pointer ${
-                  period === p.key
-                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 shrink-0" role="group">
+              {PERIODS.filter((p) => p.key !== 'historico' || hayHistorico).map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setPeriod(p.key)}
+                  className={`px-3 py-1.5 text-xs font-bold transition-all rounded-md cursor-pointer ${
+                    period === p.key
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-slate-200/50 dark:border-slate-800/40'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={exportarExcel}
+              disabled={exportando || loading || !!error}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-600 dark:text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0"
+              title="Descargar un reporte Excel de este período"
+            >
+              {exportando ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              {exportando ? 'Generando…' : 'Exportar Excel'}
+            </button>
           </div>
         }
       />
