@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
-import { Truck, Search, ChevronDown, CalendarDays, TrendingUp } from 'lucide-react';
+import { Truck, Search, ChevronDown, CalendarDays, TrendingUp, Download, Loader2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
@@ -118,13 +118,14 @@ function MesAcordeon({ grupo, abierto, onToggle }) {
 // supabase/migrations/2026_camiones_recepcion_historico.sql), mismo
 // criterio que el histórico mensual de Avance por Turno: nunca se
 // recalcula solo, no vive de movimientos en vivo.
-export default function CamionesTurnoView() {
+export default function CamionesTurnoView({ showToast }) {
   const [camiones, setCamiones] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [turnoFiltro, setTurnoFiltro] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [mesesAbiertos, setMesesAbiertos] = useState(() => new Set());
+  const [exportando, setExportando] = useState(false);
   const abrioInicialRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -141,6 +142,39 @@ export default function CamionesTurnoView() {
       }
     })();
   }, []);
+
+  // Exportar Excel: el archivo lo arma el servidor con TODOS los
+  // registros (sin aplicar búsqueda/filtro de turno de la pantalla —
+  // mismo criterio que "Desde marzo" en Avance por Turno, un reporte
+  // completo para archivar, no un recorte de lo que se está mirando en
+  // ese momento). Se pide como blob (no navegando directo a la URL) para
+  // poder mostrar un error real si el servidor responde 404/500.
+  const exportarExcel = async () => {
+    if (exportando) return;
+    setExportando(true);
+    try {
+      const res = await fetch('/api/actividad/camiones/export');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'No se pudo generar el Excel.');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/);
+      a.href = url;
+      a.download = match?.[1] || 'camiones-por-turno.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const filtrados = useMemo(() => {
     if (!camiones) return [];
@@ -211,6 +245,20 @@ export default function CamionesTurnoView() {
         eyebrow="Recepción de camiones"
         title="Camiones por Turno"
         subtitle="Camiones recepcionados desde marzo 2026, por turno — extraídos del registro diario de WhatsApp de cada cuadrilla."
+        actions={
+          !sinDatos && (
+            <button
+              type="button"
+              onClick={exportarExcel}
+              disabled={exportando || loading}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-600 dark:text-emerald-400 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer shrink-0"
+              title="Descargar un reporte Excel completo"
+            >
+              {exportando ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              {exportando ? 'Generando…' : 'Exportar Excel'}
+            </button>
+          )
+        }
       />
 
       {loading ? (

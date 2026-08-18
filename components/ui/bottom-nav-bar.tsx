@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { MoreHorizontal, Plus, User, X, FileUp, AlertTriangle } from "lucide-react";
+import { motion, AnimatePresence, Reorder, useDragControls } from "framer-motion";
+import { MoreHorizontal, Plus, User, X, FileUp, AlertTriangle, GripVertical, Pencil, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/components/Sidebar";
 import { canAccessModule } from "@/lib/permissions";
@@ -23,6 +23,34 @@ const vibrate = (ms: number) => {
 };
 
 const PROFILE_ITEM = { key: "profile", label: "Perfil y columnas", icon: User };
+
+// Fila de un módulo mientras se está ordenando la hoja "Más módulos" —
+// mismo patrón que NavItemRow en Sidebar.jsx (agarradera propia con
+// dragListener={false} + dragControls, para que arrastrar solo funcione
+// desde ahí y un tap en el resto de la fila no navegue mientras se edita).
+function MoreOrderRow({ item }: { item: { key: string; label: string; icon: typeof User } }) {
+  const controls = useDragControls();
+  const Icon = item.icon;
+  return (
+    <Reorder.Item
+      value={item}
+      dragListener={false}
+      dragControls={controls}
+      className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-800 bg-slate-950/50 p-3 text-slate-300 select-none"
+    >
+      <span
+        onPointerDown={(e) => controls.start(e)}
+        className="flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-lg text-slate-500 active:cursor-grabbing touch-none"
+      >
+        <GripVertical size={16} />
+      </span>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-800">
+        <Icon size={18} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-xs font-semibold">{item.label}</span>
+    </Reorder.Item>
+  );
+}
 
 // Etiqueta/ícono a mostrar en la hoja "Más" para secciones que casi nunca
 // están montadas mientras se navega por otra (por eso no se puede leer
@@ -50,6 +78,12 @@ type BottomNavBarProps = {
 // "Perfil") queda en la hoja "Más".
 export function BottomNavBar({ className, stickyBottom = false, activeKey = "dashboard", onChange, userRole = "operador", badges = {} }: BottomNavBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
+  // Ordenar la hoja "Más módulos" arrastrando — exclusivo Soporte (mismo
+  // gate que "Editar orden del menú" en Sidebar.jsx), cambia el orden
+  // para TODO el equipo. Se sale del modo edición cada vez que se cierra
+  // la hoja, para no volver a abrirla ya en modo edición sin querer.
+  const [editingOrder, setEditingOrder] = useState(false);
+  useEffect(() => { if (!moreOpen) setEditingOrder(false); }, [moreOpen]);
 
   // Acción rápida (ej. "Registrar recepción"): en vez de un FAB flotando
   // sobre la lista, aparece al mantener presionado el ícono de esa misma
@@ -87,10 +121,11 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
     touchStartRef.current = null;
   };
 
-  // Mismo orden que Soporte configuró desde el Sidebar de escritorio (ver
-  // LayoutConfigContext) — acá solo se LEE, no hay edición por arrastre
-  // en mobile (la franja inferior es muy angosta para eso).
-  const { navOrder } = useLayoutConfigContext();
+  // Mismo orden que Soporte configuró (ver LayoutConfigContext) — la
+  // franja inferior fija solo LEE ese orden (muy angosta para arrastrar
+  // ahí), pero la hoja "Más módulos" sí permite editarlo (ver
+  // reorderableItems/handleReorderMore más abajo), a pantalla completa.
+  const { navOrder, canEdit, setNavOrder } = useLayoutConfigContext();
   const visibleItems = useMemo(
     () => reorderByKeys(NAV_ITEMS, navOrder).filter((item) => canAccessModule(userRole, item.key)),
     [userRole, navOrder]
@@ -99,6 +134,12 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
   const moreItems = [...visibleItems.slice(4), PROFILE_ITEM];
   const isMoreActive = moreItems.some((item) => item.key === activeKey);
   const moreBadgeTotal = moreItems.reduce((sum, item) => sum + (badges[item.key] || 0), 0);
+  // "Perfil y columnas" es una tarjeta sintética (no vive en NAV_ITEMS ni
+  // en navOrder, ver PROFILE_ITEM) — queda fija al final, no se arrastra.
+  const reorderableItems = moreItems.filter((item) => item.key !== "profile");
+  const handleReorderMore = (newOrder: typeof reorderableItems) => {
+    setNavOrder([...primaryItems, ...newOrder].map((item) => item.key));
+  };
 
   // Píldora activa estilo Instagram: UN solo indicador que se desliza al
   // ícono activo. Antes se calculaba su posición en % sobre el ancho
@@ -281,52 +322,88 @@ export function BottomNavBar({ className, stickyBottom = false, activeKey = "das
                 liviano, y para una hoja que sube desde abajo no se nota
                 la diferencia de "sensación". */}
             <motion.section initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "tween", duration: 0.22, ease: "easeOut" }}
-              drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+              drag={editingOrder ? false : "y"} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
               onDragEnd={(_e, info) => { if (info.offset.y > 90 || info.velocity.y > 500) setMoreOpen(false); }}
               className="absolute inset-x-0 bottom-0 touch-none rounded-t-3xl border-t border-slate-700 bg-slate-900 p-4 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl">
               <div className="mb-2 flex justify-center"><div className="h-1.5 w-10 rounded-full bg-slate-700" /></div>
-              <div className="mb-4 flex items-center justify-between">
-                <div><p className="text-sm font-semibold text-white">Más módulos</p><p className="text-xs text-slate-400">Accede a funciones secundarias</p></div>
-                <button onClick={() => setMoreOpen(false)} className="rounded-xl border border-slate-700 p-2 text-slate-400"><X size={18} /></button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {moreItems.map((item) => { const Icon = item.icon; const active = activeKey === item.key; const itemQuickAction = MORE_QUICK_ACTIONS[item.key] || null; const itemBadge = badges[item.key] || 0; return (
-                  <button key={item.key} onClick={() => navigate(item.key)} className={cn("flex items-center gap-2.5 rounded-2xl border p-3 text-left transition active:scale-[0.96] active:duration-75 min-h-[44px]", active ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700")}>
-                    <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-800">
-                      <Icon size={18} />
-                      {itemBadge > 0 && (
-                        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-900">
-                          {itemBadge > 9 ? "9+" : itemBadge}
-                        </span>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="min-w-0"><p className="text-sm font-semibold text-white">Más módulos</p><p className="text-xs text-slate-400">Accede a funciones secundarias</p></div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {/* Ordenar por arrastre: exclusivo Soporte, mismo botón
+                      que "Editar orden del menú" del Sidebar de
+                      escritorio pero acá adentro de la hoja, con espacio
+                      de sobra para arrastrar cómodo con el dedo. */}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingOrder((v) => !v)}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-[10px] font-extrabold uppercase tracking-wide",
+                        editingOrder ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-400" : "border-slate-700 text-slate-400"
                       )}
-                    </span>
-                    <span className="min-w-0 flex-1 text-xs font-semibold">{item.label}</span>
-                    {/* Módulos fuera de la fila principal (ej. Guías a
-                        chequear, Centro de Preservación) no tienen espacio
-                        para el gesto de mantener presionado — acá la
-                        acción rápida va directo como un "+" en línea, al
-                        final de la fila (no flotando sobre el borde de la
-                        tarjeta, que se veía roto contra la esquina
-                        redondeada). Como esa vista casi nunca está montada
-                        todavía, el "+" pide la acción (pendingKey) y
-                        navega; la vista de destino la dispara sola en
-                        cuanto monta. */}
-                    {itemQuickAction && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => { e.stopPropagation(); setMoreOpen(false); requestQuickAction(item.key); navigate(item.key); }}
-                        aria-label={itemQuickAction.label}
-                        className={cn(
-                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white active:scale-90 transition-transform",
-                          itemQuickAction.tone === "danger" ? "bg-rose-600" : "bg-blue-600",
+                    >
+                      {editingOrder ? <Check size={13} /> : <Pencil size={13} />}
+                      {editingOrder ? "Listo" : "Ordenar"}
+                    </button>
+                  )}
+                  <button onClick={() => setMoreOpen(false)} className="rounded-xl border border-slate-700 p-2 text-slate-400"><X size={18} /></button>
+                </div>
+              </div>
+              <div className="max-h-[60vh] overflow-y-auto pr-0.5">
+                {editingOrder ? (
+                  <>
+                    <Reorder.Group as="div" axis="y" values={reorderableItems} onReorder={handleReorderMore} className="space-y-2">
+                      {reorderableItems.map((item) => (
+                        <MoreOrderRow key={item.key} item={item} />
+                      ))}
+                    </Reorder.Group>
+                    <div className="mt-2 flex items-center gap-2.5 rounded-2xl border border-dashed border-slate-800 bg-slate-950/30 p-3 text-slate-500">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-800/60"><User size={18} /></span>
+                      <span className="min-w-0 flex-1 text-xs font-semibold">Perfil y columnas</span>
+                      <span className="text-[9px] font-bold uppercase text-slate-600">Fijo</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {moreItems.map((item) => { const Icon = item.icon; const active = activeKey === item.key; const itemQuickAction = MORE_QUICK_ACTIONS[item.key] || null; const itemBadge = badges[item.key] || 0; return (
+                      <button key={item.key} onClick={() => navigate(item.key)} className={cn("flex items-center gap-2.5 rounded-2xl border p-3 text-left transition active:scale-[0.96] active:duration-75 min-h-[44px]", active ? "border-blue-500/50 bg-blue-500/10 text-blue-300" : "border-slate-800 bg-slate-950/50 text-slate-300 hover:border-slate-700")}>
+                        <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-800">
+                          <Icon size={18} />
+                          {itemBadge > 0 && (
+                            <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[18px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-slate-900">
+                              {itemBadge > 9 ? "9+" : itemBadge}
+                            </span>
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1 text-xs font-semibold">{item.label}</span>
+                        {/* Módulos fuera de la fila principal (ej. Guías a
+                            chequear, Centro de Preservación) no tienen espacio
+                            para el gesto de mantener presionado — acá la
+                            acción rápida va directo como un "+" en línea, al
+                            final de la fila (no flotando sobre el borde de la
+                            tarjeta, que se veía roto contra la esquina
+                            redondeada). Como esa vista casi nunca está montada
+                            todavía, el "+" pide la acción (pendingKey) y
+                            navega; la vista de destino la dispara sola en
+                            cuanto monta. */}
+                        {itemQuickAction && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => { e.stopPropagation(); setMoreOpen(false); requestQuickAction(item.key); navigate(item.key); }}
+                            aria-label={itemQuickAction.label}
+                            className={cn(
+                              "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white active:scale-90 transition-transform",
+                              itemQuickAction.tone === "danger" ? "bg-rose-600" : "bg-blue-600",
+                            )}
+                          >
+                            <Plus size={14} strokeWidth={3} />
+                          </span>
                         )}
-                      >
-                        <Plus size={14} strokeWidth={3} />
-                      </span>
-                    )}
-                  </button>
-                )})}
+                      </button>
+                    )})}
+                  </div>
+                )}
               </div>
             </motion.section>
           </div>

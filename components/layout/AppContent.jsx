@@ -249,7 +249,7 @@ function AppContent({
       return <RankingView user={user} activitySignal={activitySignal} showToast={showToast} />;
 
     case 'camiones':
-      return <CamionesTurnoView />;
+      return <CamionesTurnoView showToast={showToast} />;
 
     case 'historial-actividad':
       return <HistorialActividadView showToast={showToast} activitySignal={activitySignal} />;
