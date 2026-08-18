@@ -66,7 +66,14 @@ export default function HistorialActividadView({ showToast, activitySignal }) {
     }
   };
 
-  const vacio = data && !data.reubicaciones.length && !data.chequeos.length && !data.cargaDescarga.length;
+  // Con defaults defensivos: si la respuesta viene sin alguna de las
+  // listas (API a medio migrar, respuesta inesperada), la sección
+  // simplemente no aparece — antes esto reventaba la vista entera con
+  // "Cannot read properties of undefined (reading 'length')".
+  const reubicaciones = data?.reubicaciones || [];
+  const chequeos = data?.chequeos || [];
+  const cargaDescarga = data?.cargaDescarga || [];
+  const vacio = data && !reubicaciones.length && !chequeos.length && !cargaDescarga.length;
 
   return (
     <div className="space-y-6 font-sans animate-fade-in w-full max-w-3xl">
@@ -86,12 +93,12 @@ export default function HistorialActividadView({ showToast, activitySignal }) {
         <EmptyState icon={History} title="Sin registros en este período" />
       ) : (
         <>
-          {data.reubicaciones.length > 0 && (
-            <section className="space-y-2.5">
+          {reubicaciones.length > 0 && (
+            <section className="space-y-2.5 anim-stagger">
               <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-450">
                 <MapPin size={14} /> Reubicaciones de materiales
               </h3>
-              {data.reubicaciones.map((r) => (
+              {reubicaciones.map((r) => (
                 <Card key={r.id} padding="p-3.5" rounded="rounded-xl" shadow="shadow-none" className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-200">
@@ -113,12 +120,12 @@ export default function HistorialActividadView({ showToast, activitySignal }) {
             </section>
           )}
 
-          {data.chequeos.length > 0 && (
-            <section className="space-y-2.5">
+          {chequeos.length > 0 && (
+            <section className="space-y-2.5 anim-stagger">
               <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-450">
                 <ClipboardCheck size={14} /> Chequeos de guías finalizados
               </h3>
-              {data.chequeos.map((c) => (
+              {chequeos.map((c) => (
                 <Card key={c.id} padding="p-3.5" rounded="rounded-xl" shadow="shadow-none" className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-200">
@@ -140,12 +147,12 @@ export default function HistorialActividadView({ showToast, activitySignal }) {
             </section>
           )}
 
-          {data.cargaDescarga.length > 0 && (
-            <section className="space-y-2.5">
+          {cargaDescarga.length > 0 && (
+            <section className="space-y-2.5 anim-stagger">
               <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-slate-450">
                 <Truck size={14} /> Carga / Descarga de camión
               </h3>
-              {data.cargaDescarga.map((cd) => (
+              {cargaDescarga.map((cd) => (
                 <Card key={cd.id} padding="p-3.5" rounded="rounded-xl" shadow="shadow-none" className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-200 capitalize">{cd.tipo}</p>

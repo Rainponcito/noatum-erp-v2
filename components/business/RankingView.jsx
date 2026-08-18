@@ -418,7 +418,7 @@ export default function RankingView({ user, activitySignal }) {
               Acumulado desde marzo 2026 según el seguimiento histórico — todo contado por guía: una guía con muchos ítems cuenta 1, y cada guía vale 1 punto. Las secciones en vivo de más abajo no aplican a este período.
             </p>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 anim-stagger">
             <TurnoCard turno="A" stats={porTurnoVista.A} estado={data?.estado?.A} />
             <TurnoCard turno="B" stats={porTurnoVista.B} estado={data?.estado?.B} />
           </div>
@@ -683,7 +683,7 @@ export default function RankingView({ user, activitySignal }) {
                 </ChartPanel>
               )}
 
-              <div className="space-y-2.5">
+              <div className="space-y-2.5 anim-stagger">
                 {porPersona.map((r, i) => (
                   <Card key={r.username} padding="p-3.5 sm:p-4" rounded="rounded-xl" shadow="shadow-none" className={`flex items-center gap-3 ${r.username === user?.username ? 'border-blue-300 dark:border-blue-700' : ''}`}>
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center text-lg font-black text-slate-400 dark:text-slate-500">

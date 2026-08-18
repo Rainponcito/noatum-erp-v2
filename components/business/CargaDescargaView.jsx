@@ -67,11 +67,11 @@ export default function CargaDescargaView({ showToast }) {
       {/* Tres columnas parejas (Carga / Descarga / Actividad) en vez de un
           2+1 desbalanceado — el badge de Turno A/B ya se muestra siempre
           en el header, así que acá no se repite. */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-stretch">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-stretch anim-stagger">
         <Card
           padding="p-6 sm:p-7"
           rounded="rounded-2xl"
-          className="relative flex flex-col items-center gap-3.5 overflow-hidden border-rose-200 bg-gradient-to-b from-rose-50/70 to-white text-center dark:border-rose-900/40 dark:from-rose-950/20 dark:to-slate-900"
+          className="relative flex flex-col items-center gap-3.5 overflow-hidden border-rose-200 bg-gradient-to-b from-rose-50/70 to-white text-center dark:border-rose-900/40 dark:from-rose-950/20 dark:to-slate-900 transition-transform duration-300 hover:-translate-y-0.5"
         >
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-lg shadow-rose-500/25">
             <PackageMinus size={30} />
@@ -103,7 +103,7 @@ export default function CargaDescargaView({ showToast }) {
         <Card
           padding="p-6 sm:p-7"
           rounded="rounded-2xl"
-          className="relative flex flex-col items-center gap-3.5 overflow-hidden border-emerald-200 bg-gradient-to-b from-emerald-50/70 to-white text-center dark:border-emerald-900/40 dark:from-emerald-950/20 dark:to-slate-900"
+          className="relative flex flex-col items-center gap-3.5 overflow-hidden border-emerald-200 bg-gradient-to-b from-emerald-50/70 to-white text-center dark:border-emerald-900/40 dark:from-emerald-950/20 dark:to-slate-900 transition-transform duration-300 hover:-translate-y-0.5"
         >
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/25">
             <PackagePlus size={30} />
@@ -143,7 +143,7 @@ export default function CargaDescargaView({ showToast }) {
               <EmptyState icon={Truck} title="Todavía nada registrado en este turno" subtitle="Cada carga/descarga que registres va a aparecer acá al instante." />
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2 anim-stagger">
               {resumen.registros.slice(0, 8).map((r, i) => (
                 <div key={i} className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/40 px-3 py-2">
                   <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${r.tipo === 'carga' ? 'bg-rose-500/10 text-rose-500' : 'bg-emerald-500/10 text-emerald-500'}`}>

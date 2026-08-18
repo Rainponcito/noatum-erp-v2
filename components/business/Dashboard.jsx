@@ -164,7 +164,7 @@ function QuickActions({ onNavigate }) {
           {tiles.map((tile) => <QuickAccessRow key={tile.key} tile={tile} />)}
         </Reorder.Group>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6 anim-stagger">
           {tiles.map((tile) => {
             const Icon = tile.icon;
             const classes = QUICK_CLASSES[tile.key] || QUICK_CLASSES.movimientos;
@@ -480,7 +480,7 @@ function Dashboard({
       ) : (
         <>
           {/* Tarjetas KPI */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-8">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-8 anim-stagger">
             <KpiCard label="Total materiales" value={kpis.totalMateriales} icon={Boxes} tone="blue" onClick={() => onNavigate('items')} />
             <KpiCard label="Stock disponible" value={kpis.stockDisponible} secondaryLabel="Saldo actual" icon={Warehouse} tone="emerald" onClick={() => onNavigate('stock')} />
             <KpiCard label="Recepciones" value={kpis.recepciones} delta={kpis.deltaRecepciones} icon={ArrowDownToLine} tone="blue" onClick={() => onNavigate('recepciones')} />
@@ -504,7 +504,7 @@ function Dashboard({
           />
 
           {/* Alertas + paneles secundarios */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 anim-rise">
             <AlertPanel alerts={alerts} onSelect={handleSelectAlert} />
 
             <Panel

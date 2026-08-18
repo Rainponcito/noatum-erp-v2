@@ -32,11 +32,11 @@ export function PreservacionEnterpriseHeader({ onNuevaPreservacion, onOpenProtoc
     <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between py-4 border-b border-slate-100 dark:border-slate-800/60 pb-6 w-full">
       <div>
         <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white font-sans flex items-center gap-1.5">
-          Centro de Preservacion
+          Centro de Preservación
           <span className="text-blue-500 animate-pulse">✦</span>
         </h1>
         <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 mt-1">
-          Materiales, protocolos y evidencias del flujo de preservacion
+          Materiales, protocolos y evidencias del flujo de preservación
         </p>
       </div>
 
@@ -49,7 +49,7 @@ export function PreservacionEnterpriseHeader({ onNuevaPreservacion, onOpenProtoc
           </div>
         </div>
         <Button type="button" variant="primary" icon={Plus} onClick={onNuevaPreservacion} className="font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:shadow-blue-500/20 border border-blue-500 transition-all min-h-[44px] px-4 shrink-0">
-          Nueva Preservacion
+          Nueva Preservación
         </Button>
       </div>
     </div>
@@ -67,7 +67,7 @@ export function PreservacionQuickActions({ onNavigate }) {
   ];
 
   return (
-    <Panel title="Accesos rapidos" subtitle="Operaciones directas de preservacion" className="shadow-none rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/40">
+    <Panel title="Accesos rápidos" subtitle="Operaciones directas de preservación" className="shadow-none rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/40">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map((tile) => {
           const Icon = tile.icon;

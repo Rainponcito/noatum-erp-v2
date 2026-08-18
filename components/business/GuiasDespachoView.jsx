@@ -291,7 +291,7 @@ export default function GuiasDespachoView({ user, showToast }) {
           subtitle={q ? 'Prueba con otro N° de guía, camión u OC.' : 'Sube una guía de despacho (PDF o foto) para que alguien la chequee.'}
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 anim-stagger">
           {filtered.map((g) => {
             const puedeTomar = g.estado === 'PENDIENTE';
             const esMia = g.tomada_por === nombre;

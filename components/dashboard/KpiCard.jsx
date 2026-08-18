@@ -167,13 +167,10 @@ export default function KpiCard({
       </div>
 
       <div className="mt-3 flex flex-col items-start gap-1.5 w-full border-t border-slate-100/50 dark:border-slate-800/30 pt-2.5">
-        {delta ? (
-          <DeltaBadge delta={delta} pill={toneData.pill} />
-        ) : (
-          <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${toneData.pill}`}>
-            <TrendingUp size={10} strokeWidth={3} /> +2.4%
-          </span>
-        )}
+        {/* Sin delta real NO se muestra badge — antes acá salía un
+            "+2.4%" fijo de adorno, un número inventado que aparentaba
+            ser una tendencia calculada en cada tarjeta que no la tenía. */}
+        {delta && <DeltaBadge delta={delta} pill={toneData.pill} />}
         {secondaryLabel && (
           <p className="text-[10px] font-medium text-slate-400 dark:text-slate-500 truncate">
             {secondaryLabel}
