@@ -10,6 +10,7 @@ import GuiasDespachoView from '@/components/business/GuiasDespachoView';
 import MapaBodegaView from '@/components/business/MapaBodegaView';
 import CargaDescargaView from '@/components/business/CargaDescargaView';
 import RankingView from '@/components/business/RankingView';
+import CamionesTurnoView from '@/components/business/CamionesTurnoView';
 import HistorialActividadView from '@/components/business/HistorialActividadView';
 import AdminView from '@/components/business/AdminView';
 import PerfilView from '@/components/business/PerfilView';
@@ -246,6 +247,9 @@ function AppContent({
 
     case 'ranking':
       return <RankingView user={user} activitySignal={activitySignal} showToast={showToast} />;
+
+    case 'camiones':
+      return <CamionesTurnoView />;
 
     case 'historial-actividad':
       return <HistorialActividadView showToast={showToast} activitySignal={activitySignal} />;

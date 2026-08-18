@@ -52,6 +52,7 @@ export const NAV_ITEMS = [
   { key: 'ejecuciones', label: 'Centro de Preservación', icon: Sparkles, group: 'preservacion' },
   { key: 'movimientos', label: 'Historial', icon: History, group: 'reportes' },
   { key: 'ranking', label: 'Avance por Turno', icon: Trophy, group: 'reportes' },
+  { key: 'camiones', label: 'Camiones por Turno', icon: Truck, group: 'reportes' },
   { key: 'historial-actividad', label: 'Historial de Actividad', icon: ShieldCheck, group: 'reportes' },
   { key: 'auditoria', label: 'Auditoría', icon: ListChecks, group: 'reportes' },
   { key: 'admin', label: 'Soporte', icon: KeyRound, group: 'sistema' },
