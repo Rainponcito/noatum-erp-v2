@@ -462,6 +462,35 @@ main:has(.dashboard-container-root) div.mx-auto {
   animation: otp-trace-draw 0.45s ease forwards;
 }
 
+/* Entrada de los 4 casilleros al montar OtpStep: en vez de aparecer los
+   4 de golpe, cada uno "orbita" desde un ángulo hacia su lugar en la fila
+   (--otp-rot y --otp-delay, distintos por casillero — ver OtpStep.tsx),
+   con un ease de rebote leve (overshoot) para que se sienta un aterrizaje,
+   no un simple fade. */
+@keyframes otp-slot-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.55) rotate(var(--otp-rot, 0deg)); }
+  to { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+.otp-slot-in {
+  animation: otp-slot-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: var(--otp-delay, 0ms);
+}
+
+/* Código incorrecto: la fila se sacude en vez de solo mostrar el banner
+   de error — la misma lógica de "el color se reserva para veredictos"
+   (acá el rojo aparece solo en este momento, nunca como parte del look
+   normal del casillero). */
+@keyframes otp-shake-bad {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+.otp-shake {
+  animation: otp-shake-bad 0.4s ease;
+}
+
 /* Color de identificación personalizado (Personalización del Perfil).
    Los 5 presets con nombre (Azul operativo, etc.) usan utilidades Tailwind
    fijas — pero un color elegido libremente por la persona (picker nativo o

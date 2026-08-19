@@ -25,6 +25,7 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
   const [verificando, setVerificando] = useState(false)
   const [reenviando, setReenviando] = useState(false)
   const [error, setError] = useState("")
+  const [shake, setShake] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const inputsRef = useRef<(HTMLInputElement | null)[]>([])
 
@@ -49,6 +50,8 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
     } catch (err: any) {
       setError(err.message || "Código incorrecto.")
       setDigitos(Array(LARGO_CODIGO).fill(""))
+      setShake(true)
+      window.setTimeout(() => setShake(false), 400)
       inputsRef.current[0]?.focus()
     } finally {
       setVerificando(false)
@@ -146,9 +149,19 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
           personalizados — el input funcionaba igual, pero se veía sin
           casillero. El código llega por correo, no por SMS, así que ese
           atributo no aportaba autocompletado real y era solo riesgo. */}
-      <div className="flex items-center justify-center gap-3 sm:gap-4 mb-5 sm:mb-8" onPaste={handlePaste}>
+      <div className={cn("flex items-center justify-center gap-3 sm:gap-4 mb-5 sm:mb-8", shake && "otp-shake")} onPaste={handlePaste}>
         {digitos.map((d, i) => (
-          <div key={i} className="relative size-14 sm:size-16">
+          <div
+            key={i}
+            className="relative size-14 sm:size-16 otp-slot-in"
+            style={{
+              // Entrada "en órbita": cada casillero llega desde un ángulo
+              // distinto (los de la punta rotan más) y con un pequeño
+              // desfase entre uno y otro, en vez de aparecer los 4 juntos.
+              "--otp-rot": `${(i - (LARGO_CODIGO - 1) / 2) * -26}deg`,
+              "--otp-delay": `${i * 55}ms`,
+            } as React.CSSProperties}
+          >
             <input
               ref={(el) => { inputsRef.current[i] = el }}
               type="text"
@@ -162,8 +175,9 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
               className={cn(
                 "relative z-10 size-14 sm:size-16 rounded-2xl border text-center text-[22px] sm:text-[26px] font-bold outline-none transition-all appearance-none disabled:opacity-60",
                 theme === "dark"
-                  ? "border-white/25 bg-white/[0.04] text-white focus:border-transparent"
-                  : "border-[#cbd5e1] bg-transparent text-slate-900 focus:border-transparent"
+                  ? "bg-white/[0.04] text-white focus:border-transparent"
+                  : "bg-transparent text-slate-900 focus:border-transparent",
+                shake ? "border-red-500/70" : theme === "dark" ? "border-white/25" : "border-[#cbd5e1]"
               )}
             />
             {/* Marco animado: se "dibuja" solo cuando el casillero tiene un
