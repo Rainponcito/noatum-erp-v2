@@ -322,8 +322,12 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
         </p>
       </div>
 
-      {/* Tabs horizontales — solo mobile/tablet, donde un nav vertical no entra cómodo */}
-      <div className="flex gap-2 overflow-x-auto rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg md:hidden">
+      {/* Tabs en grilla — solo mobile/tablet, donde un nav vertical no entra
+          cómodo. Antes era una fila que scrolleaba hacia el costado (con
+          "Cuentas" y "Menú" cortados fuera de la pantalla, invisibles hasta
+          deslizar) — con 4-5 pestañas entran todas de una en 2 columnas,
+          sin nada escondido ni gesto extra que adivinar. */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg md:hidden">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.key;
@@ -332,10 +336,15 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 px-3 text-xs font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer min-w-max ${active ? 'border-blue-500 bg-blue-500/10 text-blue-700 shadow-sm shadow-blue-500/10 dark:text-blue-300' : 'border-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-950'}`}
+              className={`relative flex h-11 items-center justify-center gap-2 rounded-xl border-2 px-3 text-xs font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer ${active ? 'border-blue-500 bg-blue-500/10 text-blue-700 shadow-sm shadow-blue-500/10 dark:text-blue-300' : 'border-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-950'}`}
             >
               <Icon size={15} />
               {tab.label}
+              {tab.key === 'sesiones' && otherSessionsCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-blue-500 px-1 text-[9px] font-black text-white">
+                  {otherSessionsCount + 1}
+                </span>
+              )}
             </button>
           );
         })}
