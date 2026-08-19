@@ -11,6 +11,7 @@ import MapaBodegaView from '@/components/business/MapaBodegaView';
 import CargaDescargaView from '@/components/business/CargaDescargaView';
 import RankingView from '@/components/business/RankingView';
 import CamionesTurnoView from '@/components/business/CamionesTurnoView';
+import TorreControlView from '@/components/business/TorreControlView';
 import HistorialActividadView from '@/components/business/HistorialActividadView';
 import AdminView from '@/components/business/AdminView';
 import PerfilView from '@/components/business/PerfilView';
@@ -250,6 +251,9 @@ function AppContent({
 
     case 'camiones':
       return <CamionesTurnoView showToast={showToast} />;
+
+    case 'torre-control':
+      return <TorreControlView statuses={statuses} movimientos={movimientos} onExit={() => handleBottomNavChange('dashboard')} />;
 
     case 'historial-actividad':
       return <HistorialActividadView showToast={showToast} activitySignal={activitySignal} />;

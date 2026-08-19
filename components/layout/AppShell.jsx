@@ -111,6 +111,14 @@ export default function AppShell({
     return () => document.documentElement.removeEventListener('touchstart', noop);
   }, []);
 
+  // Torre de Control es una pantalla pensada para quedar colgada en un
+  // monitor de la bodega, no para navegar — el Sidebar/Header/BottomNav
+  // (y el margen/padding que le reservan al contenido) solo restarían
+  // espacio útil en una pantalla que nadie va a tocar. "Sin chrome" acá
+  // significa literal: nada de la app alrededor, todo el viewport para
+  // el propio contenido de la vista.
+  const isTorreControl = view === 'torre-control';
+
   // pb-24 en mobile deja espacio para el BottomNavBar fijo (ver
   // bottom-nav-bar.tsx) — en desktop antes era md:pb-0 porque no hay nav
   // bar, pero el botón/píldora del Asistente IA también es `fixed
@@ -122,36 +130,44 @@ export default function AppShell({
   // al final del scroll. Mismo criterio que mobile, ahora también en
   // desktop/tablet.
   return (
-    <div className={`app-shell relative min-h-screen w-full overflow-x-hidden font-sans pb-24 transition-colors duration-75 ${
-      theme === 'dark' 
-        ? 'theme-dark bg-slate-950 text-slate-100' 
+    <div className={`app-shell relative min-h-screen w-full overflow-x-hidden font-sans transition-colors duration-75 ${isTorreControl ? '' : 'pb-24'} ${
+      theme === 'dark'
+        ? 'theme-dark bg-slate-950 text-slate-100'
         : 'theme-light bg-slate-50 text-slate-900'
     }`}>
-      <Sidebar
-        view={view} 
-        onNavigate={handleBottomNavChange} 
-        collapsed={sidebarCollapsed} 
-        onToggle={toggleSidebar} 
-        user={user} 
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onLogout={handleLogout}
-        onUpdateUser={onUpdateUser}
-      />
-      <Header
-        saving={saving}
-        online={online}
-        realtimeStatus={realtimeStatus}
-        user={user}
-        onLogout={handleLogout}
-        onUpdateUser={onUpdateUser}
-        view={view}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        sidebarCollapsed={sidebarCollapsed}
-        onNavigate={handleBottomNavChange}
-      />
-      
+      {!isTorreControl && (
+        <>
+          <Sidebar
+            view={view}
+            onNavigate={handleBottomNavChange}
+            collapsed={sidebarCollapsed}
+            onToggle={toggleSidebar}
+            user={user}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onLogout={handleLogout}
+            onUpdateUser={onUpdateUser}
+          />
+          <Header
+            saving={saving}
+            online={online}
+            realtimeStatus={realtimeStatus}
+            user={user}
+            onLogout={handleLogout}
+            onUpdateUser={onUpdateUser}
+            view={view}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            sidebarCollapsed={sidebarCollapsed}
+            onNavigate={handleBottomNavChange}
+          />
+        </>
+      )}
+
+      {isTorreControl ? (
+        <main className="relative">{children}</main>
+      ) : (
+      <>
       {/* Transición de margen ultra-rápida. Padding lateral más chico en
           mobile (px-2.5) que en desktop (md:px-4) — en una pantalla
           angosta ese margen se sentía como espacio desperdiciado a los
@@ -214,6 +230,8 @@ export default function AppShell({
           onChange={handleBottomNavChange}
           badges={navBadges}
         />
+      )}
+      </>
       )}
 
       {toast && (
