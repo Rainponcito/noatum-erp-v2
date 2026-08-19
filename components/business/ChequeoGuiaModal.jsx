@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   FileText, File, Loader2, ClipboardCheck, X, ChevronLeft, ChevronRight, ZoomIn, Plus, Trash2,
   Hash, Truck, Tag, Building2, MapPin, CalendarCheck, CalendarClock, ClipboardList, Package,
-  MessageSquare, CheckCircle2, AlertCircle, Camera,
+  MessageSquare, CheckCircle2, AlertCircle, Camera, ScanLine,
 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -47,6 +47,86 @@ function DatoDisplay({ label, value, icon: Icon }) {
         {label}
       </p>
       <p className={value ? 'font-semibold text-slate-700 dark:text-slate-300' : 'font-medium italic text-slate-400 dark:text-slate-600'}>{value || 'Sin dato'}</p>
+    </div>
+  );
+}
+
+function normalizaPatente(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+// "La cámara no miente": lee la patente/identificación del camión desde
+// una foto (visión, ver /api/ia/leer-patente) y la compara contra lo que
+// ya está tipeado en el campo Camión — para atajar un error de tipeo
+// ANTES de que quede guardado, no seis meses después. El mismo tipo de
+// dato sucio ("CHOCO-KF-BK:60-/" y similares) que costó una sesión
+// entera desenredar a mano en el histórico de Camiones por Turno.
+function PatenteScanner({ valorActual, onUsarValor, showToast }) {
+  const inputRef = useRef(null);
+  const [estado, setEstado] = useState('idle'); // idle | cargando | listo
+  const [resultado, setResultado] = useState(null);
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // permite volver a elegir el mismo archivo después
+    if (!file) return;
+    setEstado('cargando');
+    setResultado(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/ia/leer-patente', { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'No se pudo leer la foto.');
+      setResultado(data);
+      setEstado('listo');
+    } catch (err) {
+      setEstado('idle');
+      showToast?.(err.message, 'error');
+    }
+  };
+
+  const coincide = resultado?.legible && normalizaPatente(resultado.patente) === normalizaPatente(valorActual);
+
+  return (
+    <div className="sm:col-span-2 space-y-2">
+      <input ref={inputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFile} />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={estado === 'cargando'}
+        className="inline-flex items-center gap-1.5 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/60 dark:hover:bg-blue-500/5 cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {estado === 'cargando' ? <Loader2 size={13} className="animate-spin" /> : <ScanLine size={13} />}
+        {estado === 'cargando' ? 'Leyendo la foto…' : 'Leer patente de una foto'}
+      </button>
+
+      {estado === 'listo' && resultado && (
+        !resultado.legible ? (
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+            <AlertCircle size={13} /> No se pudo leer una patente clara en esa foto — probá con más luz o más cerca.
+          </p>
+        ) : coincide ? (
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 size={13} /> Coincide con la foto: {resultado.patente}
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-600/60 bg-amber-50/70 dark:bg-amber-500/5 px-2.5 py-2 text-xs">
+            <AlertCircle size={13} className="shrink-0 text-amber-600 dark:text-amber-400" />
+            <span className="text-slate-700 dark:text-slate-300">
+              La foto dice <b className="font-mono">{resultado.patente}</b>
+              {valorActual ? <> pero acá hay <b className="font-mono">{valorActual}</b></> : ' y el campo está vacío'}.
+            </span>
+            <button
+              type="button"
+              onClick={() => { onUsarValor(resultado.patente); setEstado('idle'); setResultado(null); }}
+              className="ml-auto shrink-0 rounded-md bg-amber-500 px-2 py-1 text-[11px] font-bold text-white hover:bg-amber-600 cursor-pointer"
+            >
+              Usar {resultado.patente}
+            </button>
+          </div>
+        )
+      )}
     </div>
   );
 }
@@ -297,6 +377,7 @@ export default function ChequeoGuiaModal({ guiaId, user, showToast, onClose, onC
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40 p-3.5">
                     <DatoField icon={Hash} highlight={!guia.numero_guia} label="N° de guía" defaultValue={guia.numero_guia} onSave={(v) => handleUpdateDato('numeroGuia', v)} placeholder="Ej. 45876" />
                     <DatoField icon={Truck} highlight={!guia.camion} label="Camión" defaultValue={guia.camion} onSave={(v) => handleUpdateDato('camion', v)} placeholder="Patente o identificación" />
+                    <PatenteScanner valorActual={guia.camion} onUsarValor={(v) => handleUpdateDato('camion', v)} showToast={showToast} />
                     <DatoField icon={FileText} label="OC" defaultValue={guia.oc} onSave={(v) => handleUpdateDato('oc', v)} placeholder="Opcional" />
                     <DatoField icon={Tag} label="N° de parte / TAG" defaultValue={guia.numero_parte} onSave={(v) => handleUpdateDato('numeroParte', v)} placeholder="Opcional" />
                     <DatoField icon={Building2} label="Proveedor" defaultValue={guia.proveedor} onSave={(v) => handleUpdateDato('proveedor', v)} placeholder="Opcional" />
