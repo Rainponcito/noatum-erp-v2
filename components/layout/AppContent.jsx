@@ -247,7 +247,7 @@ function AppContent({
       return <CargaDescargaView showToast={showToast} />;
 
     case 'ranking':
-      return <RankingView user={user} activitySignal={activitySignal} showToast={showToast} />;
+      return <RankingView showToast={showToast} />;
 
     case 'camiones':
       return <CamionesTurnoView showToast={showToast} />;

@@ -6,7 +6,7 @@ import { getHistoricoMensual } from '../../historico-mensual/route';
 import { buildRankingWorkbook } from '@/lib/excel/rankingReporteExcel';
 import { nowChile } from '@/lib/helpers';
 
-// Reporte Excel de Avance por Turno — mismos números que ve la pantalla
+// Reporte Excel de Histórico de Turnos — mismos números que ve la pantalla
 // (reutiliza computeRanking/getHistoricoMensual, nunca recalcula aparte).
 // La construcción del archivo en sí (logo, colores, tablas, dataBars)
 // vive en lib/excel/rankingReporteExcel.js como función pura, para poder
@@ -39,7 +39,7 @@ export async function GET(req) {
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
-    const filename = `avance-por-turno_${period}_${ranking.hasta}.xlsx`;
+    const filename = `historico-de-turnos_${period}_${ranking.hasta}.xlsx`;
     return new Response(buffer, {
       status: 200,
       headers: {
@@ -48,6 +48,6 @@ export async function GET(req) {
       },
     });
   } catch (err) {
-    return serverError(err, 'No se pudo generar el Excel de avance por turno.');
+    return serverError(err, 'No se pudo generar el Excel del histórico de turnos.');
   }
 }
