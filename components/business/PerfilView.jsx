@@ -322,32 +322,42 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
         </p>
       </div>
 
-      {/* Tabs en grilla — solo mobile/tablet, donde un nav vertical no entra
-          cómodo. Antes era una fila que scrolleaba hacia el costado (con
-          "Cuentas" y "Menú" cortados fuera de la pantalla, invisibles hasta
-          deslizar) — con 4-5 pestañas entran todas de una en 2 columnas,
-          sin nada escondido ni gesto extra que adivinar. */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg md:hidden">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`relative flex h-11 items-center justify-center gap-2 rounded-xl border-2 px-3 text-xs font-extrabold uppercase tracking-wider transition-all duration-200 cursor-pointer ${active ? 'border-blue-500 bg-blue-500/10 text-blue-700 shadow-sm shadow-blue-500/10 dark:text-blue-300' : 'border-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-950'}`}
-            >
-              <Icon size={15} />
-              {tab.label}
-              {tab.key === 'sesiones' && otherSessionsCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-blue-500 px-1 text-[9px] font-black text-white">
-                  {otherSessionsCount + 1}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* Tabs mobile: fila de burbujas de ícono (SIEMPRE entran todas en
+          una sola línea, sin scroll ni corte — "flex-1" reparte el ancho
+          disponible entre ellas en vez de dejarlas a su ancho natural) más
+          el nombre completo de la pestaña activa arriba, que hace un
+          crossfade propio cada vez que cambia (misma animación que ya usan
+          los paneles de abajo, tab-transition-panel). Antes era o una fila
+          que había que deslizar hacia el costado (con pestañas cortadas
+          fuera de la pantalla) o una grilla de botones con texto — esto no
+          esconde nada ni necesita texto adentro de cada botón para caber. */}
+      <div className="space-y-2.5 md:hidden">
+        <p key={activeTab} className="tab-transition-panel px-1 text-[11px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">
+          {tabs.find((t) => t.key === activeTab)?.label}
+        </p>
+        <div className="flex items-center gap-1.5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-1.5 shadow-lg">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                aria-label={tab.label}
+                title={tab.label}
+                className={`relative flex h-11 flex-1 items-center justify-center rounded-xl transition-all duration-300 cursor-pointer ${active ? 'scale-[1.04] bg-blue-500 text-white shadow-md shadow-blue-500/35' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-950'}`}
+              >
+                <Icon size={18} strokeWidth={active ? 2.25 : 1.85} />
+                {tab.key === 'sesiones' && otherSessionsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white ring-2 ring-white dark:ring-slate-900">
+                    {otherSessionsCount + 1}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[220px_1fr] md:items-start">
