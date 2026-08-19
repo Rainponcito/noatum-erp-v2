@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { PAINT_PALETTE } from '@/lib/constants';
+import { registrarAuditoria } from '@/lib/server/auditoria';
 
 const VALID_COLORS = new Set(PAINT_PALETTE.map((c) => c.key));
 
@@ -24,6 +25,13 @@ export async function PATCH(req) {
       .update({ paintColor: color })
       .in('id', ids);
     if (error) throw new Error(error.message);
+
+    // Mismo motivo que /api/items/paint: sin esto, un color que
+    // desaparece no tiene forma de rastrearse después.
+    const usuario = auth.user.name || auth.user.username;
+    const accion = color === null ? 'Quitó el color de movimientos' : 'Pintó movimientos';
+    await registrarAuditoria(auth.supabase, usuario, accion, `${ids.length} movimiento(s): ${ids.join(', ')}${color ? ` · color: ${color}` : ''}`).catch(() => {});
+
     return NextResponse.json({ success: true });
   } catch (err) {
     return serverError(err, 'No se pudo actualizar el color.');

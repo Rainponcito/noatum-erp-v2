@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { PAINT_PALETTE } from '@/lib/constants';
+import { registrarAuditoria } from '@/lib/server/auditoria';
 
 const VALID_COLORS = new Set(PAINT_PALETTE.map((c) => c.key));
 
@@ -27,6 +28,15 @@ export async function PATCH(req) {
       .update({ paintColor: color })
       .in('id', ids);
     if (error) throw new Error(error.message);
+
+    // Antes esta acción no quedaba en ningún lado — si un color pintado
+    // desaparecía, no había forma de saber quién lo sacó ni cuándo. Se
+    // registra en Auditoría (mismo criterio que ajustar stock/editar
+    // movimiento) para que esa pregunta sí se pueda responder después.
+    const usuario = auth.user.name || auth.user.username;
+    const accion = color === null ? 'Quitó el color de materiales' : 'Pintó materiales';
+    await registrarAuditoria(auth.supabase, usuario, accion, `${ids.length} material(es): ${ids.join(', ')}${color ? ` · color: ${color}` : ''}`).catch(() => {});
+
     return NextResponse.json({ success: true });
   } catch (err) {
     return serverError(err, 'No se pudo actualizar el color.');
