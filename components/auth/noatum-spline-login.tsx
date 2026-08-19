@@ -469,12 +469,12 @@ export function NoatumSplineLogin({
             </span>
           </div>
 
-          {/* Panel vivo en mobile: mismo componente que el panel izquierdo
-              de desktop (ver EstadoBodegaPanel.tsx), acá con el tema real
-              de la pantalla (claro/oscuro) en vez del oscuro fijo. */}
-          <div className="lg:hidden w-full max-w-[520px] mb-4 sm:mb-6 login-rise" style={{ "--rise-delay": "20ms" } as React.CSSProperties}>
-            <EstadoBodegaPanel theme={theme} />
-          </div>
+          {/* El panel vivo (EstadoBodegaPanel) queda solo para desktop: en
+              mobile, con el modo "Crear cuenta" (más campos) de por medio,
+              esa tarjeta extra empujaba el resto del formulario y el
+              enlace de "Crear cuenta" quedaba fuera de la pantalla sin
+              scroll. La franja horaria sigue notándose en mobile igual,
+              vía el resplandor de atrás del logo de arriba. */}
 
           {/* Contenido del login: mismo blanco que el panel, solo limita el ancho.
               py-12 fijo era pensado para desktop (donde sobra alto); en el

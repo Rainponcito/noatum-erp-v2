@@ -8,6 +8,7 @@ type EstadoBodega = {
   turno: {
     A: { enTurno: boolean; dia?: number; deDias?: number; diasParaVolver?: number }
     B: { enTurno: boolean; dia?: number; deDias?: number; diasParaVolver?: number }
+    activo: "A" | "B"
   } | null
   hoy: { recepciones: number; despachos: number; movimientos: number } | null
 }
@@ -54,7 +55,11 @@ export function EstadoBodegaPanel({ className, theme = "dark" }: { className?: s
   }, [])
 
   if (!estado?.turno) return null
-  const turnoEnTerreno = estado.turno.A.enTurno ? "A" : "B"
+  // En los 2 días de entrega compartida (el día 8 de un turno = día 1 del
+  // otro) estadoDeCuadrilla marca a AMBOS como "en terreno" — `activo` ya
+  // viene resuelto por hora desde el servidor (turnoDeEvento), no hay que
+  // volver a adivinar acá cuál de los dos es.
+  const turnoEnTerreno = estado.turno.activo
   const estadoTurno = estado.turno[turnoEnTerreno]
 
   const dark = theme === "dark"
