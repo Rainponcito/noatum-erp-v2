@@ -15,13 +15,40 @@ import {
   BarChart3,
   UserRound,
   UserPlus,
-  Mail
+  Mail,
+  Check
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { ForgotPasswordModal } from "./forgot-password-modal"
 import { OtpStep } from "./OtpStep"
+import { EstadoBodegaPanel } from "./EstadoBodegaPanel"
 import { authService } from "@/lib/services/authService"
+
+type Franja = "amanecer" | "dia" | "atardecer" | "noche"
+
+// Degradado de fondo del panel izquierdo según la hora real en Chile —
+// el mismo panel se ve distinto si alguien entra a las 7am que a las
+// 11pm, en vez de mostrar siempre el mismo azul de noche fijo. Todos los
+// tonos se mantienen oscuros y cierran en el mismo negro-azulado
+// (#040e1c, donde se funde con la foto de la bodega) para no perder el
+// aire corporativo — solo cambia el tono de arriba.
+const FRANJA_GRADIENT: Record<Franja, string> = {
+  amanecer: "from-[#3d2c4a] via-[#1c2140] to-[#040e1c]",
+  dia: "from-[#0b3a63] via-[#082846] to-[#040e1c]",
+  atardecer: "from-[#4a2c38] via-[#241732] to-[#040e1c]",
+  noche: "from-[#091b35] via-[#051122] to-[#040e1c]",
+}
+
+function franjaHoraria(): Franja {
+  const hora = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Santiago", hour: "2-digit", hour12: false }).format(new Date())
+  )
+  if (hora >= 6 && hora < 9) return "amanecer"
+  if (hora >= 9 && hora < 18) return "dia"
+  if (hora >= 18 && hora < 21) return "atardecer"
+  return "noche"
+}
 
 type NoatumSplineLoginProps = {
   onLogin: (user: any) => void
@@ -49,8 +76,19 @@ export function NoatumSplineLogin({
 
   // UI states
   const [loading, setLoading] = useState(false)
+  const [success, setSuccess] = useState(false)
   const [error, setError] = useState("")
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false)
+
+  // Se calcula en un efecto (no en el render inicial) para que el HTML
+  // que manda el servidor y el que arma el navegador al hidratar
+  // coincidan siempre — la hora "ahora" nunca es exactamente la misma en
+  // los dos lados. "noche" queda de arranque porque es el degradado
+  // original que ya tenía este panel.
+  const [franja, setFranja] = useState<Franja>("noche")
+  useEffect(() => {
+    setFranja(franjaHoraria())
+  }, [])
 
   // Paso 2 del login (verificación por correo) — null mientras se
   // muestra el formulario de usuario/contraseña normal; se llena con el
@@ -161,6 +199,8 @@ export function NoatumSplineLogin({
     setLoading(true)
 
     try {
+      let next: { otp: { token: string; emailMasked: string } } | { user: any }
+
       if (isSignUp) {
         const res = await fetch("/api/auth/register", {
           method: "POST",
@@ -178,7 +218,7 @@ export function NoatumSplineLogin({
         }
         // Mismo segundo paso que el login: confirma que la cuenta
         // recién creada es dueña del correo antes de dejarla entrar.
-        setOtpData({ token: data.token, emailMasked: data.emailMasked })
+        next = { otp: { token: data.token, emailMasked: data.emailMasked } }
       } else {
         // Pasa SIEMPRE por authService.login(): es el único camino que
         // sabe cachear el hash offline tras un login online exitoso, y
@@ -187,16 +227,24 @@ export function NoatumSplineLogin({
         // Un fetch directo acá (como había antes) nunca activa ninguna
         // de las 2 cosas.
         const data = await authService.login(username.toLowerCase().trim(), password)
-        if (data.requiresOtp) {
-          setOtpData({ token: data.token, emailMasked: data.emailMasked })
-        } else {
-          window.setTimeout(() => onLogin(data.user), 500)
-        }
+        next = data.requiresOtp ? { otp: { token: data.token, emailMasked: data.emailMasked } } : { user: data.user }
       }
+
+      // Antes de cambiar de pantalla, el botón muestra un check en vez
+      // de saltar directo — la contraseña quedó validada, y sin esto no
+      // había ninguna señal visible de que el paso 1 salió bien antes de
+      // que apareciera la pantalla de OTP o se cerrara el login.
+      setLoading(false)
+      setSuccess(true)
+      await new Promise((resolve) => window.setTimeout(resolve, 450))
+
+      if ("otp" in next) setOtpData(next.otp)
+      else onLogin(next.user)
     } catch (err: any) {
       setError(err.message || "Ocurrió un error inesperado")
     } finally {
       setLoading(false)
+      setSuccess(false)
     }
   }, [isSignUp, username, password, name, email, rememberMe, onLogin])
 
@@ -272,7 +320,10 @@ export function NoatumSplineLogin({
             palabras sueltas — por debajo de 1024px se usa el layout de una
             sola columna (igual que móvil), que ya es legible en cualquier
             ancho angosto. */}
-        <div className="hidden lg:flex lg:w-[41%] flex-col justify-between p-12 bg-gradient-to-b from-[#091b35] via-[#051122] to-[#040e1c] relative overflow-hidden border-r border-white/5 shrink-0">
+        <div className={cn(
+          "hidden lg:flex lg:w-[41%] flex-col justify-between p-12 bg-gradient-to-b relative overflow-hidden border-r border-white/5 shrink-0 transition-[background] duration-1000",
+          FRANJA_GRADIENT[franja]
+        )}>
 
           {/* Fotografía de la bodega real de Noatum: warehouse-bodega.jpg es
               un recorte permanente de warehouse.jpg (35%-58% de su alto)
@@ -299,7 +350,7 @@ export function NoatumSplineLogin({
               fondo blanco sólido pegado) — va directo sobre el gradiente
               oscuro del panel, sin placa blanca, acompañado del nombre en
               texto blanco. */}
-          <div className="relative z-10 select-none mb-12 w-fit mx-auto flex items-center gap-4">
+          <div className="relative z-10 select-none mb-12 w-fit mx-auto flex items-center gap-4 login-rise" style={{ "--rise-delay": "0ms" } as React.CSSProperties}>
             <img
               src="/noatum-sidebar-logo.png"
               alt=""
@@ -310,29 +361,31 @@ export function NoatumSplineLogin({
             </span>
           </div>
 
-          {/* Contenido con aire e intervalos amplios de separación */}
+          {/* Contenido con aire e intervalos amplios de separación. Cada
+              bloque entra escalonado (login-rise + --rise-delay), en vez
+              de aparecer todo junto de golpe al cargar la pantalla. */}
           <div className="relative z-10 my-auto py-6 flex flex-col gap-10">
-            
+
             {/* Badge Pequeño */}
-            <div>
+            <div className="login-rise" style={{ "--rise-delay": "80ms" } as React.CSSProperties}>
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded bg-[#0f2547] border border-blue-900/40 text-[#38bdf8] text-[11px] font-semibold tracking-wider uppercase">
                 ERP Inteligente
               </span>
             </div>
-            
+
             {/* Título: Peso mediano elegante y mayor interlineado */}
-            <h2 className="text-3xl lg:text-[42px] xl:text-[46px] font-semibold text-white tracking-tight leading-[1.2]">
+            <h2 className="text-3xl lg:text-[42px] xl:text-[46px] font-semibold text-white tracking-tight leading-[1.2] login-rise" style={{ "--rise-delay": "150ms" } as React.CSSProperties}>
               Gestión logística<br />
               sin límites
             </h2>
-            
+
             {/* Subtítulo: Gris claro, mejor ancho de lectura */}
-            <p className="text-slate-350 text-[15px] font-normal leading-relaxed max-w-[340px]">
+            <p className="text-slate-350 text-[15px] font-normal leading-relaxed max-w-[340px] login-rise" style={{ "--rise-delay": "220ms" } as React.CSSProperties}>
               Control total de tus operaciones, trazabilidad completa y decisiones basadas en datos en tiempo real.
             </p>
-            
+
             {/* Lista de Beneficios: Iconos con tamaño 18px y stroke 1.75 */}
-            <ul className="space-y-5">
+            <ul className="space-y-5 login-rise" style={{ "--rise-delay": "290ms" } as React.CSSProperties}>
               {[
                 { icon: Gauge, text: "Dashboard en tiempo real" },
                 { icon: Activity, text: "Trazabilidad completa" },
@@ -348,8 +401,16 @@ export function NoatumSplineLogin({
             </ul>
           </div>
 
+          {/* Panel vivo: reemplaza la sección de "beneficios genéricos" por
+              un vistazo real a la bodega funcionando ahora mismo (ver
+              EstadoBodegaPanel.tsx) — se queda oculto solo si el endpoint
+              público todavía no respondió o falló. */}
+          <div className="relative z-10 w-full login-rise" style={{ "--rise-delay": "340ms" } as React.CSSProperties}>
+            <EstadoBodegaPanel className="max-w-[320px]" />
+          </div>
+
           {/* Tarjeta de seguridad: Menos alto, más ancho y glass sutil */}
-          <div className="relative z-10 w-full mt-auto pt-6">
+          <div className="relative z-10 w-full mt-auto pt-6 login-rise" style={{ "--rise-delay": "380ms" } as React.CSSProperties}>
             <div className="p-5 rounded-2xl bg-white/[0.06] border border-white/10 shadow-lg max-w-[280px]">
               <div className="flex items-start gap-3">
                 <div className="p-2 rounded-xl bg-blue-500/10 text-sky-455 shrink-0">
@@ -447,7 +508,7 @@ export function NoatumSplineLogin({
               <>
 
             {/* Header del Login */}
-            <div className="mb-5 sm:mb-8 lg:pr-12">
+            <div className="mb-5 sm:mb-8 lg:pr-12 login-rise" style={{ "--rise-delay": "60ms" } as React.CSSProperties}>
               <h1 className={cn(
                 "text-[26px] sm:text-[32px] font-semibold tracking-tight leading-none",
                 theme === "dark" ? "text-white" : "text-[#0f172a]"
@@ -470,7 +531,7 @@ export function NoatumSplineLogin({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6 login-rise" style={{ "--rise-delay": "130ms" } as React.CSSProperties}>
 
               {/* Nombre completo: solo en modo de creación de cuenta */}
               {isSignUp && (
@@ -490,8 +551,8 @@ export function NoatumSplineLogin({
                       className={cn(
                         "h-[52px] sm:h-[56px] w-full rounded-xl border pl-11 pr-4 text-[16px] outline-none transition-all",
                         theme === "dark"
-                          ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-600"
-                          : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-400"
+                          ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/30 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.12)] placeholder:text-slate-600"
+                          : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/25 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.08)] placeholder:text-slate-400"
                       )}
                       required
                     />
@@ -520,8 +581,8 @@ export function NoatumSplineLogin({
                       className={cn(
                         "h-[52px] sm:h-[56px] w-full rounded-xl border pl-11 pr-4 text-[16px] outline-none transition-all",
                         theme === "dark"
-                          ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-600"
-                          : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-400"
+                          ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/30 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.12)] placeholder:text-slate-600"
+                          : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/25 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.08)] placeholder:text-slate-400"
                       )}
                       required
                     />
@@ -550,8 +611,8 @@ export function NoatumSplineLogin({
                       className={cn(
                         "h-[52px] sm:h-[56px] w-full rounded-xl border pl-11 pr-4 text-[16px] outline-none transition-all",
                         theme === "dark"
-                          ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-600"
-                          : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-400"
+                          ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/30 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.12)] placeholder:text-slate-600"
+                          : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/25 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.08)] placeholder:text-slate-400"
                       )}
                       required
                     />
@@ -576,8 +637,8 @@ export function NoatumSplineLogin({
                     className={cn(
                       "h-[52px] sm:h-[56px] w-full rounded-xl border pl-11 pr-12 text-[16px] outline-none transition-all",
                       theme === "dark"
-                        ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-600"
-                        : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-1 focus:ring-[#005495]/20 placeholder:text-slate-400"
+                        ? "border-white/10 bg-[#0e1828] text-white focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/30 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.12)] placeholder:text-slate-600"
+                        : "border-[#cbd5e1] bg-white text-slate-900 focus:border-[#005495] focus:ring-2 focus:ring-[#005495]/25 focus:shadow-[0_0_0_4px_rgba(0,84,149,0.08)] placeholder:text-slate-400"
                     )}
                     required
                   />
@@ -632,10 +693,17 @@ export function NoatumSplineLogin({
               {/* Botón Ingresar / Crear cuenta */}
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full h-[52px] sm:h-[56px] rounded-xl bg-gradient-to-r from-[#005495] via-[#0875b8] to-[#005495] hover:brightness-110 text-[16px] font-semibold text-white shadow-sm hover:shadow active:scale-[0.98] transition-all duration-200 disabled:cursor-wait disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2"
+                disabled={loading || success}
+                className={cn(
+                  "w-full h-[52px] sm:h-[56px] rounded-xl text-[16px] font-semibold text-white shadow-sm hover:shadow active:scale-[0.98] transition-all duration-200 disabled:cursor-wait cursor-pointer flex items-center justify-center gap-2",
+                  success
+                    ? "bg-emerald-500"
+                    : "bg-gradient-to-r from-[#005495] via-[#0875b8] to-[#005495] hover:brightness-110 disabled:opacity-60"
+                )}
               >
-                {loading ? (
+                {success ? (
+                  <Check className="size-[18px] animate-scale-in" strokeWidth={2.5} />
+                ) : loading ? (
                   <Loader2 className="size-[18px] animate-spin" />
                 ) : isSignUp ? (
                   <>

@@ -491,6 +491,18 @@ main:has(.dashboard-container-root) div.mx-auto {
   animation: otp-shake-bad 0.4s ease;
 }
 
+/* Coreografía de entrada del login (noatum-spline-login.tsx): cada
+   bloque (logo, badge, título, subtítulo, panel vivo, formulario...)
+   entra con --rise-delay propio en vez de aparecer todo junto. */
+@keyframes login-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.login-rise {
+  animation: login-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
 /* Color de identificación personalizado (Personalización del Perfil).
    Los 5 presets con nombre (Azul operativo, etc.) usan utilidades Tailwind
    fijas — pero un color elegido libremente por la persona (picker nativo o
