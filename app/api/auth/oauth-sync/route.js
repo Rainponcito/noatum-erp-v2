@@ -6,7 +6,7 @@ import { touchKnownSession } from '@/lib/auth/multiSession';
 import { cookies } from 'next/headers';
 import { serverError } from '@/lib/apiError';
 import { ROLES } from '@/lib/permissions';
-import { notifyAdminsOfNewAccount } from '@/lib/server/notificarCuentaNueva';
+import { notifySoporteOfNewAccount } from '@/lib/server/notificarCuentaNueva';
 
 // Contraparte servidor del login con Google: el navegador ya completó el
 // login OAuth contra Supabase Auth (flujo implícito, ver
@@ -64,7 +64,7 @@ export async function POST(req) {
       if (insertError) throw insertError;
       user = newUser;
 
-      await notifyAdminsOfNewAccount(supabase, { name: newUser.name, username: newUser.username, email: newUser.email });
+      await notifySoporteOfNewAccount(supabase, { name: newUser.name, username: newUser.username, email: newUser.email });
     }
 
     const sessionToken = await createSignedSession({ username: user.username, request: req });

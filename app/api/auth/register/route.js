@@ -5,7 +5,7 @@ import { hashPassword } from '@/lib/auth/password';
 import { serverError } from '@/lib/apiError';
 import { generarCodigoOtp, generarTokenOtp, hashOtp, enmascararEmail } from '@/lib/auth/otp';
 import { enviarCorreoOtp } from '@/lib/email/mailer';
-import { notifyAdminsOfNewAccount } from '@/lib/server/notificarCuentaNueva';
+import { notifySoporteOfNewAccount } from '@/lib/server/notificarCuentaNueva';
 
 // Autoregistro público desde la pantalla de login. A propósito el rol NO
 // se toma nunca del cliente: cualquier visitante sin sesión podía antes
@@ -58,7 +58,7 @@ export async function POST(request) {
       .insert({ username: cleanUsername, name: cleanName, role, password: hashPassword(password), email: cleanEmail });
     if (insertError) throw insertError;
 
-    await notifyAdminsOfNewAccount(supabase, { name: cleanName, username: cleanUsername, email: cleanEmail });
+    await notifySoporteOfNewAccount(supabase, { name: cleanName, username: cleanUsername, email: cleanEmail });
 
     // Mismo segundo paso que el login (ver app/api/auth/login/route.js):
     // confirma que la cuenta realmente es dueña del correo antes de crear
