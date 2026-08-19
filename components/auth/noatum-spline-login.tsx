@@ -446,19 +446,34 @@ export function NoatumSplineLogin({
               como un sticker pegado sobre el fondo, no como marca de app.
               noatum-sidebar-logo.png es el símbolo solo, con transparencia
               real: va directo sobre el fondo, sin plato, acompañado del
-              nombre en texto (que sí se puede tintar según el tema). */}
-          <div className="lg:hidden flex items-center justify-center gap-3 w-full mb-4 sm:mb-8 shrink-0 select-none">
+              nombre en texto (que sí se puede tintar según el tema).
+              El resplandor de atrás usa el mismo color de FRANJA_GRADIENT
+              que el panel izquierdo de desktop — en mobile ese panel no
+              existe (lg:hidden), así que sin esto la hora del día no se
+              notaba nunca en un celular. */}
+          <div className="lg:hidden relative flex items-center justify-center gap-3 w-full mb-4 sm:mb-6 shrink-0 select-none">
+            <div className={cn(
+              "pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-[260px] h-[140px] rounded-full blur-3xl opacity-25 bg-gradient-to-r transition-[background] duration-1000",
+              FRANJA_GRADIENT[franja]
+            )} />
             <img
               src="/noatum-sidebar-logo.png"
               alt=""
-              className="h-12 sm:h-14 w-auto object-contain"
+              className="relative h-12 sm:h-14 w-auto object-contain"
             />
             <span className={cn(
-              "text-xl sm:text-2xl font-bold tracking-tight",
+              "relative text-xl sm:text-2xl font-bold tracking-tight",
               theme === "dark" ? "text-white" : "text-[#0f172a]"
             )}>
               noatum <span className={cn("font-medium", theme === "dark" ? "text-slate-400" : "text-slate-500")}>logistics</span>
             </span>
+          </div>
+
+          {/* Panel vivo en mobile: mismo componente que el panel izquierdo
+              de desktop (ver EstadoBodegaPanel.tsx), acá con el tema real
+              de la pantalla (claro/oscuro) en vez del oscuro fijo. */}
+          <div className="lg:hidden w-full max-w-[520px] mb-4 sm:mb-6 login-rise" style={{ "--rise-delay": "20ms" } as React.CSSProperties}>
+            <EstadoBodegaPanel theme={theme} />
           </div>
 
           {/* Contenido del login: mismo blanco que el panel, solo limita el ancho.
