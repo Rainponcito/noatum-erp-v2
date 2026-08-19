@@ -174,10 +174,18 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
               onKeyDown={(e) => handleKeyDown(i, e)}
               className={cn(
                 "relative z-10 size-14 sm:size-16 rounded-2xl border text-center text-[22px] sm:text-[26px] font-bold outline-none transition-all appearance-none disabled:opacity-60",
-                theme === "dark"
-                  ? "bg-white/[0.04] text-white focus:border-transparent"
-                  : "bg-transparent text-slate-900 focus:border-transparent",
-                shake ? "border-red-500/70" : theme === "dark" ? "border-white/25" : "border-[#cbd5e1]"
+                theme === "dark" ? "bg-white/[0.04] text-white" : "bg-transparent text-slate-900",
+                // Antes acá había focus:border-transparent: el casillero
+                // vacío recién enfocado (el primero, foco automático al
+                // entrar) se quedaba SIN borde — el trazo SVG de abajo solo
+                // se dibuja cuando ya hay un dígito, así que mientras tanto
+                // no había nada marcando el contorno. Ahora el foco resalta
+                // el borde en vez de esconderlo.
+                shake
+                  ? "border-red-500/70"
+                  : theme === "dark"
+                    ? "border-white/25 focus:border-sky-400/70"
+                    : "border-[#cbd5e1] focus:border-[#005495]/70"
               )}
             />
             {/* Marco animado: se "dibuja" solo cuando el casillero tiene un
