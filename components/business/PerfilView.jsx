@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown, Compass, Building2, CalendarClock } from 'lucide-react';
+import { User, Lock, Camera, Save, Key, Trash2, Users, LogIn, LogOut, Loader2, Palette, BadgeCheck, SlidersHorizontal, Monitor, Smartphone, MapPin, Clock, ShieldX, ShieldOff, ArrowUpDown, ArrowUp, ArrowDown, Compass, Building2, CalendarClock, Bell, BellOff, RotateCcw, PanelLeftClose } from 'lucide-react';
 import { ACCENT_OPTIONS, DEFAULT_PROFILE_PREFERENCES, PALETTE_COLORS, getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, isCustomAccent, saveProfilePreferences } from '@/lib/userPreferences';
+import { isPushSupported, getCurrentPushSubscription, subscribeToPush, unsubscribeFromPush } from '@/lib/push/subscribeClient';
 import { roleLabel, ROLES } from '@/lib/permissions';
 import { timeAgo, formatFechaHoraChile } from '@/lib/helpers';
 import AccesoTemporalCard from './AccesoTemporalCard';
@@ -16,6 +17,17 @@ const NAV_ITEMS = [
   { key: 'sesiones', label: 'Sesiones', icon: Monitor },
   { key: 'cuentas', label: 'Cuentas', icon: Users },
 ];
+
+// Interruptor tipo pastilla — puramente visual, el estado y el click
+// los maneja siempre el botón que lo envuelve (ver "Menú lateral al
+// abrir" y "Avisos push" en la pestaña Personalización).
+function ToggleSwitch({ checked }) {
+  return (
+    <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'}`}>
+      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
+    </span>
+  );
+}
 
 export default function PerfilView({ user, onUpdateUser, onLogout, showToast, onStartTour }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -42,6 +54,60 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
     setCellDensity(val);
     localStorage.setItem('noatum_cell_density', val);
     window.dispatchEvent(new Event('noatum_density_changed'));
+  };
+
+  // Avisos push: antes solo se podían activar desde "Guías a chequear"
+  // (mismo botón, mismo mecanismo — ver GuiasDespachoView.jsx), pero en
+  // realidad es un permiso a nivel dispositivo/cuenta que cubre TODO lo
+  // que la app manda por push (guías nuevas, solicitudes de acceso de
+  // Soporte, cuentas nuevas si corresponde) — tiene más sentido que se
+  // pueda prender/apagar desde Personalización, un solo lugar central.
+  const [pushActivo, setPushActivo] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => {
+    if (!isPushSupported()) return;
+    getCurrentPushSubscription().then((sub) => setPushActivo(!!sub)).catch(() => {});
+  }, []);
+  const handleTogglePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      if (pushActivo) {
+        await unsubscribeFromPush();
+        setPushActivo(false);
+        showToast?.('Avisos desactivados.');
+      } else {
+        await subscribeToPush();
+        setPushActivo(true);
+        showToast?.('Avisos activados: vas a recibir notificaciones de guías nuevas, solicitudes de Soporte y más.');
+      }
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  // Con qué estado del menú lateral arranca la próxima vez que se abra
+  // la app en este dispositivo — mismo localStorage que ya lee page.js
+  // al montar (noatum_sidebar_collapsed), solo que antes no había forma
+  // de fijarlo de entrada: había que colapsar el menú a mano cada vez
+  // que se abría una sesión nueva en un equipo.
+  const [collapseSidebarByDefault, setCollapseSidebarByDefault] = useState(false);
+  useEffect(() => {
+    setCollapseSidebarByDefault(localStorage.getItem('noatum_sidebar_collapsed') === 'true');
+  }, []);
+  const toggleCollapseSidebarByDefault = () => {
+    const next = !collapseSidebarByDefault;
+    setCollapseSidebarByDefault(next);
+    localStorage.setItem('noatum_sidebar_collapsed', String(next));
+  };
+
+  const handleResetPreferences = () => {
+    if (!window.confirm('¿Restablecer color, avatar y firma a los valores por defecto?')) return;
+    setPreferences(DEFAULT_PROFILE_PREFERENCES);
+    saveProfilePreferences(user?.username, DEFAULT_PROFILE_PREFERENCES);
+    showToast?.('Personalización restablecida.');
   };
 
   const [knownAccounts, setKnownAccounts] = useState([]);
@@ -658,18 +724,21 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                     </select>
                   </label>
 
-                  <label className="block">
-                    <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Densidad preferida</span>
-                    <select
-                      value={preferences.density}
-                      onChange={(e) => updatePreference('density', e.target.value)}
-                      className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500/60"
+                  <div className="block">
+                    <span className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Menú lateral al abrir</span>
+                    <button
+                      type="button"
+                      onClick={toggleCollapseSidebarByDefault}
+                      title="Se aplica la próxima vez que abras la app en este dispositivo"
+                      className="flex h-10 w-full items-center justify-between rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none transition hover:border-blue-500/40 cursor-pointer"
                     >
-                      <option value="comfortable">Cómoda</option>
-                      <option value="compact">Compacta</option>
-                      <option value="focus">Enfoque</option>
-                    </select>
-                  </label>
+                      <span className="flex items-center gap-1.5">
+                        <PanelLeftClose size={14} className="text-slate-400" />
+                        {collapseSidebarByDefault ? 'Colapsado' : 'Expandido'}
+                      </span>
+                      <ToggleSwitch checked={collapseSidebarByDefault} />
+                    </button>
+                  </div>
                 </div>
 
                 <label className="block">
@@ -696,6 +765,49 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                     className="h-10 w-full rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-blue-500/60 placeholder:text-slate-400 dark:placeholder:text-slate-600"
                   />
                 </label>
+
+                {isPushSupported() && (
+                  <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4">
+                    <button
+                      type="button"
+                      onClick={handleTogglePush}
+                      disabled={pushBusy}
+                      className="flex w-full items-center justify-between gap-3 text-left cursor-pointer disabled:cursor-wait"
+                    >
+                      <span className="flex items-start gap-2.5">
+                        {pushBusy ? (
+                          <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-slate-400" />
+                        ) : pushActivo ? (
+                          <Bell size={16} className="mt-0.5 shrink-0 text-blue-500" />
+                        ) : (
+                          <BellOff size={16} className="mt-0.5 shrink-0 text-slate-400" />
+                        )}
+                        <span>
+                          <span className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Avisos push</span>
+                          <span className="mt-0.5 block text-[11px] font-semibold leading-relaxed text-slate-500 dark:text-slate-400">
+                            {pushActivo ? 'Activados: te avisamos de guías nuevas, solicitudes de Soporte y más.' : 'Activalos para recibir avisos aunque no tengas la app abierta.'}
+                          </span>
+                        </span>
+                      </span>
+                      <ToggleSwitch checked={pushActivo} />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 p-4">
+                  <div>
+                    <span className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">Restablecer personalización</span>
+                    <span className="mt-0.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Vuelve el color, el avatar y la firma a los valores por defecto.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetPreferences}
+                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-xs font-bold text-slate-600 dark:text-slate-300 transition hover:border-red-500/30 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                  >
+                    <RotateCcw size={13} />
+                    <span>Restablecer</span>
+                  </button>
+                </div>
 
                 <div className="rounded-xl border-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4">
                   <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
