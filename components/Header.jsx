@@ -200,12 +200,12 @@ export default function Header({
                         onClick={() => setTurnoOpen((v) => !v)}
                         title="Estado de la rotación de turnos 8x6"
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-xs font-black cursor-pointer transition-transform active:scale-90 ${
-                          turno.A?.enTurno
+                          turno.activo === 'A'
                             ? 'border-amber-500 bg-amber-100 dark:bg-slate-900 text-amber-800 dark:text-amber-500'
                             : 'border-indigo-500 bg-indigo-100 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300'
                         }`}
                       >
-                        {turno.A?.enTurno ? 'A' : 'B'}
+                        {turno.activo}
                       </button>
 
                       {turnoOpen && (

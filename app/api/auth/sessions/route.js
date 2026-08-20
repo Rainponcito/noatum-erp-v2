@@ -14,8 +14,15 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   try {
-    const baseQuery = () => auth.supabase
+    // OJO: .select() tiene que ir ANTES de los filtros — .from() por sí
+    // solo no tiene .eq()/.is()/.order(), esos métodos los expone recién
+    // el builder que devuelve .select(). Antes esto estaba al revés
+    // (filtros encadenados directo sobre .from()), lo que tiraba un
+    // TypeError en cuanto se llamaba — nunca llegaba a pisar la base de
+    // datos, y la pantalla de Sesiones rompía siempre con error 500.
+    const baseQuery = (columnas) => auth.supabase
       .from('sesiones_activas')
+      .select(columnas)
       .eq('username', auth.user.username)
       .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
@@ -28,17 +35,18 @@ export async function GET() {
     // select falla entero si CUALQUIER columna pedida no existe).
     const esSoporte = auth.user.baseRole === ROLES.SOPORTE;
 
-    let { data, error } = await baseQuery()
-      .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo, geo_isp');
+    let { data, error } = await baseQuery(
+      'id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo, geo_isp'
+    );
     let geoMigrated = true;
     if (error) {
-      ({ data, error } = await baseQuery()
-        .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo'));
+      ({ data, error } = await baseQuery(
+        'id, session_id, dispositivo, user_agent, ip, created_at, last_active_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo'
+      ));
     }
     if (error) {
       geoMigrated = false;
-      ({ data, error } = await baseQuery()
-        .select('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at'));
+      ({ data, error } = await baseQuery('id, session_id, dispositivo, user_agent, ip, created_at, last_active_at'));
     }
 
     // Tabla base todavía no migrada (o cualquier otro error de la propia
