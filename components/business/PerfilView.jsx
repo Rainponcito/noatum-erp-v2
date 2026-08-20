@@ -8,6 +8,7 @@ import MantenimientoCard from './MantenimientoCard';
 import { NAV_ITEMS as SIDEBAR_NAV_ITEMS, GROUPS } from '@/components/Sidebar';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
 import { reorderByKeys } from '@/lib/layoutOrder';
+import AvatarImg from '@/components/ui/AvatarImg';
 
 const NAV_ITEMS = [
   { key: 'seguridad', label: 'Mi cuenta', icon: User },
@@ -398,20 +399,19 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                   <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div className="-mt-12 flex items-end gap-4 sm:-mt-14">
                       <div className="group relative h-24 w-24 shrink-0 sm:h-28 sm:w-28">
-                        {avatarPreview ? (
-                          <img
-                            src={avatarPreview}
-                            alt={user?.name}
-                            className="h-full w-full rounded-full border-4 border-white dark:border-slate-900 object-cover shadow-md transition group-hover:brightness-75"
-                          />
-                        ) : (
-                          <div
-                            style={accentStyle}
-                            className={`flex h-full w-full items-center justify-center rounded-full border-4 border-white dark:border-slate-900 text-3xl font-black shadow-md ${getInitialsAvatarClass(preferences)}`}
-                          >
-                            {String(user?.name || 'U').slice(0, 1).toUpperCase()}
-                          </div>
-                        )}
+                        <AvatarImg
+                          src={avatarPreview}
+                          alt={user?.name}
+                          className="h-full w-full rounded-full border-4 border-white dark:border-slate-900 object-cover shadow-md transition group-hover:brightness-75"
+                          fallback={
+                            <div
+                              style={accentStyle}
+                              className={`flex h-full w-full items-center justify-center rounded-full border-4 border-white dark:border-slate-900 text-3xl font-black shadow-md ${getInitialsAvatarClass(preferences)}`}
+                            >
+                              {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                            </div>
+                          }
+                        />
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
@@ -706,16 +706,19 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                     <div style={accentStyle} className={`h-14 ${bannerClass}`} />
                     <div className="flex items-center gap-3 p-3 pt-0">
                       <div className="-mt-6 shrink-0 rounded-full border-4 border-white dark:border-slate-900">
-                        {avatarPreview ? (
-                          <img src={avatarPreview} alt={user?.name} className="h-12 w-12 rounded-full object-cover" />
-                        ) : (
-                          <span
-                            style={accentStyle}
-                            className={`grid h-12 w-12 place-items-center rounded-full text-sm font-black ${getInitialsAvatarClass(preferences)}`}
-                          >
-                            {String(user?.name || 'U').slice(0, 1).toUpperCase()}
-                          </span>
-                        )}
+                        <AvatarImg
+                          src={avatarPreview}
+                          alt={user?.name}
+                          className="h-12 w-12 rounded-full object-cover"
+                          fallback={
+                            <span
+                              style={accentStyle}
+                              className={`grid h-12 w-12 place-items-center rounded-full text-sm font-black ${getInitialsAvatarClass(preferences)}`}
+                            >
+                              {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                            </span>
+                          }
+                        />
                       </div>
                       <div className="min-w-0 pt-1">
                         <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white">{user?.name}</p>
@@ -865,13 +868,16 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                     disabled={isSwitching}
                     className="flex w-full items-center gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-left transition hover:border-blue-500/40 hover:bg-blue-500/5 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
                   >
-                    {account.avatar ? (
-                      <img src={account.avatar} alt={account.name} className="h-10 w-10 shrink-0 rounded-full border-2 border-slate-300 dark:border-slate-700 object-cover" />
-                    ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-slate-300 dark:border-slate-700 bg-blue-100 dark:bg-blue-950/40 text-sm font-black text-blue-700 dark:text-blue-300">
-                        {String(account.name || 'U').slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
+                    <AvatarImg
+                      src={account.avatar}
+                      alt={account.name}
+                      className="h-10 w-10 shrink-0 rounded-full border-2 border-slate-300 dark:border-slate-700 object-cover"
+                      fallback={
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-slate-300 dark:border-slate-700 bg-blue-100 dark:bg-blue-950/40 text-sm font-black text-blue-700 dark:text-blue-300">
+                          {String(account.name || 'U').slice(0, 1).toUpperCase()}
+                        </div>
+                      }
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{account.name}</p>
                       <p className="truncate text-xs font-mono text-slate-500 dark:text-slate-400">@{account.username}</p>

@@ -26,6 +26,7 @@ import { DEFAULT_HEADERS } from '@/lib/constants';
 import { formatDisplay } from '@/lib/helpers';
 import { ASSIGNABLE_ROLES, ROLES, hasAdminAccess } from '@/lib/permissions';
 import { focusFirstError } from '@/lib/formFocus';
+import AvatarImg from '@/components/ui/AvatarImg';
 
 const ROLE_BADGE_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -81,14 +82,18 @@ const AVATAR_SIZES = {
 
 function UserAvatar({ u, size = 'sm' }) {
   const { dim, text } = AVATAR_SIZES[size] || AVATAR_SIZES.sm;
-  if (u.avatar) {
-    return <img src={u.avatar} alt={u.name} className={`${dim} shrink-0 rounded-full object-cover border border-slate-300 dark:border-slate-700`} />;
-  }
   const palette = avatarPaletteFor(u.username);
   return (
-    <div className={`flex ${dim} shrink-0 items-center justify-center rounded-full ${palette.bg} font-black ${text} ${palette.text} font-mono`}>
-      {String(u.name || 'U').slice(0, 1).toUpperCase()}
-    </div>
+    <AvatarImg
+      src={u.avatar}
+      alt={u.name}
+      className={`${dim} shrink-0 rounded-full object-cover border border-slate-300 dark:border-slate-700`}
+      fallback={
+        <div className={`flex ${dim} shrink-0 items-center justify-center rounded-full ${palette.bg} font-black ${text} ${palette.text} font-mono`}>
+          {String(u.name || 'U').slice(0, 1).toUpperCase()}
+        </div>
+      }
+    />
   );
 }
 
@@ -1641,13 +1646,16 @@ function AdminView({
                 a la suya propia. */}
             <div className="flex items-center gap-4">
               <div className="group relative h-16 w-16 shrink-0">
-                {avatarPreview ? (
-                  <img src={avatarPreview} alt="" className="h-full w-full rounded-full border-2 border-slate-200 dark:border-slate-700 object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center rounded-full border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xl font-black text-slate-400">
-                    {String(userForm.name || 'U').slice(0, 1).toUpperCase()}
-                  </div>
-                )}
+                <AvatarImg
+                  src={avatarPreview}
+                  alt=""
+                  className="h-full w-full rounded-full border-2 border-slate-200 dark:border-slate-700 object-cover"
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center rounded-full border-2 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xl font-black text-slate-400">
+                      {String(userForm.name || 'U').slice(0, 1).toUpperCase()}
+                    </div>
+                  }
+                />
                 <button
                   type="button"
                   onClick={() => avatarFileInputRef.current?.click()}

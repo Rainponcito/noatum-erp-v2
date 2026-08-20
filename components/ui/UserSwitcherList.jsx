@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Loader2, LogIn } from 'lucide-react';
+import AvatarImg from '@/components/ui/AvatarImg';
 
 // Lista de cuentas usadas recientemente en este dispositivo, para
 // mostrar inline dentro del mismo menú desplegable de usuario (Sidebar
@@ -85,13 +86,16 @@ export default function UserSwitcherList({ onSwitched, onLogout }) {
             disabled={isSwitching}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60"
           >
-            {account.avatar ? (
-              <img src={account.avatar} alt={account.name} className="h-7 w-7 rounded-full object-cover shrink-0" />
-            ) : (
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-100 dark:bg-blue-900/60 text-[10px] font-black text-blue-700 dark:text-blue-300">
-                {String(account.name || 'U').slice(0, 1).toUpperCase()}
-              </span>
-            )}
+            <AvatarImg
+              src={account.avatar}
+              alt={account.name}
+              className="h-7 w-7 rounded-full object-cover shrink-0"
+              fallback={
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-blue-100 dark:bg-blue-900/60 text-[10px] font-black text-blue-700 dark:text-blue-300">
+                  {String(account.name || 'U').slice(0, 1).toUpperCase()}
+                </span>
+              }
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-bold text-slate-900 dark:text-white">{account.name}</p>
               <p className="truncate text-[9px] font-mono text-slate-500 dark:text-slate-400">@{account.username}</p>

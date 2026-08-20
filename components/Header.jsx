@@ -9,6 +9,7 @@ import { roleLabel } from '@/lib/permissions';
 import { useAIAssistantContext, VIEW_LABELS } from '@/components/ui/AIAssistantContext';
 import { actividadService } from '@/lib/services/actividadService';
 import TurnoBadge from '@/components/ui/TurnoBadge';
+import AvatarImg from '@/components/ui/AvatarImg';
 
 const ROLE_LABEL_STYLES = {
   admin: 'bg-red-500/10 text-red-500 border-red-500/20',
@@ -267,13 +268,16 @@ export default function Header({
                       onlineUsers.map((u) => (
                         <div key={u.username} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-900">
                           <div className="relative shrink-0">
-                            {u.avatar ? (
-                              <img src={u.avatar} alt={u.name} className="h-7 w-7 rounded-full object-cover" />
-                            ) : (
-                              <span className="grid h-7 w-7 place-items-center rounded-full bg-slate-200 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300">
-                                {String(u.name || u.username).slice(0, 1).toUpperCase()}
-                              </span>
-                            )}
+                            <AvatarImg
+                              src={u.avatar}
+                              alt={u.name}
+                              className="h-7 w-7 rounded-full object-cover"
+                              fallback={
+                                <span className="grid h-7 w-7 place-items-center rounded-full bg-slate-200 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300">
+                                  {String(u.name || u.username).slice(0, 1).toUpperCase()}
+                                </span>
+                              }
+                            />
                             <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-950 bg-emerald-500" />
                           </div>
                           <div className="min-w-0 flex-1">
@@ -312,13 +316,16 @@ export default function Header({
               style={getAccentStyleVars(profilePreferences)}
               className={`flex items-center gap-1.5 rounded-full border p-1 pr-2 shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:scale-95 cursor-pointer ${profileAccent.card}`}
             >
-              {user?.avatar ? (
-                <img src={user.avatar} alt={user.name} className={`h-7 w-7 rounded-full object-cover ${profileAccent.avatarRing}`} />
-              ) : (
-                <span className={`grid h-7 w-7 place-items-center rounded-full border text-xs font-black ${getInitialsAvatarClass(profilePreferences)}`}>
-                  {String(user?.name || 'U').slice(0, 1).toUpperCase()}
-                </span>
-              )}
+              <AvatarImg
+                src={user?.avatar}
+                alt={user?.name}
+                className={`h-7 w-7 rounded-full object-cover ${profileAccent.avatarRing}`}
+                fallback={
+                  <span className={`grid h-7 w-7 place-items-center rounded-full border text-xs font-black ${getInitialsAvatarClass(profilePreferences)}`}>
+                    {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                  </span>
+                }
+              />
               <ChevronDown size={14} className="text-slate-500 dark:text-slate-400" />
             </button>
 

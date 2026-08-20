@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import LoadingScreen from '@/components/ui/LoadingScreen';
+import { fetchWithTimeout } from '@/lib/fetchWithTimeout';
 import { NoatumSplineLogin } from '@/components/auth/noatum-spline-login';
 import HeadersConfigModal from '@/components/ui/HeadersConfigModal';
 import RecepcionFormModal from '@/components/business/RecepcionFormModal';
@@ -104,7 +105,12 @@ export default function App() {
     let cancelado = false;
     const consultar = async () => {
       try {
-        const res = await fetch('/api/status/mantenimiento');
+        // Con timeout: en 2G/3G "con señal pero lenta" un fetch sin límite
+        // no rechaza rápido, se queda esperando — y como esta consulta
+        // gatea la pantalla de carga (ver el comentario del catch de
+        // abajo), sin esto la demora de la red se sentía como que la app
+        // "no abre", aunque técnicamente sí hubiera conexión.
+        const res = await fetchWithTimeout('/api/status/mantenimiento', {}, 6000);
         if (!res.ok) throw new Error('status no ok');
         const data = await res.json();
         if (!cancelado) setMantenimiento(data);

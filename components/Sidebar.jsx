@@ -32,6 +32,7 @@ import {
 import { canAccessModule, roleLabel } from '@/lib/permissions';
 import { getAccentStyleVars, getInitialsAvatarClass, getProfileAccent, getProfilePreferences, PROFILE_PREFS_EVENT } from '@/lib/userPreferences';
 import UserSwitcherList from '@/components/ui/UserSwitcherList';
+import AvatarImg from '@/components/ui/AvatarImg';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
 import { reorderByKeys } from '@/lib/layoutOrder';
 
@@ -348,17 +349,16 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
             style={getAccentStyleVars(profilePreferences)}
             className={`group flex w-full items-center gap-2.5 rounded-xl border p-2 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${profileAccent.card}`}
           >
-            {user?.avatar ? (
-              <img
-                src={user.avatar}
-                alt={user.name}
-                className={`h-8 w-8 rounded-full object-cover shrink-0 ${profileAccent.avatarRing}`}
-              />
-            ) : (
-              <span className={`grid h-8 w-8 place-items-center rounded-full border text-xs font-black font-mono shrink-0 ${getInitialsAvatarClass(profilePreferences)}`}>
-                {String(user?.name || 'U').slice(0, 1).toUpperCase()}
-              </span>
-            )}
+            <AvatarImg
+              src={user?.avatar}
+              alt={user?.name}
+              className={`h-8 w-8 rounded-full object-cover shrink-0 ${profileAccent.avatarRing}`}
+              fallback={
+                <span className={`grid h-8 w-8 place-items-center rounded-full border text-xs font-black font-mono shrink-0 ${getInitialsAvatarClass(profilePreferences)}`}>
+                  {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                </span>
+              }
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-200 leading-none">
                 {user?.name}
@@ -377,17 +377,16 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
             style={getAccentStyleVars(profilePreferences)}
             className={`mx-auto flex h-10 w-10 items-center justify-center rounded-full border shadow-sm transition-all duration-200 hover:scale-105 cursor-pointer shrink-0 ${profileAccent.card}`}
           >
-            {user?.avatar ? (
-              <img
-                src={user.avatar}
-                alt={user.name}
-                className={`h-7 w-7 rounded-full object-cover ${profileAccent.avatarRing}`}
-              />
-            ) : (
-              <span className={`grid h-7 w-7 place-items-center rounded-full border text-xs font-black font-mono ${getInitialsAvatarClass(profilePreferences)}`}>
-                {String(user?.name || 'U').slice(0, 1).toUpperCase()}
-              </span>
-            )}
+            <AvatarImg
+              src={user?.avatar}
+              alt={user?.name}
+              className={`h-7 w-7 rounded-full object-cover ${profileAccent.avatarRing}`}
+              fallback={
+                <span className={`grid h-7 w-7 place-items-center rounded-full border text-xs font-black font-mono ${getInitialsAvatarClass(profilePreferences)}`}>
+                  {String(user?.name || 'U').slice(0, 1).toUpperCase()}
+                </span>
+              }
+            />
           </button>
         )}
 
