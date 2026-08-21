@@ -36,11 +36,8 @@ import AvatarImg from '@/components/ui/AvatarImg';
 import { useLayoutConfigContext } from '@/lib/context/LayoutConfigContext';
 import { reorderByKeys } from '@/lib/layoutOrder';
 
-// `group` agrupa el menú de escritorio en secciones plegables (ver
-// GROUPS más abajo) — es metadata fija por módulo, no algo que Soporte
-// reordene: lo único personalizable es el ORDEN dentro de cada grupo
-// (ver navOrder/reorderByKeys). `undefined` = fuera de cualquier grupo,
-// siempre arriba de todo (hoy solo "Inicio").
+// group agrupa el menú en secciones (ver GROUPS abajo), es fijo por módulo — lo único editable
+// es el orden dentro del grupo (navOrder/reorderByKeys). undefined = sin grupo, siempre arriba
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
   { key: 'items', label: 'Materiales', icon: Warehouse, group: 'operaciones' },
@@ -68,11 +65,7 @@ export const GROUPS = [
   { key: 'sistema', label: 'Sistema' },
 ];
 
-// Fila de un módulo mientras Soporte está reordenando el menú: agarradera
-// propia (GripVertical) con dragListener={false} + dragControls, para
-// que arrastrar solo funcione desde ahí — el resto de la fila no navega
-// mientras se está editando el orden, así no hay forma de "arrastrar sin
-// querer" y terminar en otra pantalla.
+// dragListener={false} + dragControls: arrastrar solo funciona desde el grip, no desde cualquier parte de la fila
 function NavItemRow({ item, collapsed }) {
   const controls = useDragControls();
   const Icon = item.icon;
@@ -119,9 +112,7 @@ function NavButton({ item, active, collapsed, onNavigate }) {
 export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, theme, onToggleTheme, onLogout, onUpdateUser }) {
   const { navOrder, canEdit, setNavOrder } = useLayoutConfigContext();
   const [editingNav, setEditingNav] = useState(false);
-  // Secciones plegables (Operaciones, Preservación, ...) — todas
-  // arrancan abiertas; plegar una es una preferencia liviana de sesión,
-  // no hace falta persistirla.
+  // arrancan todas abiertas, plegar no se persiste (preferencia de sesión nomás)
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const toggleGroup = (key) => setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   const orderedItems = reorderByKeys(NAV_ITEMS, navOrder);
@@ -129,8 +120,7 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
   const [profilePreferences, setProfilePreferences] = useState(() => getProfilePreferences(user?.username));
   const profileAccent = getProfileAccent(profilePreferences);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  // 'main': Mi Perfil / Cambiar de usuario / Cerrar sesión.
-  // 'switch': lista de cuentas recientes, inline en el mismo popover.
+  // 'main' o 'switch' (cuentas recientes, inline en el mismo popover)
   const [menuView, setMenuView] = useState('main');
   const menuRef = useRef(null);
 
@@ -176,9 +166,7 @@ export default function Sidebar({ view, onNavigate, collapsed, onToggle, user, t
         )}
       </div>
 
-      {/* Editar orden del menú: exclusivo Soporte, cambia el orden para
-          TODO el equipo (ver LayoutConfigContext) — mantener presionada
-          la agarradera de cada módulo para arrastrarlo a otra posición. */}
+      {/* solo Soporte: cambia el orden del menú para todo el equipo (LayoutConfigContext) */}
       {canEdit && !collapsed && (
         <div className="px-3 pt-2">
           <button

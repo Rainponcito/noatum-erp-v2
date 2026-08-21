@@ -32,18 +32,14 @@ export default function Header({
   onNavigate
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  // 'main': Mi Perfil / Cambiar de usuario / Cerrar sesión.
-  // 'switch': lista de cuentas recientes, inline en el mismo popover.
+  // 'main' o 'switch' (lista de cuentas recientes, inline en el mismo popover)
   const [menuView, setMenuView] = useState('main');
   const menuRef = useRef(null);
   const [presenceOpen, setPresenceOpen] = useState(false);
   const presenceRef = useRef(null);
   const [turnoOpen, setTurnoOpen] = useState(false);
   const turnoRef = useRef(null);
-  // Botón "···" mobile: en vez de mostrar tema/turno siempre sueltos en
-  // el header (se sentía cargado) o esconderlos dentro de otro menú
-  // (quedaban difíciles de encontrar), se despliegan en fila al tocar
-  // "···" — mismo criterio que la barra de Safari en iPhone.
+  // botón "···" mobile despliega tema/turno en fila, como la barra de Safari en iPhone
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef(null);
   const current = NAV_ITEMS.find((item) => item.key === view) || NAV_ITEMS[0];
@@ -52,10 +48,7 @@ export default function Header({
   const { online: onlineUsers } = usePresenceContext();
   const { open: aiOpen, setOpen: setAiOpen } = useAIAssistantContext();
 
-  // Estado de la rotación 8x6 (Turno A/B) — ocupa el espacio que antes
-  // tenía el selector de tamaño de celda. Se pide una vez al montar: solo
-  // cambia una vez al día (a las 13:00, en la entrega de turno), así que
-  // no hace falta refrescarlo en vivo.
+  // se pide una vez al montar nomás: el turno solo cambia a las 13:00, no hace falta refrescar en vivo
   const [turno, setTurno] = useState(null);
   useEffect(() => {
     let cancelled = false;
@@ -65,11 +58,8 @@ export default function Header({
     return () => { cancelled = true; };
   }, []);
 
-  // Semáforo de sincronización en tiempo real (Supabase Realtime): sin
-  // conexión de red le gana a todo, después el estado del canal manda.
-  // 'realtimeStatus' es opcional a propósito — las vistas que todavía no
-  // enganchan Realtime (fuera de Stock/Movimientos, ver useRealtimeSync)
-  // caen al indicador de red de siempre.
+  // sin red gana a todo, después manda el estado del canal. realtimeStatus es opcional: las vistas
+  // que no enganchan Realtime todavía caen al indicador de red de siempre
   const syncIndicator = !online
     ? { dot: 'bg-red-600 dark:bg-red-500', label: 'Sin conexión', tone: 'border-red-500 bg-red-100 dark:bg-red-950/40 text-red-800 dark:text-red-400' }
     : realtimeStatus === 'connected'
@@ -121,10 +111,7 @@ export default function Header({
         ${sidebarCollapsed ? 'md:ml-[76px]' : 'md:ml-[248px]'}`}
     >
       <div className="flex h-12 sm:h-16 items-center justify-between gap-3 px-4 sm:px-6">
-        {/* Title: en mobile solo el nombre de la sección — repetir la
-            marca ("Gestión operativa Noatum Logistics") en cada pantalla
-            se lee como el eslogan fijo de un sitio web, no como una app
-            nativa (Gmail no repite "Google Mail" arriba de cada bandeja). */}
+        {/* mobile: solo el nombre de sección, sin repetir la marca en cada pantalla */}
         <div className="min-w-0">
           <p className="truncate text-sm font-extrabold text-slate-900 dark:text-white sm:text-base leading-none">
             {current.label}
@@ -137,17 +124,8 @@ export default function Header({
         {/* Action Panel */}
         <div className="flex items-center gap-2 sm:gap-3">
 
-          {/* Grupo de acciones rápidas, SOLO en mobile (md:hidden): IA
-              siempre visible + botón "···" que despliega tema y turno en
-              fila (deslizan desde la derecha, como la barra de Safari en
-              iPhone al tocar "···") — mostrarlos siempre sueltos se
-              sentía cargado, esconderlos en otro menú los hacía difíciles
-              de encontrar. El avatar (identidad de la cuenta) queda al
-              final, separado. En escritorio el Sidebar ya tiene su propio
-              selector de tema y su propio panel de usuario (abajo del
-              todo), así que mostrar esto acá también los duplicaría; el
-              botón de IA de escritorio vive aparte, flotando abajo a la
-              derecha (ver AIAssistantWidget.jsx). */}
+          {/* solo mobile: IA siempre visible + "···" con tema/turno. En desktop esto ya está en el Sidebar,
+              el botón de IA de escritorio vive aparte flotando (AIAssistantWidget.jsx) */}
           <div className="flex items-center gap-1.5 md:hidden" ref={moreRef}>
             <button
               type="button"
@@ -232,12 +210,7 @@ export default function Header({
             <span>{saving ? 'Guardando…' : syncIndicator.label}</span>
           </div>
 
-          {/* Quién está conectado ahora mismo (estilo lista de miembros
-              de Discord), vía Supabase Realtime Presence — ver
-              lib/hooks/usePresence.js. Visible en todos los tamaños: en
-              mobile es igual de útil (saber quién más está trabajando
-              ahora), y el botón es compacto de sobra para el header
-              angosto. */}
+          {/* quién está conectado, estilo lista de miembros de Discord — Supabase Realtime Presence */}
           {user && (
             <div className="relative" ref={presenceRef}>
               <button
@@ -382,11 +355,7 @@ export default function Header({
             )}
           </div>
 
-          {/* Estado de la rotación 8x6 — reemplaza el selector de tamaño
-              de celda que vivía acá (se movió a Perfil >
-              Personalización). Desktop/tablet: los 2 chips siempre a la
-              vista, hay lugar de sobra. En mobile va la versión
-              compacta de arriba (botón + popover). */}
+          {/* desktop/tablet: chips siempre visibles; mobile usa la versión compacta de arriba */}
           <div className="hidden items-center gap-2 sm:flex">
             <TurnoBadge turno={turno} />
           </div>

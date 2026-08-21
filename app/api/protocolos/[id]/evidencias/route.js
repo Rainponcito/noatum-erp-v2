@@ -4,8 +4,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { PROTOCOLO_ROLES, EVIDENCE_DELETE_ROLES } from '@/lib/permissions';
 import { uploadToR2, parseDataUrl, getSignedReadUrl } from '@/lib/storage/r2';
 
-// Sube una evidencia (Antes/Durante/Después/Actividad/Documento) de un
-// protocolo a Cloudflare R2 y la registra en protocolo_evidencias.
+// sube la evidencia a R2 y la registra en protocolo_evidencias
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;

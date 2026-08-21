@@ -3,25 +3,17 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Histórico mensual (marzo-agosto 2026) de recepciones/chequeos/despachos
-// por turno, importado una sola vez desde una planilla que se llevaba en
-// paralelo (ver supabase/migrations/2026_avance_turno_historico.sql) —
-// referencia fija, nunca se recalcula sola a diferencia de
-// /api/actividad/ranking (que sí lee movimientos en vivo). Mismo permiso
-// que ese endpoint: quien puede ver el avance por turno puede ver este
-// histórico también.
-// Separado de GET() para que la exportación a Excel (ver
-// ../ranking/export/route.js) arme el período "Desde marzo" con
-// exactamente los mismos datos que ve la pantalla.
+// Histórico marzo-agosto 2026, importado una vez desde una planilla externa
+// (supabase/migrations/2026_avance_turno_historico.sql). No se recalcula,
+// a diferencia de /api/actividad/ranking que sí lee en vivo.
+// Separado de GET() para que ../ranking/export/route.js use los mismos datos.
 export async function getHistoricoMensual(supabase) {
   const { data, error } = await supabase
     .from('avance_turno_historico_mensual')
     .select('mes, turno, recepciones, cantidad_recibida, chequeos, cantidad_chequeada, despachos, cantidad_despachada')
     .order('mes', { ascending: true });
 
-  // Tabla todavía no migrada: se responde con lista vacía en vez de un
-  // error — la sección "Histórico mensual" simplemente no tiene nada
-  // que mostrar todavía, no es una falla del resto de Avance por Turno.
+  // sin migrar todavía -> vacío, no error
   if (error) return [];
 
   const porMes = new Map();

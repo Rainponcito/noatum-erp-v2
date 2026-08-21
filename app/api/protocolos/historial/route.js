@@ -12,14 +12,7 @@ const TIPO_EVENTO_LABEL = {
   CALIBRACION_VENCIDA_AUTORIZADA: 'Cierre autorizado con calibración vencida',
 };
 
-// Log general de Preservación: junta en una sola línea de tiempo los
-// eventos de auditoría de cada protocolo (protocolo_historial — antes se
-// guardaban pero nunca se mostraban en ningún lado) con las preservaciones
-// ya finalizadas (tabla preservaciones, que sí tiene el usuario que las
-// hizo). Reemplaza la pestaña "Historial" que antes solo mostraba
-// ejecuciones sueltas sin el resto de los movimientos del protocolo
-// (creación, reapertura, edición de encabezado/número, autorización de
-// calibración vencida).
+// junta en una sola línea de tiempo los eventos de protocolo_historial con las preservaciones finalizadas
 export async function GET(req) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -83,10 +76,7 @@ export async function GET(req) {
       };
     });
 
-    // Evita duplicar la finalización: ya aparece como evento FINALIZACION
-    // (con hora exacta) en protocolo_historial cuando ese protocolo tiene
-    // filas ahí — la entrada de `preservaciones` solo se agrega si no hay
-    // ya un evento FINALIZACION para el mismo número de protocolo.
+    // ojo: si ya hay un evento FINALIZACION en protocolo_historial para ese número, no se agrega de nuevo desde preservaciones
     const numerosConEventoFinal = new Set(
       entradasEventos.filter((e) => e.tipo === 'FINALIZACION').map((e) => e.numeroProtocolo)
     );

@@ -15,13 +15,9 @@ function formatRestante(expiraEnIso) {
   return `vence en ${h}h ${m}min`;
 }
 
-// Acceso temporal tipo Soporte, a pedido de un usuario: cualquiera puede
-// pedirlo, Soporte decide si lo otorga y por cuánto tiempo (ver
-// AdminView.jsx para el panel donde Soporte aprueba). Esta tarjeta cubre
-// las tres situaciones de la persona que NO es Soporte: nunca lo pidió
-// (botón para pedirlo), lo pidió y está esperando, o ya lo tiene activo
-// (cuenta regresiva). Se apoya en el polling que ya hace useAuth.js cada
-// 5s para "refrescarse" sola sin lógica propia de countdown en vivo.
+// Cualquiera pide acceso temporal de Soporte, Soporte aprueba desde AdminView.jsx.
+// Tres estados posibles acá: sin pedir, pendiente, o activo con cuenta regresiva.
+// El countdown se actualiza solo porque useAuth.js hace polling cada 5s.
 export default function AccesoTemporalCard({ user, showToast }) {
   const [motivo, setMotivo] = useState('');
   const [submitting, setSubmitting] = useState(false);

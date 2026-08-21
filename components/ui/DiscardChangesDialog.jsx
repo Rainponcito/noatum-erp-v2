@@ -2,11 +2,8 @@ import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import Button from './Button';
 
-// Confirmación única de "salir sin guardar", usada por Modal (cierre con X,
-// clic afuera o Escape) y por BackButton. No se construye sobre Modal.jsx
-// a propósito — Modal es quien la usa, así que depender de Modal crearía un
-// ciclo de imports — por eso es un overlay propio y liviano en vez de un
-// modal distinto por pantalla.
+// usada por Modal (X, clic afuera, Escape) y por BackButton.
+// no usa Modal.jsx porque Modal la usa a ella — ciclo de imports
 export default function DiscardChangesDialog({ open, onConfirm, onCancel }) {
   if (!open) return null;
   return (

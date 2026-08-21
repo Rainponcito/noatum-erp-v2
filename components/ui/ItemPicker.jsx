@@ -3,14 +3,9 @@ import { displayNoatumCode, fuzzyIncludes } from '@/lib/helpers';
 import { Search } from 'lucide-react';
 import TextInput from './TextInput';
 
-// Buscador de materiales reutilizado en Recepciones, Despachos y
-// Preservación. Encuentra por Código Noatum, Item Code, TAG, descripción,
-// proveedor, ubicación o código de recepción (REC-000001 — ver
-// supabase/migrations/2026_recepciones_lineas_unidades.sql), ignorando
-// mayúsculas/minúsculas, acentos y espacios. El material seleccionado (`value`) siempre se resuelve y se
-// muestra, aunque la lista `items` que llega por props no lo incluya (por
-// ejemplo, si el llamador la filtra) — así nunca se "pierde" la selección
-// visualmente aunque el ítem no esté entre los resultados visibles.
+// busca por código Noatum, Item Code, TAG, descripción, proveedor,
+// ubicación o código de recepción (REC-000001), ignorando mayúsculas/acentos.
+// el valor seleccionado se muestra siempre aunque `items` no lo incluya
 export default function ItemPicker({ items = [], value, onChange, autoFocus }) {
   const [query, setQuery] = useState('');
 
@@ -27,9 +22,7 @@ export default function ItemPicker({ items = [], value, onChange, autoFocus }) {
       fuzzyIncludes(it.ubicacion, q) ||
       fuzzyIncludes(it.recepcionCodigo, q)
     );
-    // El seleccionado siempre queda visible primero en la lista, sin
-    // importar el texto buscado — así el usuario confirma de un vistazo
-    // que su elección sigue en pie.
+    // el seleccionado siempre va primero, sin importar la búsqueda
     if (selected && !base.some((it) => it.id === selected.id)) {
       return [selected, ...base].slice(0, 80);
     }

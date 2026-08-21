@@ -9,9 +9,7 @@ import { enviarCorreoOtp } from '@/lib/email/mailer';
 import { getMantenimiento } from '@/lib/server/mantenimiento';
 import { ROLES } from '@/lib/permissions';
 
-// Mensaje único para credenciales inválidas — nunca distinguir "usuario no
-// encontrado" de "contraseña incorrecta", porque eso permite a un atacante
-// enumerar qué nombres de usuario existen.
+// nunca distinguir "usuario no existe" de "contraseña incorrecta" (enumeración)
 const CREDENCIALES_INVALIDAS = 'Usuario o contraseña incorrectos.';
 
 export async function POST(request) {
@@ -49,11 +47,8 @@ export async function POST(request) {
 
     await clearAttempts(rateLimitKey);
 
-    // Modo mantenimiento: con la clave correcta y todo, solo Soporte puede
-    // entrar mientras esté prendido — el resto recibe el mismo mensaje que
-    // muestra la pantalla de mantenimiento. Se chequea DESPUÉS de verificar
-    // la contraseña a propósito, para no delatar si el usuario existe ni
-    // saltarse el rate limit de intentos fallidos.
+    // con mantenimiento prendido solo entra Soporte. se chequea después de
+    // validar la contraseña a propósito, para no saltarse el rate limit
     if (user.role !== ROLES.SOPORTE) {
       const mant = await getMantenimiento(supabase);
       if (mant.activo) {
@@ -64,8 +59,7 @@ export async function POST(request) {
       }
     }
 
-    // Migración en caliente: si la contraseña todavía estaba en texto
-    // plano, se re-guarda hasheada ahora que se verificó correctamente.
+    // password en texto plano (cuentas viejas) -> se rehashea acá
     let passwordHash = user.password;
     if (!isHashed(user.password)) {
       passwordHash = hashPassword(password);
@@ -76,12 +70,8 @@ export async function POST(request) {
       }
     }
 
-    // Segundo paso: código de 4 dígitos por correo — se pide UNA sola vez
-    // por cuenta, no en cada login. Se vuelve a pedir solo cuando
-    // `otp_verificado` se resetea a false: al restablecer la contraseña
-    // (ver reset-password/route.js). Si el usuario no tiene correo
-    // cargado (cuentas viejas de antes de que fuera obligatorio), se
-    // salta directo.
+    // OTP por correo, solo una vez por cuenta (se resetea otp_verificado al
+    // cambiar contraseña, ver reset-password/route.js). Sin email cargado, se salta.
     if (user.email && !user.otp_verificado) {
       const codigo = generarCodigoOtp();
       const token = generarTokenOtp();
@@ -96,8 +86,6 @@ export async function POST(request) {
       try {
         await enviarCorreoOtp({ destinatario: user.email, nombre: user.name, codigo });
       } catch (envioErr) {
-        // No se pudo mandar el código — no tiene sentido dejar a la
-        // persona esperando uno que nunca va a llegar.
         console.error('No se pudo enviar el código de login por correo:', envioErr);
         await supabase.from('login_otp').delete().eq('token', token);
         return NextResponse.json({ error: 'No se pudo enviar el código por correo. Intenta de nuevo en unos segundos.' }, { status: 503 });

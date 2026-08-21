@@ -5,10 +5,8 @@ import { ROLES } from '@/lib/permissions';
 import { nowChile } from '@/lib/helpers';
 import { registrarAuditoria } from '@/lib/server/auditoria';
 
-// Corta ANTES de tiempo un acceso temporal ya activo. Restringido a
-// baseRole === SOPORTE. Alcanza con cambiar el estado — requireRole()
-// exige estado ACTIVO además de expira_en > now(), así que deja de
-// funcionar apenas se guarda esto, sin depender de ningún barrido.
+// corta antes de tiempo un acceso activo. basta con cambiar el estado:
+// requireRole() ya exige ACTIVO + expira_en > now(), no hace falta ningún barrido
 export async function POST(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

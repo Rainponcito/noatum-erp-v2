@@ -8,19 +8,13 @@ import GridFilterPopover from '@/components/ui/GridFilterPopover';
 
 const PAINT_MAP = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c]));
 
-// El DataEditor toca `window` apenas se importa (mide fuentes, crea un
-// canvas offscreen) — si Next.js lo trae en el render de servidor, la
-// página entera revienta con "window is not defined". Cargarlo con
-// ssr:false lo saca del bundle de servidor por completo; el resto del
-// archivo (helpers, tipos) sí puede vivir en el módulo normal.
+// DataEditor toca `window` al importarse, rompe SSR si no va con ssr:false
 const DataEditor = dynamic(() => import('@glideapps/glide-data-grid').then((m) => m.DataEditor), { ssr: false });
 
 const EDITABLE_FIELDS = new Set(['guia', 'descripcion', 'proveedor', 'tag', 'itemCode', 'ordenCompra', 'ubicacion', 'unidad', 'custodia', 'observaciones']);
 
-// Mismos tonos que STOCK_STYLES/STATUS_STYLES (lib/constants.js) pero como
-// color plano, porque el grid pinta el fondo de la celda directamente
-// (igual que el condicional-format de Excel real) en vez de un badge con
-// texto de Tailwind.
+// mismos tonos que STOCK_STYLES/STATUS_STYLES pero como color plano, el grid
+// pinta el fondo de la celda directo, no un badge Tailwind
 const STOCK_BG = {
   'Sin stock': 'rgba(244,63,94,0.14)',
   'Crítico': 'rgba(245,158,11,0.14)',
@@ -48,9 +42,8 @@ const ESTADO_FG = {
   'No aplica': '#475569',
 };
 
-// Clasificación de preservación (columna 'clasificacion' — solo la usa
-// Centro de Preservación, modo "materiales"; ver CentroPreservacionLista
-// ClasificacionPill para los mismos 4 estados/colores en versión tarjeta).
+// columna 'clasificacion', solo en Centro de Preservación (ver ClasificacionPill
+// en CentroPreservacionLista para lo mismo en versión tarjeta)
 const CLASIFICACION_LABEL = {
   REQUIERE: 'Requiere preservación',
   NO_REQUIERE: 'No requiere',
@@ -122,11 +115,8 @@ const DARK_THEME = {
   linkColor: '#60a5fa',
 };
 
-// Mismo patrón que noatum_density_changed (ver ItemsView.jsx): el tema
-// vive en localStorage + un evento propio, no como prop, para no forzar
-// un re-render del árbol pesado cuando cambia (ver comentario en
-// AppContent.jsx). El grid es el único consumidor que necesita el valor
-// real en JS (para el objeto `theme` de Glide), así que lee/escucha acá.
+// tema en localStorage + evento propio, no prop, para no re-renderizar todo el
+// árbol al cambiar (mismo patrón que noatum_density_changed en ItemsView)
 function useNoatumTheme() {
   const [isDark, setIsDark] = useState(true);
   useEffect(() => {
@@ -257,11 +247,7 @@ export default function ItemsGrid({
     }
     if (key === 'material') {
       const txt = item.descripcion || '—';
-      // Descripción es texto libre, casi siempre más largo que la columna
-      // — con el alineado centrado (el que trae por defecto el botón de
-      // alinear, ver arriba) el texto se corta por ambos lados sin ningún
-      // aviso, dejando ilegible justo el dato que identifica la fila. Se
-      // fuerza a la izquierda siempre acá, sin importar el botón general.
+      // texto libre largo, siempre a la izquierda o se corta por ambos lados sin avisar
       return { kind: GridCellKind.Text, data: txt, displayData: txt, allowOverlay: false, readonly: true, contentAlign: 'left', themeOverride: { baseFontStyle: `700 ${baseFontStyle}`, ...paintOverride } };
     }
     if (key === 'protocolo') {
@@ -303,9 +289,7 @@ export default function ItemsGrid({
 
     const editable = EDITABLE_FIELDS.has(key);
     const value = item[key] || '';
-    // Mismo criterio que 'material' arriba: texto libre largo (Descripción,
-    // Observaciones) siempre a la izquierda, nunca centrado/derecha, o se
-    // corta por ambos lados en columnas angostas sin ningún aviso.
+    // mismo criterio que 'material': texto largo siempre a la izquierda
     const isLongText = key === 'descripcion' || key === 'observaciones';
     return {
       kind: GridCellKind.Text,
@@ -331,10 +315,7 @@ export default function ItemsGrid({
     applyCellEdit(cell, newValue);
   }, [applyCellEdit]);
 
-  // Pegar sobre un rango o arrastrar el "fill handle" (relleno tipo Excel)
-  // edita varias celdas a la vez — a diferencia de una edición simple,
-  // esto llega acá en vez de por onCellEdited. Cada celda se persiste con
-  // la misma función (una request PUT por fila tocada).
+  // fill handle / pegar rango llega acá en vez de por onCellEdited, una PUT por fila
   const handleCellsEdited = useCallback((items) => {
     for (const { location, value } of items) {
       applyCellEdit(location, value);
@@ -347,10 +328,7 @@ export default function ItemsGrid({
     if (key === 'acciones') {
       const s = rows[row];
       if (!s) return;
-      // Sin permiso de clasificar (ver isAdmin más abajo / CLASSIFICATION_ROLES
-      // en lib/permissions.js) la celda dibuja un botón "Ver ficha" en vez de
-      // los 3 íconos de clasificación (ver handleDrawCell) — acá el clic hace
-      // lo mismo que clickear el código: abre la ficha.
+      // sin permiso de clasificar, el clic abre la ficha igual que el código
       if (!isAdmin) {
         onOpenDetail(s.item.id);
         return;
@@ -365,23 +343,16 @@ export default function ItemsGrid({
       if (inside) onActionClick?.(s.item, slot === 0 ? 'REQUIERE' : slot === 1 ? 'NO_REQUIERE' : 'CONTROL_INVENTARIO');
       return;
     }
-    // Clickear Código o Descripción (esta última solo en Preservación,
-    // clave 'material' — ahí es de solo lectura) abre la ficha completa:
-    // es la forma de ver el texto entero cuando no entra en la celda. En
-    // Materiales/Stock la clave es 'descripcion' y SÍ es editable (ver
-    // EDITABLE_FIELDS) — ahí a propósito NO se intercepta el clic, para no
-    // taparle el gesto de doble clic para editar (que además ya muestra
-    // el texto completo en el editor).
+    // 'material' es de solo lectura (Preservación), clic abre la ficha. En
+    // Materiales/Stock la clave es 'descripcion' y es editable, ahí no se
+    // intercepta para no tapar el doble clic de edición.
     if (key === 'id' || key === 'codigo' || key === 'material') {
       const s = rows[row];
       if (s) onOpenDetail(s.item.id);
       return;
     }
-    // "Stock inicial" (cantidad recibida) y "Egreso" (cantidad
-    // despachada) son sumas de los movimientos de ese material — clic
-    // abre el o los movimientos detrás de esa suma para corregir la
-    // cantidad ahí (ver EditarCantidadModal en ItemsView.jsx); el stock
-    // se recalcula solo apenas se guarda, es la misma cuenta de siempre.
+    // stockInicial/egreso son sumas de movimientos, clic abre el movimiento
+    // detrás para corregir ahí (ver EditarCantidadModal en ItemsView.jsx)
     if ((key === 'stockInicial' || key === 'egreso') && onEditStockMov) {
       const s = rows[row];
       if (s) onEditStockMov(s.item, key === 'stockInicial' ? 'Entrada' : 'Salida');
@@ -418,9 +389,7 @@ export default function ItemsGrid({
     onColumnMoved?.(startIndex, endIndex);
   }, [onColumnMoved]);
 
-  // Filtro nativo por columna: clic en cualquier parte del encabezado abre
-  // el menú pro de filtro/orden. Antes el header ordenaba directo y el
-  // filtro quedaba escondido en el ícono chico; eso se sentía raro.
+  // clic en cualquier parte del encabezado abre filtro/orden
   const gridWrapperRef = useRef(null);
   const normalizeHeaderAnchor = useCallback((bounds) => {
     if (!bounds) return null;
@@ -444,8 +413,7 @@ export default function ItemsGrid({
 
   const openFilterKey = openFilterCol ? colDefs[openFilterCol.colIndex]?.key : null;
 
-  // GDG solo muestra el ícono de menú al hover. Lo dibujamos siempre para
-  // dejar claro que cada encabezado abre filtro/orden avanzado.
+  // GDG solo muestra el ícono al hover, acá se dibuja siempre
   const handleDrawHeader = useCallback((args, drawContent) => {
     const { ctx, rect, column, theme: t } = args;
     const fillStyle = t.textHeader;
@@ -509,10 +477,8 @@ export default function ItemsGrid({
 
   }, [headerAlign, columnFilters, sortKey]);
 
-  // GDG solo redibuja una celda cuando algo la "daña" (hover, scroll,
-  // edición) — cambiar headerAlign no toca ninguna celda, así que el
-  // nuevo drawHeader centrado no se pintaría hasta el próximo hover
-  // manual. Se fuerza el redibujo explícito de todos los encabezados acá.
+  // GDG solo redibuja celdas "dañadas" (hover/scroll/edición), headerAlign no
+  // daña nada, así que se fuerza el redibujo de encabezados a mano
   const editorRef = useRef(null);
   useEffect(() => {
     if (!editorRef.current) return;
@@ -528,13 +494,8 @@ export default function ItemsGrid({
 
     const { ctx, rect } = args;
 
-    // Antes se dibujaban los 3 íconos de clasificación para CUALQUIER
-    // rol, pero solo hacían algo si tenías permiso (ver handleCellClicked
-    // e isAdmin = canClassify en CentroPreservacionLista) — para un rol
-    // sin permiso (ej. Soporte) se veían clickeables y no hacían nada:
-    // "esos 3 botones no funcionan". Mismo criterio que ya usaba la vista
-    // de tabla/tarjeta (RowActions/MaterialCard): sin permiso, un único
-    // botón "Ver ficha" que sí funciona para cualquier rol.
+    // sin permiso de clasificar, un solo botón "Ver ficha" en vez de los 3 íconos
+    // (mismo criterio que RowActions/MaterialCard)
     if (!isAdmin) {
       const label = 'Ver ficha';
       const w = 84;

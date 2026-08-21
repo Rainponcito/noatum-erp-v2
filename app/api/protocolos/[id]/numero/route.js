@@ -4,8 +4,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { PROTOCOLO_NUMERO_EDIT_ROLES } from '@/lib/permissions';
 import { nowChile } from '@/lib/helpers';
 
-// Editar el número de protocolo — exclusivo de Admin, motivo obligatorio,
-// valida duplicados, registra valor anterior/nuevo/usuario/fecha/hora.
+// solo Admin edita el número; motivo obligatorio, valida duplicados y queda en el historial
 export async function PATCH(req, { params }) {
   const auth = await requireRole(PROTOCOLO_NUMERO_EDIT_ROLES);
   if (!auth.ok) return auth.response;

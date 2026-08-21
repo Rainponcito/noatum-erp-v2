@@ -5,11 +5,8 @@ import { getCamiones } from '../route';
 import { buildCamionesWorkbook } from '@/lib/excel/camionesReporteExcel';
 import { nowChile } from '@/lib/helpers';
 
-// Reporte Excel de Camiones por Turno — mismos números que ve la
-// pantalla (reutiliza getCamiones, nunca recalcula aparte). La
-// construcción del archivo (logo, colores, tablas, dataBars) vive en
-// lib/excel/camionesReporteExcel.js como función pura, mismo criterio
-// que app/api/actividad/ranking/export/route.js.
+// Reutiliza getCamiones para que el Excel coincida con la pantalla.
+// Armado del archivo (logo, colores, dataBars) en lib/excel/camionesReporteExcel.js
 export async function GET() {
   const auth = await requireRole(MODULE_ACCESS.ranking);
   if (!auth.ok) return auth.response;

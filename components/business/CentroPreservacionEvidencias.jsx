@@ -28,8 +28,7 @@ export default function CentroPreservacionEvidencias({ ejecuciones = [], items =
   const [viewer, setViewer] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  // Soporte tiene acceso absoluto (ver requireRole.js) — sin esto el
-  // botón se escondía aunque el servidor igual lo permitiera.
+  // Soporte tiene acceso absoluto (requireRole.js) — sin esto el botón queda oculto aunque el server lo permita
   const canDelete = user?.role === ROLES.SOPORTE || EVIDENCE_DELETE_ROLES.includes(user?.role);
   const itemsById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
 
@@ -159,10 +158,7 @@ export default function CentroPreservacionEvidencias({ ejecuciones = [], items =
       )}
 
       {viewer && viewerPhoto && (
-        // Sin backdrop-blur: con el fondo ya al 95% de opacidad casi no se
-        // nota, pero a pantalla completa era carísimo de pintar (ver el
-        // mismo criterio en Card.jsx) — una de las causas reales de que
-        // abrir este visor se sintiera con frames perdidos.
+        // sin backdrop-blur a pantalla completa: es carísimo de pintar y con el fondo ya a 95% opacidad casi no se nota (mismo criterio en Card.jsx)
         <div className="fixed inset-0 z-[80] flex flex-col bg-slate-950/95 text-white animate-fade-in">
           <div className="flex min-h-[64px] items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div className="min-w-0">

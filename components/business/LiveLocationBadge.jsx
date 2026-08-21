@@ -5,12 +5,8 @@ import { useLiveLocation } from '@/lib/context/LiveLocationContext';
 
 const STALE_MS = 5 * 60 * 1000;
 
-// Franja compacta de "en qué patio estás", pensada para pantallas de
-// trabajo (Recepción, Chequeo, Despacho, Cambio de ubicación) — no
-// reemplaza el Mapa de Bodega, solo da el mismo dato sin salir de la
-// pantalla donde ya se está trabajando. Usa el mismo GPS en vivo
-// (LiveLocationContext) que el mapa, así que activar/detener acá o
-// allá es la misma sesión de rastreo.
+// Badge de "en qué patio estás" para pantallas de trabajo (Recepción, Chequeo, etc).
+// Usa el mismo LiveLocationContext que el Mapa, mismo GPS, misma sesión.
 export default function LiveLocationBadge({ showToast, className = '' }) {
   const { gpsActive, toggleGps, transform, myZone, myZoneSource, myZoneUpdatedAt } = useLiveLocation();
 

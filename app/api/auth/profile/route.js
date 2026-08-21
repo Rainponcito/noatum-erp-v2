@@ -6,15 +6,9 @@ import { serverError } from '@/lib/apiError';
 import { ROLES } from '@/lib/permissions';
 import { getPendingRequest } from '@/lib/server/soporteTemporal';
 
-// GET: identidad REAL de la sesión activa (según la cookie httpOnly
-// session_token), no lo que el cliente tenga cacheado en localStorage.
-// useAuth.js llama esto al montar la app y cada vez que la pestaña
-// vuelve a estar visible, para detectar el caso de un dispositivo
-// compartido (ej. una tablet de bodega) donde OTRA persona inició
-// sesión en el mismo navegador mientras esta pestaña seguía abierta:
-// sin este chequeo, la pantalla seguía mostrando el nombre de quien la
-// abrió originalmente aunque las acciones ya se registraran a nombre de
-// quien esté realmente autenticado en ese momento.
+// identidad real según la cookie session_token, no lo que haya en localStorage.
+// useAuth.js la llama al montar y al volver a foco, para pillar el caso de
+// una tablet compartida donde otra persona inició sesión en la misma pestaña.
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -27,22 +21,16 @@ export async function GET() {
     if (error) throw error;
     if (!user) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 });
 
-    // Acceso temporal de Soporte (ver lib/server/soporteTemporal.js): el
-    // `role` que se manda al cliente es el EFECTIVO (ya calculado por
-    // requireRole), así que cualquier chequeo de permiso del lado cliente
-    // (hasAdminAccess, canAccessModule, etc.) trata a esta persona como
-    // Soporte sin que haya que tocar esos chequeos uno por uno.
-    // `baseRole` es el real, para mostrar "actuando como Soporte
-    // (temporal)" en vez de esconder de qué rol partió.
+    // `role` es el efectivo (calculado por requireRole, ver soporteTemporal.js),
+    // así los chequeos de permiso en el cliente tratan a esta persona como Soporte
+    // sin tocarlos uno por uno. `baseRole` es el real, para el badge de "temporal".
     const tieneAccesoTemporal = !!auth.user.tempGrantExpiraEn;
     const pendiente = auth.user.baseRole !== ROLES.SOPORTE && !tieneAccesoTemporal
       ? await getPendingRequest(auth.supabase, user.username)
       : null;
 
-    // Tutorial de bienvenida (ver TourGuide.jsx): consulta aparte y con
-    // fail-open hacia "ya lo vio" — si la migración que agrega esta
-    // columna todavía no se corrió, el SELECT de más arriba (que sí es
-    // crítico para poder entrar a la app) no puede depender de esto.
+    // tour_completado en query aparte, fail-open a "ya lo vio" si la
+    // columna no existe todavía (no puede tumbar el SELECT de arriba)
     let tourCompletado = true;
     try {
       const { data: tourRow } = await auth.supabase
@@ -68,10 +56,8 @@ export async function GET() {
   }
 }
 
-// El usuario objetivo del cambio es SIEMPRE el de la sesión activa, nunca
-// el `username` que venga en el body — de lo contrario cualquiera podría
-// cambiar la contraseña o el avatar de otra cuenta con solo cambiar ese
-// campo en la request.
+// siempre usa el username de la sesión, nunca el del body (si no, cualquiera
+// cambia la contraseña de otro con solo editar el campo)
 export async function POST(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

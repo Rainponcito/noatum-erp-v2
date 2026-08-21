@@ -12,16 +12,9 @@ const ESTADO_ICONO = {
   error: <AlertTriangle size={13} className="text-rose-500" />,
 };
 
-// Importar VARIAS recepciones de una sola planilla — exclusivo de Soporte
-// (ver MovimientoTipoView.jsx). "Importar Excel" normal solo cubre UNA
-// guía por archivo, revisada a mano en NuevaRecepcionModal antes de
-// guardar; acá el caso es cargar historial real por lote (ej. 180
-// materiales de Leach Pad repartidos en 30 guías) sin repetir esa revisión
-// 30 veces. No hay revisión línea por línea: cada guía se manda tal cual
-// viene en el archivo a POST /api/recepciones (mismo RPC crear_recepcion
-// de siempre, cero validación nueva), una por una y en orden — si una
-// falla (ej. una guía con datos incompletos), las demás siguen procesando
-// igual, y el resultado de cada una queda a la vista al final.
+// Exclusivo Soporte (MovimientoTipoView.jsx): varias guías de una sola planilla, sin revisión línea
+// por línea como el import normal. Cada guía va tal cual a POST /api/recepciones, una por una en orden;
+// si una falla las demás siguen igual.
 export default function ImportarRecepcionesLoteModal({ open, onClose, showToast, refreshData, today }) {
   const fileInputRef = useRef(null);
   const [grupos, setGrupos] = useState([]);
@@ -79,10 +72,7 @@ export default function ImportarRecepcionesLoteModal({ open, onClose, showToast,
       proveedor: l.proveedor || '',
       tag: l.tag || '',
       itemCode: l.itemCode || '',
-      // La base solo acepta cantidades enteras (columna tipo integer) —
-      // una cantidad con decimales (ej. "7449,30") rechaza la recepción
-      // entera con un error genérico, sin decir por qué. Se redondea acá
-      // en vez de dejar que falle en silencio.
+      // ojo: la columna es integer, un decimal (ej "7449,30") rechaza toda la recepción sin decir por qué
       cantidad: Math.round(Number(l.cantidad)),
       unidad: l.unidad || 'UN',
       ubicacion: l.ubicacion || '',
@@ -101,10 +91,7 @@ export default function ImportarRecepcionesLoteModal({ open, onClose, showToast,
     setDone(false);
     const nuevos = grupos.map(() => ({ status: 'pendiente' }));
     setResultados(nuevos);
-    // Secuencial a propósito, no en paralelo: cada recepción reserva su
-    // propio código correlativo (REC-N) con un lock — mandarlas todas
-    // juntas no las haría más rápido (el lock las serializa igual del
-    // lado del servidor) y complicaría mostrar el progreso real.
+    // secuencial a propósito: el lock de REC-N las serializa igual del lado del servidor
     for (let i = 0; i < grupos.length; i += 1) {
       nuevos[i] = { status: 'procesando' };
       setResultados([...nuevos]);

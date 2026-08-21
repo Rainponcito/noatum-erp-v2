@@ -7,12 +7,9 @@ import { getObjectBuffer, uploadToR2 } from '@/lib/storage/r2';
 import { generarProtocoloPdf } from '@/lib/pdf/protocoloPdf';
 import { enviarCorreoProtocolo, getMissingEmailConfig, isEmailConfigured } from '@/lib/email/mailer';
 
-// Clave de idempotencia: protocolo + versión de PDF "base" (la última ya
-// existente antes de este intento, no la que se va a generar) +
-// destinatarios/cc normalizados. Dos peticiones concurrentes con los
-// mismos datos calculan la MISMA clave y compiten por la misma fila de
-// reserva en la base — eso es lo que de verdad evita el envío duplicado,
-// no un flag en el frontend.
+// clave = protocolo + versión de PDF base (la última existente, no la nueva) + destinatarios/cc normalizados.
+// dos requests concurrentes con los mismos datos calculan la misma clave y chocan en la fila de reserva —
+// eso evita el duplicado, no un flag en el front
 function buildIdempotencyKey({ protocoloId, baseVersion, destinatarios, cc }) {
   const norm = (arr) => (arr || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean).sort().join(',');
   const raw = `${protocoloId}|v${baseVersion}|${norm(destinatarios)}|${norm(cc)}`;
@@ -44,19 +41,13 @@ export async function GET(req, { params }) {
   }
 }
 
-// Envía (o reintenta) el correo del protocolo con el PDF más reciente
-// adjunto. Si el proveedor no está configurado, queda igual registrado en
-// el historial en estado PENDIENTE con el motivo — nunca se marca como
-// enviado si el proveedor falla o no existe.
+// Envía o reintenta el correo con el PDF más reciente adjunto.
+// Si no hay proveedor configurado igual queda registrado en el historial como PENDIENTE.
 //
-// Idempotencia: antes de generar el PDF o llamar a Resend, se intenta
-// insertar una fila "reservada" en estado ENVIANDO con la clave de
-// idempotencia calculada. Un índice único parcial en la base (ver
-// migración de atomicidad) solo permite una fila ENVIADO/ENVIANDO por
-// clave — un segundo intento idéntico (doble clic, dos pestañas, dos
-// usuarios) choca con esa restricción (23505) y se rechaza con 409
-// antes de tocar Resend. Si el envío falla, la fila pasa a ERROR, lo
-// que libera la clave y permite un reintento controlado.
+// idempotencia: antes de generar el PDF o llamar a Resend, se inserta una fila "reservada" en ENVIANDO
+// con la clave calculada. Hay un índice único parcial en la migración de atomicidad que solo permite una
+// fila ENVIADO/ENVIANDO por clave, así que un doble clic o dos pestañas chocan con 23505 y se cortan con 409
+// antes de llegar a Resend. Si falla el envío la fila pasa a ERROR y libera la clave.
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -201,9 +192,7 @@ export async function POST(req, { params }) {
   }
 }
 
-// Elimina una entrada del historial de envío de correo — solo Admin (ver
-// PROTOCOLO_CORREO_DELETE_ROLES). Es un registro de auditoría, no toca el
-// PDF ni el correo ya enviado, solo el rastro en la lista.
+// solo borra el registro del historial, no el PDF ni el correo ya enviado
 export async function DELETE(req, { params }) {
   const auth = await requireRole(PROTOCOLO_CORREO_DELETE_ROLES);
   if (!auth.ok) return auth.response;

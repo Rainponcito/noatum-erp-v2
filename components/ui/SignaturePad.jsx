@@ -9,10 +9,8 @@ const MODES = [
   { key: 'upload', label: 'Subir imagen', icon: Upload },
 ];
 
-// Alto del lienzo dentro de la ventana de firma: compacto por defecto,
-// bastante más alto al maximizar (fracción del alto real de pantalla, no
-// un número fijo, para que se sienta "a pantalla casi completa" tanto en
-// un celular chico como en una tablet).
+// Al maximizar, el alto es una fracción de la pantalla real (no un número
+// fijo) para que se sienta "pantalla completa" en cualquier tamaño.
 const CANVAS_HEIGHT_NORMAL = 170;
 const CANVAS_HEIGHT_MAX_VH = 0.45;
 
@@ -25,12 +23,8 @@ function readFileAsDataUrl(file) {
   });
 }
 
-// Redibuja la imagen (trazada, subida o pegada) sobre fondo blanco y la
-// achica a un máximo razonable antes de guardar — una firma escaneada o un
-// canvas a resolución retina (devicePixelRatio hasta 3x) puede pesar varios
-// MB sin esto, que era la causa real de que "guardar" se sintiera lento
-// (subir esos MB por una conexión de obra/bodega, y después el servidor
-// tiene que volver a procesar esa misma imagen pesada al generar el PDF).
+// Redibuja sobre fondo blanco y achica antes de guardar: sin esto una
+// firma a resolución retina puede pesar varios MB y "guardar" se siente lento.
 function normalizarFirma(dataUrl, maxDim = 380) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -54,12 +48,8 @@ function normalizarFirma(dataUrl, maxDim = 380) {
   });
 }
 
-// Firma por responsable. Cuando todavía no hay firma (o se pidió
-// "Reemplazar"), en vez de dibujar directo en la fila compacta del listado
-// (quedaba un lienzo minúsculo, difícil de usar con el dedo) se abre una
-// ventana propia dedicada a firmar, con lienzo grande y un botón para
-// maximizarla a casi pantalla completa — mejor todavía para firmar con
-// precisión — y volver a minimizarla sin perder el trazo.
+// Firma por responsable. Abre una ventana dedicada (en vez de dibujar en
+// la fila del listado) para tener lienzo grande, con opción de maximizar.
 export default function SignaturePad({ value, disabled, onSave, onDelete, saving, compact = false, label }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -75,8 +65,6 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
   const [pendingDataUrl, setPendingDataUrl] = useState(null);
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false);
 
-  // Se necesita una firma nueva cuando no hay ninguna todavía, o cuando el
-  // usuario pidió explícitamente reemplazar la que ya existe.
   const mostrandoLienzo = !value || reemplazando;
 
   const setupCanvas = useCallback(() => {
@@ -108,13 +96,9 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
     return () => window.removeEventListener('resize', onResize);
   }, [abierto, mode, setupCanvas]);
 
-  // Safari en iOS interpreta el arrastre del dedo sobre el canvas como un
-  // gesto de scroll/swipe (incluso navega "atrás" si empieza cerca del
-  // borde) y corta el trazo a mitad de camino. `touch-action: none` por
-  // CSS no alcanza ahí: React registra los listeners de touch como
-  // passive por defecto, así que un preventDefault() en JSX no hace nada.
-  // Hace falta un listener nativo no-pasivo para que el navegador respete
-  // el bloqueo del gesto.
+  // Safari iOS interpreta el arrastre en el canvas como swipe y corta el
+  // trazo. touch-action:none no alcanza porque React registra los touch
+  // listeners como passive — hace falta un listener nativo no-pasivo.
   useEffect(() => {
     if (!abierto || mode !== 'draw') return;
     const canvas = canvasRef.current;
@@ -128,8 +112,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
     };
   }, [abierto, mode]);
 
-  // Cerrar con Escape y bloquear el scroll de fondo mientras la ventana de
-  // firma está abierta — mismo criterio que el Modal genérico de la app.
+  // Escape cierra y bloquea el scroll de fondo, igual que el Modal genérico.
   useEffect(() => {
     if (!abierto) return;
     const onKey = (e) => { if (e.key === 'Escape') handleCancelar(); };
@@ -165,10 +148,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
     const pts = pointsRef.current;
     pts.push(p);
 
-    // Curva suave: en vez de unir el punto anterior con el actual con una
-    // recta, se dibuja hasta el punto medio entre ambos usando el punto
-    // anterior como control — el resultado es un trazo curvo continuo en
-    // vez de una polilínea con quiebres visibles.
+    // quadratic hasta el punto medio en vez de línea recta — evita quiebres visibles
     if (pts.length >= 3) {
       const [p0, p1, p2] = pts.slice(-3);
       const mid1 = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
@@ -218,7 +198,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
       const raw = await readFileAsDataUrl(file);
       setPendingDataUrl(await normalizarFirma(raw));
     } catch {
-      // Archivo inválido — se ignora, el usuario puede intentar de nuevo.
+      // archivo inválido, se ignora
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -292,10 +272,7 @@ export default function SignaturePad({ value, disabled, onSave, onDelete, saving
 
       {abierto && createPortal(
         <div
-          // z-[90]: por encima del Protocolo Digital (z-[80], ver
-          // ProtocoloDigitalModal.jsx), que es donde vive hoy el único
-          // lugar que usa este componente — la firma tiene que poder
-          // abrirse por encima de ese modal, no quedar atrapada debajo.
+          // z-[90]: por encima del modal de Protocolo Digital (z-[80]), que es quien lo usa
           className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 sm:items-center sm:p-4 animate-fade-in"
           onMouseDown={(e) => { if (e.target === e.currentTarget) handleCancelar(); }}
         >

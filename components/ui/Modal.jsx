@@ -5,11 +5,7 @@ import DiscardChangesDialog from './DiscardChangesDialog';
 
 const DRAG_DISMISS_PX = 90;
 
-// `isDirty`: cuando es true, cerrar el modal (fondo, X, tecla Escape)
-// primero pide confirmación con el diálogo propio de la app (nunca
-// window.confirm) en vez de descartar los cambios en el acto. Todas las
-// pantallas usan este mismo Modal, así que la guarda cubre a todas por
-// igual sin repetirla en cada una.
+// isDirty=true: cerrar (fondo, X, Escape) pide confirmación antes de descartar
 export default function Modal({ open, onClose, title, subtitle, children, wide = false, size = 'md', isDirty = false, contentClassName = '' }) {
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [dragY, setDragY] = useState(0);
@@ -21,9 +17,7 @@ export default function Modal({ open, onClose, title, subtitle, children, wide =
     else onClose();
   }, [isDirty, onClose]);
 
-  // Arrastrar la manija hacia abajo cierra la hoja, como una sheet nativa
-  // de iOS. Solo la manija inicia el gesto (no el contenido), para no
-  // interferir con el scroll normal del cuerpo del modal.
+  // solo la manija inicia el drag, no el contenido — si no, rompe el scroll
   const handleDragStart = (e) => {
     dragStartYRef.current = e.touches[0].clientY;
     setDragging(true);
@@ -73,17 +67,9 @@ export default function Modal({ open, onClose, title, subtitle, children, wide =
 
   const maxWidthClass = wide ? sizeClasses.lg : sizeClasses[size] || sizeClasses.md;
 
-  // Portal directo a <body>: si este overlay `fixed` se queda anidado
-  // dentro del árbol normal de la página, cualquier ancestro con un
-  // `transform` inline (ej. el wrapper de PullToRefresh, que siempre
-  // trae `transform: translateY(...)` puesto para animar el gesto de
-  // tirar-para-refrescar, incluso en 0px) le crea un "containing block"
-  // nuevo — el modal deja de posicionarse contra la pantalla real y
-  // queda encerrado dentro de ese contenedor, con Header/BottomNavBar
-  // (que sí quedan afuera) tapándolo o el modal viéndose recortado con
-  // un hueco vacío enorme abajo. Portalear a body lo saca por completo
-  // de esa cadena de ancestros, sin depender de que ningún componente de
-  // más arriba se acuerde de no ponerle transform a nada.
+  // portal a body: el wrapper de PullToRefresh trae un transform inline
+  // (incluso en 0px) que crea un containing block y encierra cualquier
+  // fixed anidado ahí adentro, tapado por Header/BottomNavBar
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 sm:items-center sm:p-4 animate-fade-in"
@@ -95,9 +81,7 @@ export default function Modal({ open, onClose, title, subtitle, children, wide =
         className={`w-full ${maxWidthClass} rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-premium-xl flex flex-col max-h-[92vh] sm:max-h-[90vh] overflow-hidden animate-scale-in pb-[env(safe-area-inset-bottom)] sm:pb-0`}
         style={dragY ? { transform: `translateY(${dragY}px)`, transition: dragging ? 'none' : 'transform 200ms ease' } : undefined}
       >
-        {/* Manija tipo hoja nativa — solo en mobile, donde el modal sube
-            desde abajo y toca el borde de la pantalla. Arrastrarla hacia
-            abajo cierra la hoja, igual que en iOS. */}
+        {/* manija tipo sheet nativa, solo mobile */}
         <div
           className="flex justify-center pt-2.5 pb-0.5 sm:hidden shrink-0 touch-none"
           onTouchStart={handleDragStart}

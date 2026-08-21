@@ -4,12 +4,8 @@ import { ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { parseDispositivo } from '@/lib/auth/sessions';
 
-// Ver y cerrar remotamente las sesiones de CUALQUIER usuario — exclusivo
-// de Soporte (Admin ya no entra acá, a propósito). Reutiliza la misma
-// tabla `sesiones_activas` que ya alimenta la pestaña "Sesiones" del
-// propio Perfil, pero acá el filtro por username viene del parámetro de
-// ruta (cualquier cuenta), no de auth.user, porque quien pregunta está
-// gestionando a otra persona.
+// ver/cerrar sesiones de cualquier usuario, solo Soporte. filtro por
+// username del param de ruta, no de auth.user (acá se gestiona a otro)
 export async function GET(request, { params }) {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
@@ -28,7 +24,7 @@ export async function GET(request, { params }) {
       .is('revoked_at', null)
       .order('last_active_at', { ascending: false });
 
-    // Tabla todavía no migrada: lista vacía, no un error.
+    // tabla sin migrar -> vacío, no error
     if (error) return NextResponse.json({ sessions: [] });
 
     const sessions = (data || []).map((row) => ({
@@ -45,9 +41,7 @@ export async function GET(request, { params }) {
   }
 }
 
-// Cierra sesión(es) de ese usuario: con ?id=<fila> cierra solo esa, sin
-// parámetro cierra todas las activas ("Cerrar todas las sesiones" desde
-// Administración, útil ante un dispositivo perdido o robado).
+// con ?id cierra solo esa sesión, sin id cierra todas ("dispositivo perdido")
 export async function DELETE(request, { params }) {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;

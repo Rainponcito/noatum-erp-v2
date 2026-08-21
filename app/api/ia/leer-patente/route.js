@@ -6,8 +6,7 @@ import { isAIConfigured, leerPatente, AIServiceError } from '@/lib/ai/AIService'
 const MAX_BYTES = 8 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-// Traduce cada código de AIServiceError al status HTTP correspondiente —
-// mismo criterio que app/api/recepciones/asistente/analizar-guia/route.js.
+// mismo mapeo de errores que analizar-guia/route.js
 function statusForError(err) {
   if (!(err instanceof AIServiceError)) return 500;
   switch (err.code) {
@@ -21,10 +20,8 @@ function statusForError(err) {
   }
 }
 
-// "La cámara no miente": lee la patente/identificación del camión desde
-// una foto — usado junto al campo "Camión" del chequeo de guía (ver
-// ChequeoGuiaModal.jsx) para avisar si lo tipeado a mano no coincide con
-// lo que dice la foto, antes de guardar el dato con un error.
+// lee la patente desde una foto, para avisar si lo tipeado a mano en
+// ChequeoGuiaModal no coincide antes de guardar
 export async function POST(req) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;

@@ -5,10 +5,8 @@ import { serverError } from '@/lib/apiError';
 import { hashPassword } from '@/lib/auth/password';
 import { uploadToR2, parseDataUrl } from '@/lib/storage/r2';
 
-// Sube el avatar de OTRA persona a R2 (mismo mecanismo que cada quien usa
-// para su propia foto en /api/auth/profile) — acá el objectKey se arma
-// con el username DESTINO, no el de quien está subiendo, porque es
-// Soporte poniéndole la foto a otra cuenta.
+// sube el avatar de otra cuenta a R2 (mismo mecanismo que /api/auth/profile,
+// pero el objectKey usa el username destino, no el de quien sube)
 async function guardarAvatar(avatarInput, targetUsername) {
   if (avatarInput === null || avatarInput === '') return null; // pidió sacar la foto
   if (!avatarInput.startsWith('data:')) return undefined; // no vino nada nuevo, no tocar
@@ -22,10 +20,7 @@ async function guardarAvatar(avatarInput, targetUsername) {
   return uploadToR2(buffer, objectKey, mimeType);
 }
 
-// Gestión de usuarios: exclusiva de Soporte (Admin ya no entra acá, a
-// propósito — ver ONLY_SOPORTE). La sesión y el rol se releen siempre
-// desde `usuarios` vía requireRole — nunca se confía en un rol que venga
-// del cliente.
+// gestión de usuarios, exclusiva de Soporte (ver ONLY_SOPORTE)
 export async function GET() {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
@@ -41,9 +36,7 @@ export async function GET() {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Formato E.164: + seguido de 8 a 15 dígitos (ej. +56912345678). Es el
-// mismo formato que espera la API de WhatsApp de Twilio para el número
-// de destino del código de verificación (ver lib/whatsapp/twilio.js).
+// formato E.164, lo que espera la API de WhatsApp de Twilio (lib/whatsapp/twilio.js)
 const WHATSAPP_REGEX = /^\+\d{8,15}$/;
 
 export async function POST(req) {
@@ -55,10 +48,7 @@ export async function POST(req) {
     if (!username || !password || !name || !role || !email) {
       return NextResponse.json({ error: 'Todos los campos son obligatorios, incluido el correo electrónico.' }, { status: 400 });
     }
-    // Mismo error recurrente que se corta en el frontend (cargar el
-    // correo completo como username) — se revalida acá también porque el
-    // username, a diferencia de otros campos, no se puede editar después
-    // de creado.
+    // se revalida acá porque el username no se puede editar después de creado
     if (String(username).includes('@')) {
       return NextResponse.json({ error: 'El nombre de usuario no puede ser un correo electrónico. Usa algo corto, ej: j.perez.' }, { status: 400 });
     }
@@ -130,10 +120,6 @@ export async function PUT(req) {
       if (!cleanNewUsername) {
         return NextResponse.json({ error: 'El nombre de usuario no puede quedar vacío.' }, { status: 400 });
       }
-      // Mismo error recurrente que se corta al crear un usuario (cargar
-      // el correo completo como username) — se revalida acá porque esta
-      // es justamente la vía para corregir una cuenta que ya quedó mal
-      // creada.
       if (cleanNewUsername.includes('@')) {
         return NextResponse.json({ error: 'El nombre de usuario no puede ser un correo electrónico. Usa algo corto, ej: j.perez.' }, { status: 400 });
       }
@@ -200,8 +186,7 @@ export async function PUT(req) {
     if (password) updatePayload.password = hashPassword(password);
     if (email !== undefined) {
       updatePayload.email = cleanEmail || null;
-      // Correo nuevo o distinto del que ya tenía -> el código de login
-      // se manda a esa casilla, así que hay que volver a verificarla.
+      // correo distinto -> hay que reverificarlo, el OTP se manda ahí
       if ((cleanEmail || null) !== (existing[0].email || null)) {
         updatePayload.otp_verificado = false;
       }
@@ -218,15 +203,9 @@ export async function PUT(req) {
       .eq('username', cleanUsername);
     if (updateError) throw updateError;
 
-    // Cambiar la contraseña o el rol de alguien y que la sesión que ya
-    // tenía abierta en su celular/PC siga funcionando igual (con la
-    // contraseña vieja o el rol viejo, según el caso) es el problema real
-    // que se reportó acá — se fuerza a reingresar cerrando toda sesión
-    // activa de esa cuenta, mismo mecanismo que ya usa "Cerrar todas las
-    // sesiones" en Administración (tabla sesiones_activas + requireRole()
-    // rechazando el token viejo en el próximo request). Cambios
-    // cosméticos (nombre, correo, WhatsApp) no fuerzan reingreso — no
-    // afectan cómo esa persona ya está autenticada.
+    // password o rol cambiado -> cierra sus sesiones activas para forzar
+    // reingreso (si no, seguían funcionando con la contraseña/rol viejo).
+    // cambios cosméticos (nombre, correo, whatsapp) no fuerzan reingreso
     if (password || renombrando || (role !== undefined && role !== existing[0].role)) {
       const { error: revokeError } = await supabase
         .from('sesiones_activas')
@@ -256,9 +235,7 @@ export async function DELETE(req) {
 
     const cleanUsername = username.trim().toLowerCase();
 
-    // Nunca permitir que un admin se borre a sí mismo (dejaría el sistema
-    // sin sesión administrativa activa) — revalidado en servidor, no solo
-    // en la UI.
+    // no se puede borrar a sí mismo, revalidado acá y no solo en la UI
     if (cleanUsername === auth.user.username.trim().toLowerCase()) {
       return NextResponse.json({ error: 'No puedes eliminar tu propio usuario actual.' }, { status: 400 });
     }

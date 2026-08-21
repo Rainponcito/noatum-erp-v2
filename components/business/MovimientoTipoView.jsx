@@ -93,13 +93,7 @@ function MovimientoTipoView({
     setSearchDraft(e.target.value);
   };
 
-  // useMemo (no un array literal suelto): esto alimenta, a través de
-  // handleExport, al useEffect que registra la acción rápida más abajo
-  // (setQuickAction). Sin memoizar, allColumns era una referencia nueva
-  // en cada render → handleExport se recreaba en cada render → el efecto
-  // se disparaba en cada render → setQuickAction volvía a renderizar el
-  // componente → bucle infinito (React error #185, "Maximum update
-  // depth exceeded"), reventando la pantalla con cualquier movimiento.
+  // ojo: sin useMemo esto encadena hasta setQuickAction y entra en loop infinito (React #185)
   const allColumns = useMemo(() => [
     { key: 'id', label: customHeaders.idMovimiento || DEFAULT_HEADERS.idMovimiento },
     { key: 'itemId', label: customHeaders.id || DEFAULT_HEADERS.id },
@@ -144,9 +138,7 @@ function MovimientoTipoView({
     }
   }, [visibleColumns, tipo, mounted]);
 
-  // Ancho/orden de columnas en la grilla — mismo patrón que ItemsView.jsx
-  // (Materiales), con clave separada por tipo (Entrada/Salida) porque
-  // cada uno muestra columnas distintas por defecto.
+  // mismo patrón que ItemsView, clave separada por tipo porque cada uno tiene columnas por defecto distintas
   const DEFAULT_COL_WIDTHS = {
     id: 110, itemId: 130, descripcion: 300, proveedor: 150, tag: 140, itemCode: 140,
     unidad: 80, ubicacion: 130, tipoResguardo: 140, frecuencia: 100, fechaHora: 160,
@@ -221,11 +213,8 @@ function MovimientoTipoView({
       showToast?.('La cantidad debe ser un número positivo', 'error');
       return;
     }
-    // "corregir un movimiento mal cargado" a pedido de un usuario: la
-    // celda de fecha llega como texto libre en DD-MM-AAAA (lo que ya
-    // mostraba la celda) — se valida y convierte a AAAA-MM-DD acá, antes
-    // de mandarla; el servidor la vuelve a validar igual (nunca confiar
-    // solo en la validación del cliente).
+    // fecha llega como texto libre DD-MM-AAAA, se valida y convierte antes de mandar;
+    // el servidor la valida de nuevo igual
     if (field === 'fecha') {
       const datePart = String(value).trim().split(/\s+/)[0] || '';
       const match = datePart.match(/^(\d{2})-(\d{2})-(\d{4})$/);
@@ -245,10 +234,7 @@ function MovimientoTipoView({
     onEditMovimiento(mov.id, { [field]: value });
   };
 
-  // Editar la ficha del material desde acá (descripción, proveedor, TAG,
-  // item code, unidad, ubicación) — mismo camino que Materiales/Stock
-  // (onEditItem/editItem), así el cambio se ve también ahí sin duplicar
-  // el dato ni crear una segunda fuente de verdad.
+  // edita la ficha del material vía onEditItem, mismo camino que Materiales/Stock
   const handleGridEditItemField = (itemId, field, value) => {
     const item = itemsById[itemId];
     if (!item) return;
@@ -265,11 +251,7 @@ function MovimientoTipoView({
   const handleColumnFiltersChange = (key, selected) => setColumnFilters((prev) => ({ ...prev, [key]: selected }));
   const handleSortChange = (key, dir) => { setSortKey(key); setSortDir(dir); };
 
-  // El bote de pintura antes era puramente local (useState por pestaña,
-  // se perdía al recargar y no lo veían otros dispositivos) — ahora el
-  // color vive en movimientos.paintColor (ver /api/movimientos/paint) y
-  // llega sincronizado por el mismo canal de Realtime que el resto del
-  // movimiento, así que acá solo se deriva del dato ya sincronizado.
+  // color vive en movimientos.paintColor, llega por Realtime, no hay estado propio
   const paintedColors = useMemo(() => {
     const map = {};
     for (const m of movimientos) {
@@ -345,7 +327,6 @@ function MovimientoTipoView({
           else if (m.paintColor !== filterColor) return false;
         }
 
-        // Apply column-specific checklist filters
         for (const [key, selectedList] of Object.entries(columnFilters)) {
           if (!selectedList || selectedList.length === 0) continue;
           let cellVal = '';
@@ -372,8 +353,7 @@ function MovimientoTipoView({
 
         if (!q) return true;
         const it = itemsById[m.itemId];
-        // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios —
-        // "ntm000123" o "ntm 000123" encuentran "NTM-000123" igual.
+        // fuzzyIncludes ignora tildes/mayúsculas/guiones/espacios
         return fuzzyIncludes(it?.descripcion, q) ||
                fuzzyIncludes(m.guia, q) ||
                fuzzyIncludes(m.fmr, q) ||
@@ -384,7 +364,6 @@ function MovimientoTipoView({
       });
   }, [movimientos, tipo, query, filterUbicacion, filterUsuario, filterColor, itemsById, columnFilters, stockTransitions]);
 
-  // Ordenación interactiva de movimientos
   const ordenados = useMemo(() => {
     let list = [...filtrados];
     if (!sortKey) return list;
@@ -484,10 +463,7 @@ function MovimientoTipoView({
     return ordenados.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   }, [ordenados, currentPage]);
 
-  // Si hay filas seleccionadas, exporta solo esas — igual que en
-  // Materiales/Stock (ver ItemsView.jsx). useCallback (no una función
-  // suelta) porque se registra como acción rápida más abajo: sin
-  // memoizar, el efecto que la registra se dispararía en cada render.
+  // exporta solo lo seleccionado si hay algo seleccionado, useCallback porque se registra como acción rápida abajo
   const handleExport = useCallback(() => {
     const activeCols = allColumns.filter(c => visibleColumns.includes(c.key));
     const headers = activeCols.map(c => c.label);
@@ -515,10 +491,7 @@ function MovimientoTipoView({
     exportToExcel(data, `noatum_${tipo.toLowerCase()}_export.xls`, headers);
   }, [allColumns, visibleColumns, selectedIds, ordenados, itemsById, stockTransitions, tipo, exportToExcel]);
 
-  // "Importar Excel" en Recepciones: se parsea del lado del cliente (ver
-  // lib/excel/recepcionesExcel.js) y las líneas resultantes solo
-  // pre-cargan NuevaRecepcionModal — el usuario revisa/completa ahí antes
-  // de guardar, mismo camino que "Recepción múltiple" manual.
+  // se parsea en el cliente, las líneas solo pre-cargan NuevaRecepcionModal para revisar
   const recepcionImportInputRef = useRef(null);
   const [importingRecepcion, setImportingRecepcion] = useState(false);
   const handleImportRecepcionFile = useCallback(async (e) => {
@@ -540,12 +513,7 @@ function MovimientoTipoView({
     }
   }, [onImportRecepcionExcel, showToast]);
 
-  // Reemplaza al FAB flotante: todas las formas de crear/exportar un
-  // registro de esta sección se registran acá y aparecen como un menú en
-  // abanico al mantener presionado el ícono de esta sección en la barra
-  // de navegación de abajo — mismo gesto que los accesos directos del
-  // Home de iPhone, con el look del "+" de Google Drive (varias opciones
-  // apiladas, no un solo botón).
+  // menú en abanico al mantener presionado el ícono en la barra de navegación
   useEffect(() => {
     const actions = [
       { label: tipo === 'Entrada' ? 'Registrar recepción' : 'Registrar despacho', icon: tipo === 'Entrada' ? PackagePlus : PackageMinus, tone: tipo === 'Entrada' ? 'success' : 'danger', onClick: onOpenForm },
@@ -559,11 +527,7 @@ function MovimientoTipoView({
     if (tipo === 'Entrada' && onImportRecepcionExcel) {
       actions.push({ label: 'Importar Excel', icon: Upload, tone: 'primary', onClick: () => recepcionImportInputRef.current?.click() });
     }
-    // Exclusivo de Soporte: carga historial real por lote (varias guías en
-    // una sola planilla, sin revisión manual una por una — ver
-    // ImportarRecepcionesLoteModal.jsx). El resto de los roles ni ve esta
-    // opción; el servidor igual la protegería si alguien insistiera
-    // (misma revalidación de rol que ya usa la fecha, ver /api/recepciones).
+    // solo Soporte: carga historial por lote sin revisión manual (ImportarRecepcionesLoteModal.jsx)
     if (tipo === 'Entrada' && onOpenImportarRecepcionesLote && user?.role === ROLES.SOPORTE) {
       actions.push({ label: 'Importar en lote (Soporte)', icon: Layers, tone: 'primary', onClick: onOpenImportarRecepcionesLote });
     }
@@ -590,23 +554,14 @@ function MovimientoTipoView({
             className="w-full sm:max-w-xs"
           />
           
-          {/* De acá para abajo, todo oculto en mobile (hidden md:*): son
-              las mismas acciones que ahora viven en el menú de mantener
-              presionado el ícono de esta sección en la barra de
-              navegación — mostrarlas también acá las duplicaba y le
-              quitaba a la lista buena parte de la pantalla. En escritorio
-              siguen siendo el único camino (no hay barra de navegación
-              inferior ahí), así que se mantienen. */}
+          {/* oculto en mobile: son las mismas acciones del menú de mantener presionado
+              abajo, en escritorio no hay esa barra así que se mantienen */}
           <div className="hidden md:block">
             <ColumnSelector columns={allColumns} visibleColumns={visibleColumns} onChange={setVisibleColumns} />
           </div>
 
-          {/* Button ya trae "inline-flex" fijo en su propia className, sin
-              condicionarlo — pasarle "hidden" por afuera no alcanza a
-              ganarle a eso (misma especificidad CSS, y en el HTML final
-              "inline-flex" queda escrito después). Por eso, acá y en el
-              resto de los botones de este bloque, el "hidden md:*" va en
-              un <div> que lo envuelve, no en el className del Button. */}
+          {/* Button ya trae inline-flex fijo, "hidden" no le gana en especificidad,
+              por eso va en el div que envuelve */}
           <div className="hidden md:block">
             <Button variant="secondary" size="md" icon={Pencil} onClick={onOpenHeadersConfig} className="border-slate-250 dark:border-slate-750 text-slate-750 dark:text-slate-200">
               Encabezados
@@ -667,11 +622,8 @@ function MovimientoTipoView({
 
 
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-2xl border border-slate-150 dark:border-slate-800/80 select-none w-full">
-        {/* Filtro Ubicación con Icono. En mobile los dos filtros van en
-            grid de 2 columnas (antes cada uno ocupaba su propia fila
-            completa) — con poco contenido en la lista, esa altura extra
-            empujaba la primera tarjeta justo a la zona donde flotan el FAB
-            y el asistente de IA. */}
+        {/* mobile: grid de 2 columnas, si no la altura extra empuja la primera
+            tarjeta a la zona del FAB */}
         <div className="relative sm:min-w-[180px]">
           <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500 dark:text-emerald-400 shrink-0" strokeWidth={2.2} />
           <select 
@@ -686,7 +638,6 @@ function MovimientoTipoView({
           </div>
         </div>
 
-        {/* Filtro Operador con Icono */}
         <div className="relative sm:min-w-[180px]">
           <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-500 dark:text-blue-400 shrink-0" strokeWidth={2.2} />
           <select 
@@ -701,8 +652,6 @@ function MovimientoTipoView({
           </div>
         </div>
 
-        {/* Filtrar por color del bote de pintura — mismo criterio que
-            Materiales/Stock (ItemsView.jsx). */}
         <div className="relative sm:min-w-[170px]">
           <span
             className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
@@ -731,10 +680,7 @@ function MovimientoTipoView({
         <EmptyState icon={EmptyIcon} title={`Sin ${tipo === 'Entrada' ? 'recepciones' : 'despachos'} todavía`} subtitle="Se van a listar aquí apenas registres el primero." />
       ) : (
         <>
-          {/* Vista Escritorio / Tablet: grilla tipo Excel — mismo patrón que
-              Materiales/Stock (ver ItemsView.jsx/ItemsGrid.jsx): edición de
-              celda, rango, copiar/pegar, filtro nativo en el encabezado,
-              alinear/tamaño de letra y bote de pintura. */}
+          {/* mismo patrón que ItemsView/ItemsGrid */}
           <div className="hidden md:block space-y-2">
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-2.5 py-2">
               <button

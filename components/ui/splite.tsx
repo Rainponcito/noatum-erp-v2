@@ -3,7 +3,7 @@
 import { Suspense, lazy, type ComponentProps } from "react"
 import { Application } from "@splinetool/runtime"
 
-// Parche global para interceptar la propiedad _renderer y anular la marca de agua
+// hack para sacar la marca de agua de Spline, pisando _renderer
 try {
   if (Application && Application.prototype) {
     Object.defineProperty(Application.prototype, "_renderer", {
@@ -14,7 +14,7 @@ try {
         this.__renderer = val
         if (val && val.pipeline) {
           val.pipeline.setWatermark = () => {
-            // No-op
+            // no hace nada
           }
           if (val.pipeline.watermarkPass) {
             val.pipeline.watermarkPass.enabled = false

@@ -3,22 +3,11 @@
 import React, { useRef } from 'react';
 import { Wrench, Cog, RefreshCw, LogOut } from 'lucide-react';
 
-// Pantalla completa de "Sistema en mantenimiento" — la ve todo el mundo
-// menos Soporte mientras el modo esté prendido (ver
-// supabase/migrations/2026_modo_mantenimiento.sql y app/page.js). El
-// backend igual rechaza todas las llamadas por su cuenta (requireRole);
-// esta pantalla es solo la cara visible de ese bloqueo.
-//
-// Animada a propósito (engranajes girando, llave "martillando", fondo
-// respirando): una pantalla estática parecía página caída — el movimiento
-// dice "estamos trabajando en esto", que es exactamente lo que pasa.
+// la ve todo el mundo menos Soporte mientras el modo esté prendido (ver
+// app/page.js). el backend igual rechaza todo por su cuenta (requireRole),
+// esto es solo la cara visible.
 export default function MantenimientoScreen({ mensaje, onReintentar, onAccesoSoporte, onLogout }) {
-  // Salida de emergencia SIN botón visible (se pidió sacar el "Acceso
-  // Soporte" de la pantalla): 5 toques seguidos sobre el ícono de la
-  // llave abren el login para que Soporte pueda entrar a apagar el
-  // mantenimiento. El resto del equipo no tiene cómo descubrirlo mirando
-  // la pantalla — y aunque lo descubra, el login igual rechaza a
-  // cualquier rol que no sea Soporte mientras el modo esté prendido.
+  // 5 toques en el ícono de la llave abren el login (sin botón visible a propósito)
   const toquesRef = useRef(0);
   const manejarToqueIcono = () => {
     if (!onAccesoSoporte) return;
@@ -44,8 +33,7 @@ export default function MantenimientoScreen({ mensaje, onReintentar, onAccesoSop
         }
       `}</style>
 
-      {/* Fondo "respirando": dos manchas de color difuminadas con los
-          mismos acentos ámbar/índigo del resto de la app. */}
+      {/* fondo "respirando", acentos ámbar/índigo */}
       <div className="pointer-events-none absolute -top-28 -left-28 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl animate-pulse" />
       <div className="pointer-events-none absolute -bottom-28 -right-28 h-80 w-80 rounded-full bg-indigo-500/15 blur-3xl animate-pulse [animation-delay:1.2s]" />
 
@@ -79,8 +67,7 @@ export default function MantenimientoScreen({ mensaje, onReintentar, onAccesoSop
           {mensaje || 'Estamos haciendo mejoras en el sistema. Vuelve a intentar en un rato.'}
         </p>
 
-        {/* Tres puntos rebotando, mismo lenguaje de "cargando" del resto
-            de la app: refuerza que hay trabajo en curso, no una caída. */}
+        {/* puntos rebotando, mismo lenguaje de "cargando" del resto de la app */}
         <div className="mt-5 flex items-center justify-center gap-1.5">
           {[0, 1, 2].map((i) => (
             <span

@@ -28,8 +28,7 @@ export default function RecepcionFormModal({ open, onClose, onSave, items = [], 
   const [photos, setPhotos] = useState([]);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  // null = todavía sin responder — la pregunta es obligatoria, no tiene
-  // un valor por defecto que se pueda dejar pasar sin decidir.
+  // null = sin responder todavía, es obligatorio
   const [requierePreservacion, setRequierePreservacion] = useState(null);
 
   const [prevOpen, setPrevOpen] = useState(open);
@@ -97,10 +96,7 @@ export default function RecepcionFormModal({ open, onClose, onSave, items = [], 
         fecha: today,
         requierePreservacion: mode === 'new' ? requierePreservacion : null,
       });
-      // addRecepcion (useMovimientos) nunca rechaza la promesa: cualquier
-      // falla la resuelve internamente encolándola offline y avisando por
-      // Toast — por eso acá "terminó" siempre significa que corresponde
-      // cerrar, nunca hace falta un catch para decidir si cerrar o no.
+      // addRecepcion nunca rechaza la promesa (encola offline si falla), así que acá siempre toca cerrar
       onClose();
     } finally {
       setSubmitting(false);

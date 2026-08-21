@@ -276,10 +276,8 @@ function ClasificarModal({ item, estadoObjetivo, esCorreccion, onClose, onConfir
   );
 }
 
-// Lista reutilizable del Centro de Preservación: la misma tabla/tarjetas
-// sirven para las pestañas Pendientes de clasificación, En proceso,
-// Finalizados y Vencidos — solo cambia qué conjunto de materiales entra
-// (decidido por el padre) y qué acción principal se ofrece por fila.
+// tabla/tarjetas compartida por todas las pestañas del Centro de Preservación,
+// cambia según mode qué filas entra y qué botón de acción se muestra
 export default function CentroPreservacionLista({
   mode,
   rows = [],
@@ -334,23 +332,16 @@ export default function CentroPreservacionLista({
     setSelectedRowIds([]);
   }, [mode]);
 
-  // Soporte tiene acceso absoluto a todo el sistema, sin excepción (ver
-  // requireRole.js — el propio endpoint de clasificar ya lo deja pasar
-  // sin mirar CLASSIFICATION_ROLES). Acá faltaba ese mismo criterio: sin
-  // esto, Soporte veía "Ver ficha" en vez de los botones de clasificar,
-  // aunque el servidor igual se lo permitía — mismo criterio que ya usa
-  // hasAdminAccess() en el resto de la app.
+  // Soporte tiene acceso total vía requireRole.js aunque no esté en CLASSIFICATION_ROLES,
+  // sin esto veía "Ver ficha" en vez de los botones aunque el servidor igual se lo permitía
   const canClassify = user?.role === ROLES.SOPORTE || CLASSIFICATION_ROLES.includes(user?.role);
   const useExcelGrid = true;
   const rowTone = mode === 'pendientes-clasificacion' ? 'pending' : mode === 'vencidos' ? 'danger' : mode === 'en-proceso' ? 'process' : undefined;
   const config = MODE_CONFIG[mode] || { title: '', empty: 'Sin resultados.' };
-  // El filtro "Solo próximos a vencer" solo tiene sentido donde ya hay una
-  // fecha próxima de preservación asignada (materiales en proceso).
+  // solo aplica en en-proceso, donde existe fecha próxima
   const showProximosToggle = mode === 'en-proceso';
 
-  // Valor de celda por columna, usado tanto para el filtro nativo por
-  // encabezado (grilla de "materiales") como para su checklist de valores
-  // únicos — mismo criterio que compareRows, en formato texto.
+  // valor de celda en texto, usado por el filtro de encabezado y su checklist
   const cellValueFor = (row, key) => {
     if (key === 'codigo') return displayNoatumCode(row.item);
     if (key === 'material') return String(row.item?.descripcion || '');
@@ -428,10 +419,7 @@ export default function CentroPreservacionLista({
       : Array.from(new Set([...prev, ...filtered.map((r) => r.item.id)])));
   };
   const toggleSelectedRow = (itemId) => setSelectedRowIds((prev) => prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]);
-  // El bote de pintura antes era puramente local (useState, se perdía al
-  // recargar y no lo veían otros dispositivos) — ahora el color vive en
-  // items.paintColor (ver /api/items/paint) y llega sincronizado por el
-  // mismo canal de Realtime que el resto del item.
+  // color vive en items.paintColor (/api/items/paint), sincronizado por Realtime
   const paintedColors = useMemo(() => {
     const map = {};
     for (const r of rows) {
@@ -454,11 +442,8 @@ export default function CentroPreservacionLista({
     await onClasificar?.(item.id, estado, 'Clasificación rápida desde grilla');
   };
 
-  // Grilla tipo Excel para el modo "materiales" (ver ItemsGrid.jsx,
-  // compartida con Materiales/Stock) — las demás pestañas (pendientes,
-  // en proceso, finalizados, vencidos) siguen con la tabla de siempre
-  // porque su columna de acciones son varios botones de flujo de trabajo
-  // (clasificar, iniciar protocolo) que no encajan como celdas de grilla.
+  // grilla tipo Excel solo para "materiales" (ItemsGrid, compartida con Materiales/Stock);
+  // el resto de pestañas usa la tabla normal porque las acciones son varios botones de flujo
   const gridColumns = useMemo(() => activeColumns
     .filter((c) => c.key !== 'select' && visibleColumns.includes(c.key))
     .map((c) => ({ key: c.key, label: c.label, width: gridColumnWidths[c.key] || c.width })),
@@ -752,8 +737,7 @@ export default function CentroPreservacionLista({
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 dark:border-slate-900">
           <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[11px] font-black uppercase tracking-wide text-blue-700 dark:bg-blue-500/10 dark:text-blue-400">{mode.replaceAll('-', ' ')}</span>
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Orden: {activeColumns.find((c) => c.key === sort.key)?.label || sort.key} {sort.dir === 'asc' ? 'ascendente' : 'descendente'}</span>
-          {/* Filtrar por color del bote de pintura, mismo criterio que en
-              Materiales/Stock (ItemsView.jsx). */}
+          {/* filtro por color, igual que en ItemsView */}
           <div className="relative shrink-0">
             <span
               className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"

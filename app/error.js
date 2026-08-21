@@ -2,10 +2,7 @@
 
 import { useEffect } from 'react';
 
-// Boundary de errores a nivel de página — sin esto, un error de render en
-// cualquier vista (Materiales, Recepción, Protocolo Digital, etc.) dejaba
-// toda la pantalla en blanco, sin forma de recuperarse sin recargar y
-// perder lo que se estuviera escribiendo en un formulario abierto.
+// error boundary de página, evita que un crash de render deje la pantalla en blanco sin poder recuperarse
 export default function Error({ error, reset }) {
   useEffect(() => {
     console.error('Error no controlado:', error);
@@ -18,10 +15,7 @@ export default function Error({ error, reset }) {
       <p className="max-w-md text-sm text-slate-400">
         Ocurrió un error inesperado. Puedes intentar de nuevo — si el problema sigue, avisa al equipo técnico.
       </p>
-      {/* Detalle técnico visible a propósito (mensaje + digest de Next.js,
-          nunca datos de usuario) — mientras se investiga esta clase de
-          errores, poder leer/copiar esto directo de la pantalla ahorra
-          rondas enteras de ida y vuelta pidiendo capturas. */}
+      {/* detalle técnico a propósito visible: mensaje + digest, nada de datos de usuario */}
       {(error?.message || error?.digest) && (
         <div className="mt-1 max-w-md rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-left">
           {error?.message && (

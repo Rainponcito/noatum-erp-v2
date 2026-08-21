@@ -2,10 +2,8 @@ import React from 'react';
 import { Search, X } from 'lucide-react';
 import TextInput from './TextInput';
 
-// Buscador con ícono de lupa + botón de limpiar (×) que aparece solo
-// cuando hay texto escrito — patrón estándar en cualquier app nativa
-// (Mail, Contactos, Ajustes de iOS), sin el cual la única forma de
-// borrar una búsqueda es seleccionar todo el texto a mano.
+// El botón de limpiar (×) aparece solo si hay texto — si no, la única
+// forma de borrar es seleccionar todo a mano.
 export default function SearchInput({ value, onChange, onClear, className = '', inputClassName = '', ...props }) {
   const hasValue = Boolean(value);
   const handleClear = () => {

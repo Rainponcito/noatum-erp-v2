@@ -3,9 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Mismo criterio que el checklist de materiales (ver items/route.js):
-// solo quien tomó la guía (o un Admin) puede editar, y solo mientras
-// sigue EN_PROCESO.
+// mismo criterio que items/route.js
 async function assertPuedeEditar(supabase, guiaId, user) {
   const { data: guia, error } = await supabase.from('guias_despacho').select('estado, tomada_por').eq('id', guiaId).maybeSingle();
   if (error) throw new Error(error.message);
@@ -20,10 +18,7 @@ async function assertPuedeEditar(supabase, guiaId, user) {
   return { ok: true };
 }
 
-// POST: agrega un par extra de N° de guía/camión — un mismo chequeo
-// puede cubrir más de una guía de despacho junta. Se crea vacío (los 2
-// campos son opcionales) para que quede editable en el acto, mismo
-// patrón que "+ Agregar" en otras partes de la app.
+// un chequeo puede cubrir más de una guía junta, por eso se crea vacío y editable
 export async function POST(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;

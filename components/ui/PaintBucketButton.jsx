@@ -4,21 +4,11 @@ import { PaintBucket, Eraser } from 'lucide-react';
 import { PAINT_PALETTE } from '@/lib/constants';
 import Button from './Button';
 
-// Bote de pintura tipo Excel: en vez de un único color fijo, al apretar
-// el botón aparece un círculo de colores (la paleta de "relleno" de
-// Excel) para elegir con qué resaltar las filas seleccionadas. Puramente
-// visual — nunca se guarda en la base ni lo ven otros usuarios.
-// El popover se posiciona con position:fixed calculado desde el botón
-// (no absolute dentro del propio contenedor) porque las barras que lo
-// alojan (CentroPreservacionLista, ItemsView) usan overflow-hidden para
-// redondear sus esquinas, y eso recortaría un popover absolute.
-// Portal directo a <body> (igual que Modal.jsx / AIAssistantWidget.jsx):
-// este botón vive dentro de PullToRefresh, cuyo wrapper siempre trae un
-// `transform` inline puesto (aunque sea translateY(0px), para animar el
-// gesto de tirar-para-refrescar) — eso le crea un "containing block"
-// nuevo a cualquier descendiente `fixed`, así que sin portal el popover
-// quedaba atrapado ahí adentro en vez de posicionarse contra la pantalla
-// real: "aparece en cualquier lado de la app" reportado por un usuario.
+// Selector de color tipo "relleno" de Excel. Puramente visual, no se
+// guarda en la base.
+// El popover usa position:fixed calculado desde el botón (no absolute):
+// las barras que lo alojan tienen overflow-hidden para las esquinas
+// redondeadas, y eso recortaría un popover absolute.
 export default function PaintBucketButton({ disabled, disabledClear, onPaint, onClear }) {
   const [anchor, setAnchor] = useState(null);
   const btnRef = useRef(null);
@@ -68,6 +58,9 @@ export default function PaintBucketButton({ disabled, disabledClear, onPaint, on
         Limpiar color
       </Button>
 
+      {/* portal a <body>: este botón vive dentro de PullToRefresh, cuyo wrapper
+          trae un transform inline puesto y eso crea containing block para
+          fixed — sin portal el popover queda atrapado ahí adentro */}
       {anchor && createPortal(
         <div
           ref={popoverRef}

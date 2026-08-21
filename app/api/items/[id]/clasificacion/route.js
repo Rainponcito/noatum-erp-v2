@@ -7,9 +7,7 @@ import { nowChile } from '@/lib/helpers';
 
 const VALID_ESTADOS = ['REQUIERE', 'NO_REQUIERE', 'CONTROL_INVENTARIO'];
 
-// Historial de clasificación de un material (cualquier rol autenticado
-// con acceso al Centro de Preservación puede consultarlo — es de solo
-// lectura, la escritura está restringida por CLASSIFICATION_ROLES).
+// solo lectura, cualquier rol autenticado puede verlo; escribir está restringido
 export async function GET(req, { params }) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -28,10 +26,7 @@ export async function GET(req, { params }) {
   }
 }
 
-// Clasifica un material como "Sí requiere preservación", "No requiere
-// preservación" o "Control de inventario", dejando registro de auditoría (usuario, fecha, hora,
-// estado anterior/nuevo, observación). Nunca elimina el material ni su
-// historial — marcar "No" solo cambia el campo `clasificacionPreservacion`.
+// deja registro de auditoría con estado anterior/nuevo. marcar "No" no borra nada, solo cambia el campo
 export async function POST(req, { params }) {
   const auth = await requireRole(CLASSIFICATION_ROLES);
   if (!auth.ok) return auth.response;

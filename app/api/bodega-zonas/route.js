@@ -12,13 +12,9 @@ function validatePoints(points) {
   return parsed.length >= 3 && parsed.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
 }
 
-// Si `bodega_zonas` (o `rename_zona`) todavía no existen porque la
-// migración 2026_mapa_bodega_zonas.sql no se corrió en Supabase, TODA
-// escritura acá falla — sin esto, el cliente solo ve "no se pudo
-// guardar/borrar el patio" sin ninguna pista real de por qué. Detecta
-// ese caso puntual (tabla/función inexistente) y lo dice explícito; para
-// cualquier otro error real de Supabase, sigue sin exponer el detalle
-// técnico al cliente (mismo criterio que el resto de la API).
+// si falta correr la migración 2026_mapa_bodega_zonas.sql, toda escritura
+// falla con un error genérico de Supabase — esto detecta ese caso puntual
+// y lo dice explícito en vez de un "no se pudo guardar" sin pista
 function respondError(err, fallback) {
   const code = err?.code;
   const msg = err?.message || '';
@@ -28,9 +24,7 @@ function respondError(err, fallback) {
   return serverError(err, fallback);
 }
 
-// GET: cualquier rol con acceso al Mapa de Bodega lee la lista completa
-// de patios vigente — reemplaza a WAREHOUSE_ZONES como fuente en vivo
-// (ver lib/warehouseZones.js).
+// reemplaza a WAREHOUSE_ZONES como fuente en vivo (lib/warehouseZones.js)
 export async function GET() {
   const auth = await requireRole(MODULE_ACCESS['mapa-bodega']);
   if (!auth.ok) return auth.response;
@@ -43,9 +37,6 @@ export async function GET() {
   }
 }
 
-// POST: solo Admin — crea un patio nuevo desde cero (clave, nombre,
-// grupo/color, tipo y forma inicial, dibujada arrastrando en el mapa
-// antes de guardar).
 export async function POST(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -96,13 +87,9 @@ export async function POST(req) {
   }
 }
 
-// PUT: solo Admin — edita un patio existente. Body:
-//   { zoneKey }                                    — clave actual (obligatorio)
-//   { newKey }                                      — si viene y difiere de zoneKey, renombra
-//                                                      (cascada a materiales/catálogo/trazados GPS vía rename_zona)
-//   { label, descripcion, group, kind, points }      — cualquiera, parcial
-//   { resetToDefault: true }                         — vuelve a la forma/nombre original de WAREHOUSE_ZONES
-//                                                      (solo si la clave actual coincide con un patio original)
+// edita un patio. body: zoneKey (obligatorio), newKey (renombra, cascada vía
+// rename_zona), label/descripcion/group/kind/points (parcial), resetToDefault
+// (vuelve a la forma original de WAREHOUSE_ZONES, solo si coincide con un patio original)
 export async function PUT(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -179,10 +166,7 @@ export async function PUT(req) {
   }
 }
 
-// DELETE: solo Admin — borra cualquier patio, incluidos los originales.
-// Bloqueado (409) si todavía hay materiales ubicados ahí: borrar el
-// patio sin mover antes esos materiales los dejaría con una ubicación
-// que ya no existe en ningún lado.
+// bloqueado (409) si todavía hay materiales ubicados ahí
 export async function DELETE(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

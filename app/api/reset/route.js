@@ -3,20 +3,9 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// NOTA DE MIGRACIÓN: la versión original de este endpoint ejecutaba
-// scripts/seed.mjs como subproceso, el cual leía datos de siembra desde
-// un archivo local fijo en la máquina del desarrollador
-// (C:/Users/.../noatum_erp.jsx) que no forma parte del proyecto ni de
-// ningún despliegue. Esa lógica ya no funcionaba fuera de esa máquina, y
-// además no es viable en Vercel (no se pueden lanzar subprocesos de Node
-// arbitrarios en producción). Ningún componente de la interfaz llama a
-// este endpoint.
-//
-// Se reemplaza por una limpieza directa de las tablas transaccionales vía
-// Supabase (mismo alcance que el DELETE FROM de seed.mjs: catalogos,
-// items, ejecuciones, movimientos, fotos — y sus tablas dependientes).
-// No vuelve a sembrar datos de ejemplo porque el archivo fuente original
-// no está disponible.
+// limpia las tablas transaccionales directo vía Supabase (no ejecuta
+// scripts/seed.mjs, eso dependía de un archivo local que ya no existe).
+// no siembra datos de ejemplo, solo borra. ningún componente llama esto.
 const TABLAS_A_LIMPIAR = [
   'evidencias_preservacion',
   'preservaciones',
@@ -30,11 +19,8 @@ const TABLAS_A_LIMPIAR = [
 ];
 
 export async function POST() {
-  // Este endpoint borra prácticamente toda la base operativa. Ningún
-  // componente de la interfaz lo llama (ver nota arriba) — se bloquea por
-  // completo fuera de development y, aun en development, exige sesión de
-  // administrador, para que nunca pueda dispararse por accidente contra
-  // datos reales.
+  // borra prácticamente toda la base operativa: bloqueado fuera de
+  // development, y ahí igual exige sesión de admin
   if (process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'Esta operación no está disponible en producción.' }, { status: 403 });
   }
@@ -43,8 +29,7 @@ export async function POST() {
 
   try {
     for (const tabla of TABLAS_A_LIMPIAR) {
-      // "id is not null" es siempre verdadero para estas tablas (id es su
-      // propia primary key), así que equivale a "borra todas las filas".
+      // truco para "delete all": id nunca es null, así que el filtro no filtra nada
       const { error } = await auth.supabase.from(tabla).delete().not('id', 'is', null);
       if (error) throw error;
     }

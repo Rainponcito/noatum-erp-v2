@@ -4,13 +4,8 @@ import PageHeader from '@/components/ui/PageHeader';
 import Table, { THead, TBody } from '@/components/ui/Table';
 import EmptyState from '@/components/ui/EmptyState';
 
-// Extraído de AdminView (antes era una pestaña interna de Administración).
-// Ahora es su propio módulo del menú, visible solo para Admin (ver
-// lib/permissions.js).
-//
-// De paso corrige un bug real: la función que traía los registros nunca
-// se llamaba (no había ningún useEffect que la disparara), así que esta
-// pantalla siempre mostraba "Sin registros" sin importar los datos reales.
+// Módulo propio del menú, solo Admin (lib/permissions.js).
+// ojo: antes el fetch no se disparaba en ningún useEffect y esto siempre mostraba "Sin registros" aunque hubiera datos.
 export default function AuditoriaView({ user }) {
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);

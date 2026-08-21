@@ -3,13 +3,9 @@ import { serverError } from '@/lib/apiError';
 import { requireRole } from '@/lib/auth/requireRole';
 import { PROTOCOLO_ROLES, PROTOCOLO_FORZAR_CALIBRACION_ROLES } from '@/lib/permissions';
 
-// Finaliza un protocolo mediante una única función RPC atómica en
-// PostgreSQL (public.finalizar_protocolo_preservacion — ver
-// supabase/migrations/2026_sprint_maestro_protocolo_atomicidad.sql).
-// Ya no se hacen múltiples inserts/updates independientes desde acá: si
-// cualquier paso de la RPC falla, Postgres revierte todo lo hecho en esa
-// misma llamada — nunca queda un protocolo en FINALIZADO sin su
-// ejecución/preservación/programa/historial correspondientes.
+// Todo el finalizado pasa por una RPC atómica (finalizar_protocolo_preservacion, ver
+// supabase/migrations/2026_sprint_maestro_protocolo_atomicidad.sql) para que si algo falla
+// a mitad de camino Postgres revierta todo y no quede un protocolo FINALIZADO a medias.
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -17,26 +13,18 @@ export async function POST(req, { params }) {
   try {
     const { id } = await params;
 
-    // Datos opcionales del cliente: una observación de cierre y, si el
-    // rol lo permite, la autorización explícita para finalizar con algún
-    // instrumento con calibración vencida. Todo lo demás que decide el
-    // resultado (instrumentos, actividades, evidencias, ítem, frecuencia)
-    // lo relee la función directamente de la base — nunca se confía en
-    // el body para eso.
+    // el body solo trae observación y el flag de forzar calibración; todo lo demás lo relee la RPC de la base
     let observacion = null;
     let forzarCalibracionVencida = false;
     try {
       const body = await req.json();
       if (body && typeof body.observacion === 'string') observacion = body.observacion;
-      // Nunca se confía en el flag del cliente por sí solo: solo se
-      // traduce a `true` si el rol autenticado (verificado por
-      // requireRole arriba, no el body) está autorizado a forzar el
-      // cierre con calibración vencida.
+      // el flag solo cuenta si el rol autenticado (requireRole, no el body) puede forzar
       if (body && body.forzarCalibracionVencida === true && PROTOCOLO_FORZAR_CALIBRACION_ROLES.includes(auth.user.role)) {
         forzarCalibracionVencida = true;
       }
     } catch {
-      // body vacío (el frontend no manda nada hoy) — válido.
+      // body vacío, ok
     }
 
     const usuario = auth.user.name || auth.user.username;
@@ -69,8 +57,7 @@ export async function POST(req, { params }) {
       throw new Error(msg);
     }
 
-    // Se aplana la respuesta para mantener el mismo contrato plano que
-    // ya consume ProtocoloDigitalModal (`{ ...prev, ...finalizado }`).
+    // aplanado porque ProtocoloDigitalModal espera { ...prev, ...finalizado }
     return NextResponse.json({
       ...data.protocolo,
       ejecucion_id: data.ejecucion_id,

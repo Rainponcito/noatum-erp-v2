@@ -27,12 +27,8 @@ const TONES = {
   },
 };
 
-// Modal de confirmación/advertencia único y reutilizable para toda la app —
-// reemplaza cualquier window.confirm() suelto. `tone` decide color e ícono
-// ("danger" para borrados/acciones destructivas, "warning" para avisos no
-// destructivos, "info" para confirmaciones neutras). `children` permite
-// agregar contenido extra (ej. una lista de identificación del registro)
-// sin crear un modal distinto para cada pantalla.
+// `tone` decide color/ícono/variante del botón (danger/warning/info).
+// `children` deja meter contenido extra sin armar un modal por pantalla.
 export default function ConfirmDialog({
   open,
   tone = 'danger',

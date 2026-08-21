@@ -16,9 +16,7 @@ import { ChartsSkeleton } from '@/components/dashboard/DashboardSkeleton';
 import { buildStatusDistribution, buildProviderDistribution } from '@/lib/dashboardMetrics';
 import { fuzzyIncludes, displayNoatumCode, formatDisplay, todayISO } from '@/lib/helpers';
 
-// Igual criterio que el Dashboard general: Recharts + d3 solo se
-// descargan cuando hace falta pintar los gráficos, no en el bundle
-// inicial del Centro de Preservación.
+// carga diferida, igual que el Dashboard general: recharts+d3 no van en el bundle inicial
 const PreservacionCharts = dynamic(() => import('@/components/dashboard/PreservacionCharts'), {
   ssr: false,
   loading: () => <ChartsSkeleton />,
@@ -26,8 +24,7 @@ const PreservacionCharts = dynamic(() => import('@/components/dashboard/Preserva
 
 const SEMANA_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Agrupa ejecuciones por semana calendario (lunes a domingo, igual criterio
-// que el resto de la app para "esta semana") de las últimas 8 semanas.
+// últimas 8 semanas, lunes a domingo (igual criterio que el resto de la app)
 function buildTrendSemanal(ejecuciones, today) {
   const hoy = new Date(`${today}T00:00:00`);
   const lunesActual = new Date(hoy);
@@ -56,11 +53,7 @@ function buildTrendSemanal(ejecuciones, today) {
 
 const ESTADO_OPTIONS = ['Atrasado', 'Próximo', 'En Plazo', 'Sin registro', 'Entregado', 'No aplica'];
 
-// Resumen visual del Centro de Preservación (estilo Power BI, igual
-// convención de color que el Dashboard general del Sprint 2A: azul para
-// conteos neutrales, verde/ámbar/rojo solo para estados operacionales).
-// No carga fotografías — todos los conteos usan `fotoCount`, ya incluido
-// en los datos que la app trae de por sí.
+// Resumen estilo Power BI. No carga fotos, usa fotoCount que ya viene con los datos.
 export default function CentroPreservacionResumen({ statuses = [], ejecuciones = [], catalogos = {}, onNavigateTab, onIniciarProtocolo, onVerHistorial }) {
   const [filters, setFilters] = useState({
     query: '', proveedor: '', ubicacion: '', estado: '', dateFrom: '', dateTo: '',
@@ -102,16 +95,12 @@ export default function CentroPreservacionResumen({ statuses = [], ejecuciones =
       if (clasif === 'PENDIENTE') pendientesClasif++;
       if (clasif === 'REQUIERE') {
         requieren++;
-        // Mismo criterio que la pestaña "En proceso" del Centro (ver
-        // CentroPreservacionView): incluye "Sin registro" porque un
-        // material que requiere preservación pero aún no tiene ningún
-        // chequeo también está "en proceso" de iniciar su plan.
+        // incluye "Sin registro": un material sin chequeos también está en proceso de iniciar su plan
         if (['En Plazo', 'Próximo', 'Sin registro'].includes(s.estado)) enProceso++;
         if (!s.item?.fotoCount) sinEvidencia++;
       }
       if (s.estado === 'Próximo') proximos++;
-      // Mismo criterio que la pestaña "Vencidos".
-      if (clasif === 'REQUIERE' && s.estado === 'Atrasado') vencidos++;
+      if (clasif === 'REQUIERE' && s.estado === 'Atrasado') vencidos++; // igual criterio que la pestaña "Vencidos"
     }
     const finalizadosHoy = filteredEjecuciones.filter((e) => e.fecha === today).length;
     return { pendientesClasif, requieren, enProceso, finalizadosHoy, proximos, vencidos, sinEvidencia, totalProtocolos: filteredEjecuciones.length };
@@ -129,11 +118,7 @@ export default function CentroPreservacionResumen({ statuses = [], ejecuciones =
     return buildProviderDistribution(vencidos.map((s) => s.item));
   }, [filteredStatuses]);
 
-  // "Mi trabajo hoy": cola de materiales que ya requieren preservación y
-  // tienen un protocolo pendiente de iniciar o continuar — priorizando lo
-  // atrasado y lo próximo a vencer. No existe un concepto de "asignación
-  // por usuario" en el modelo de datos (una sola cola compartida por
-  // diseño), así que esto es esa cola compartida, no una bandeja privada.
+  // no hay "asignación por usuario" en el modelo — es una cola compartida, no una bandeja privada
   const miTrabajoHoy = useMemo(() => {
     const prioridad = { 'Atrasado': 0, 'Próximo': 1, 'Sin registro': 2, 'En Plazo': 3 };
     return filteredStatuses
@@ -142,7 +127,6 @@ export default function CentroPreservacionResumen({ statuses = [], ejecuciones =
       .slice(0, 6);
   }, [filteredStatuses]);
 
-  // Actividad reciente: últimos protocolos ejecutados con quién y cuándo.
   const actividadReciente = useMemo(() => {
     const itemsById = new Map(statuses.map((s) => [s.item.id, s.item]));
     return [...filteredEjecuciones]
@@ -151,8 +135,7 @@ export default function CentroPreservacionResumen({ statuses = [], ejecuciones =
       .map((e) => ({ ...e, item: itemsById.get(e.itemId) }));
   }, [filteredEjecuciones, statuses]);
 
-  // Alertas: vencidos, sin evidencia, próximos a vencer — mismos criterios
-  // que las tarjetas KPI, listados aquí para acción rápida.
+  // mismos criterios que los KPI, listados acá para acción rápida
   const alertas = useMemo(() => {
     const list = [];
     for (const s of filteredStatuses) {

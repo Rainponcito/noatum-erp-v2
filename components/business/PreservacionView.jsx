@@ -90,7 +90,7 @@ export default function PreservacionView({
     }
   }, [prefillItemId]);
 
-  // Carga inicial de columnas visibles desde localStorage para consistencia de usuario
+  // columnas visibles guardadas del usuario
   useEffect(() => {
     setMounted(true);
     const stored = localStorage.getItem('noatum_visible_cols_preservacion');
@@ -99,7 +99,6 @@ export default function PreservacionView({
     }
   }, []);
 
-  // Guardar configuración de columnas del usuario
   useEffect(() => {
     if (mounted) {
       localStorage.setItem('noatum_visible_cols_preservacion', JSON.stringify(visibleColumns));
@@ -179,7 +178,7 @@ export default function PreservacionView({
       if (filterFrecuencia !== 'Todos' && s.item?.frecuencia !== filterFrecuencia) return false;
       if (filterFecha && s.fechaProxima !== filterFecha) return false;
 
-      // Apply column-specific checklist filters
+      // filtros de checklist por columna
       for (const [key, selectedList] of Object.entries(columnFilters)) {
         if (!selectedList || selectedList.length === 0) continue;
         let cellVal = '';
@@ -200,7 +199,7 @@ export default function PreservacionView({
     });
   }, [itemsConPrograma, query, filterEstado, filterProtocolo, filterUbicacion, filterFrecuencia, filterFecha, columnFilters]);
 
-  // Algoritmo de ordenación nativa tipo Excel
+  // ordenación tipo Excel, sin lib externa
   const sortedData = useMemo(() => {
     let list = [...filteredData];
     if (!sortKey) return list;
@@ -287,7 +286,6 @@ export default function PreservacionView({
     }
   };
 
-  // Exportador de Excel nativo integrado
   const handleExport = () => {
     const activeCols = allColumns.filter(c => visibleColumns.includes(c.key));
     const headers = activeCols.map(c => c.label);
@@ -336,7 +334,6 @@ export default function PreservacionView({
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
       
-      {/* CABECERA MAESTRA CON ACCIONES DE EXCEL */}
       <PageHeader
         eyebrow="Mantenimiento y preservación"
         title="Plan de Preservación"
@@ -349,7 +346,6 @@ export default function PreservacionView({
           </>
         }
       >
-        {/* CARD CONTADORES */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Card padding="p-4" className="bg-emerald-500/5 dark:bg-emerald-950/10 border-emerald-200 dark:border-emerald-900/30 flex items-center gap-3">
             <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -390,7 +386,6 @@ export default function PreservacionView({
         </div>
       </PageHeader>
 
-      {/* FILTROS */}
       <div className="flex flex-col gap-3">
         <SearchInput
           value={searchDraft}
@@ -450,12 +445,11 @@ export default function PreservacionView({
         </div>
       </div>
 
-      {/* DETALLE TABLA / CARDS */}
       {sortedData.length === 0 ? (
         <EmptyState icon={Search} title="Sin resultados" subtitle="No hay materiales activos que coincidan con los filtros aplicados." />
       ) : (
         <>
-          {/* Contenedor flexible responsivo con scroll horizontal integrado */}
+          {/* vista tabla, desktop */}
           <div className="hidden md:block w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E0E0F] shadow-premium scrollbar-thin">
             <Table className="min-w-[1400px] w-full border-0 shadow-none rounded-none" maxH="650px">
               <THead>
@@ -574,7 +568,7 @@ export default function PreservacionView({
             </Table>
           </div>
 
-          {/* MÓVIL CARD LAYOUT */}
+          {/* mismo listado, cards para mobile */}
           <div className="block md:hidden space-y-3">
             {paginatedData.map((s) => (
               <Card key={s.item?.id} padding="p-4" className="space-y-3">
@@ -628,7 +622,6 @@ export default function PreservacionView({
             ))}
           </div>
 
-          {/* Controles de Paginación */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4 mt-4 select-none">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 font-sans">

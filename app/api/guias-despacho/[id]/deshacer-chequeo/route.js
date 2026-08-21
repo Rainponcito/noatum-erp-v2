@@ -3,10 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Revierte una guía FINALIZADA de vuelta a EN_PROCESO, limpiando
-// finalizada_por/finalizada_en — corrige un chequeo cerrado por error sin
-// tener que borrar la guía entera (ni sus materiales/evidencias/archivo
-// original). Solo Admin/Soporte, vía el panel de Historial de Actividad.
+// vuelve la guía a EN_PROCESO sin borrarla entera. Solo Admin/Soporte, desde Historial de Actividad
 export async function POST(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['historial-actividad']);
   if (!auth.ok) return auth.response;

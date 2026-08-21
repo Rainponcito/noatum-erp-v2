@@ -27,9 +27,7 @@ function initialsOf(text) {
   return String(text || '?').trim().slice(0, 1).toUpperCase();
 }
 
-// Círculo de iniciales tipo iOS/Google Fotos — reemplaza el "@usuario"
-// suelto por algo con más peso visual, mismo criterio que el avatar de
-// PerfilView.jsx (iniciales cuando no hay foto).
+// avatar con iniciales, igual que en PerfilView
 function Avatar({ label, tone = 'blue' }) {
   const tones = {
     blue: 'from-blue-400/25 to-blue-500/10 text-blue-600 dark:text-blue-300 ring-blue-500/20',
@@ -42,12 +40,10 @@ function Avatar({ label, tone = 'blue' }) {
   );
 }
 
-// Panel exclusivo de Soporte (ver AdminView.jsx: la pestaña que renderiza
-// esto solo aparece si baseRole === SOPORTE — el rol REAL, un acceso
-// temporal no debe poder administrar otros accesos temporales) para
-// aprobar/rechazar solicitudes de acceso temporal y ver/revocar los que
-// ya están activos, además de otorgar acceso directo sin que nadie lo
-// haya pedido.
+// Solo para Soporte: aprobar/rechazar accesos temporales, revocar los activos,
+// u otorgar directo. AdminView solo muestra esta pestaña si baseRole === SOPORTE
+// (el rol real, no un acceso temporal — si no, alguien con acceso temporal podría
+// administrar otros accesos temporales).
 export default function SoporteTemporalPanel({ usersList = [], showToast }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);

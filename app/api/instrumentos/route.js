@@ -5,11 +5,8 @@ import { serverError } from '@/lib/apiError';
 
 const MANAGE_ROLES = [ROLES.ADMIN, ROLES.PRESERVACION];
 
-// Catálogo maestro de instrumentos de medición. Cualquier rol
-// autenticado puede leerlo (lo necesita el autocompletado del
-// Protocolo Digital); solo Admin/Preservación pueden crearlos o
-// editarlos — son datos de calibración que afectan a todos los
-// protocolos futuros, no algo que cualquiera deba poder tocar.
+// lectura para cualquier rol autenticado (lo usa el autocompletado del
+// Protocolo Digital); crear/editar solo Admin/Preservación
 export async function GET(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

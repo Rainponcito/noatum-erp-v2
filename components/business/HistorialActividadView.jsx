@@ -9,12 +9,8 @@ import { actividadService } from '@/lib/services/actividadService';
 
 const DIAS = 14;
 
-// Corrige los 3 tipos de registro que alimentan el avance por turno y
-// que hoy no tienen ninguna forma de editarse/borrarse en otro lado
-// (reubicaciones de materiales, chequeos de guías, carga/descarga de
-// camión). Recepciones/despachos ya se manejan desde Historial; los
-// protocolos finalizados se corrigen reabriéndolos (Centro de
-// Preservación), nunca borrando el registro de auditoría.
+// Corrige reubicaciones, chequeos de guías y carga/descarga: los únicos 3 tipos sin forma de editarse en otro lado.
+// Recepciones/despachos van en Historial; protocolos finalizados se corrigen reabriéndolos, no borrando.
 export default function HistorialActividadView({ showToast, activitySignal }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,12 +33,8 @@ export default function HistorialActividadView({ showToast, activitySignal }) {
 
   useEffect(() => { cargar(true); }, []);
 
-  // Esta pantalla no escuchaba Realtime para nada — si alguien borraba
-  // una reubicación, deshacía un chequeo o eliminaba una carga/descarga
-  // desde OTRO dispositivo, acá no se enteraba hasta recargar la página
-  // a mano. `activitySignal` sube con cualquier cambio relevante (ver
-  // useRealtimeSync.js), así que un cambio en cualquier dispositivo se
-  // refleja acá al toque, igual que en Recepciones/Despachos.
+  // activitySignal sube con cualquier cambio relevante (useRealtimeSync.js) para reflejar
+  // ediciones desde otro dispositivo sin recargar la página a mano.
   const isFirstActivitySignal = React.useRef(true);
   useEffect(() => {
     if (isFirstActivitySignal.current) { isFirstActivitySignal.current = false; return; }
@@ -66,10 +58,7 @@ export default function HistorialActividadView({ showToast, activitySignal }) {
     }
   };
 
-  // Con defaults defensivos: si la respuesta viene sin alguna de las
-  // listas (API a medio migrar, respuesta inesperada), la sección
-  // simplemente no aparece — antes esto reventaba la vista entera con
-  // "Cannot read properties of undefined (reading 'length')".
+  // defaults defensivos: si la API responde sin alguna lista, la sección no aparece en vez de reventar la vista
   const reubicaciones = data?.reubicaciones || [];
   const chequeos = data?.chequeos || [];
   const cargaDescarga = data?.cargaDescarga || [];

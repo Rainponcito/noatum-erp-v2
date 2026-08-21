@@ -10,25 +10,21 @@ import { actividadService } from '@/lib/services/actividadService';
 import { TURNO_INTEGRANTES } from '@/lib/turnosIntegrantes';
 import { Download, Loader2 } from 'lucide-react';
 
-// Integrantes de cada cuadrilla, copiados tal cual de la hoja "Mapa
-// Personas" del Excel de seguimiento (Bodega_HR_KPI_Turnos.xlsm) — la
-// misma fuente del histórico mensual. Lista fija de referencia, igual que
-// ese histórico: si alguien cambia de turno hay que actualizarla acá.
+// copiado de la hoja "Mapa Personas" del Excel de seguimiento — lista fija,
+// si alguien cambia de turno hay que actualizarla a mano acá
 const TURNOS = {
   A: { label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20', integrantes: TURNO_INTEGRANTES.A },
   B: { label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20', integrantes: TURNO_INTEGRANTES.B },
 };
 
-// "Turno A" / "Turno B" son dos cuadrillas que rotan 8 días trabajando /
-// 6 descansando (ver ANCLA_TURNO_A en la API) — no es turno día/noche.
+// son dos cuadrillas que rotan 8x6, no turno día/noche (ver ANCLA_TURNO_A en la API)
 function estadoTexto(estado) {
   if (!estado) return '';
   return estado.enTurno ? `En turno · día ${estado.dia} de ${estado.deDias}` : `Descansando · vuelve en ${estado.diasParaVolver} días`;
 }
 
-// Cada etiqueta dice QUÉ se está contando — pedido expreso: "Chequeos:
-// 54282" a secas se leía como 54 mil materiales chequeados. Todo se
-// cuenta POR GUÍA (el histórico del Excel ya viene así).
+// las etiquetas dicen QUÉ se cuenta — "Chequeos: 54282" a secas se leía como
+// 54 mil materiales chequeados. Todo es por guía, no por unidad.
 const BREAKDOWN_CHIPS = [
   { key: 'recepciones', label: 'Recepciones (guías)' },
   { key: 'despachos', label: 'Despachos (guías)' },
@@ -36,9 +32,7 @@ const BREAKDOWN_CHIPS = [
 ];
 
 function formatCantidad(n) {
-  // Número plano, redondeado y SIN separador de miles ni decimales
-  // ("47316", nunca "47.316" ni "47.315,6") — pedido expreso: igual que
-  // se ve la celda cruda en el Excel de seguimiento.
+  // sin separador de miles ni decimales, igual que la celda cruda del Excel
   return String(Math.round(Number(n) || 0));
 }
 
@@ -48,9 +42,7 @@ function mesCorto(ym) {
   return MESES_CORTOS[Number(m) - 1] || ym;
 }
 
-// La tarjeta de cada turno — comparación de equipo, no de persona: la
-// idea es motivar sin que nadie se sienta comparado uno a uno con un
-// compañero.
+// comparación de equipo, no de persona a persona
 function TurnoCard({ turno, stats, estado }) {
   const t = TURNOS[turno];
   const chips = BREAKDOWN_CHIPS.filter((c) => stats[c.key] > 0);
@@ -91,18 +83,14 @@ function TurnoCard({ turno, stats, estado }) {
   );
 }
 
-// Histórico de Turnos — cuánto aportó cada cuadrilla (A/B) desde marzo,
-// según el seguimiento mensual que se llevaba en paralelo (ver
-// supabase/migrations/2026_avance_turno_historico.sql). El día a día "en
-// vivo" (hoy) ya no vive acá — se mudó a Torre de Control, que se
-// actualiza sola y no necesitaba un selector de Hoy/Semana/Mes que
-// terminaba mostrando casi lo mismo dos veces.
+// Histórico de aporte por cuadrilla desde marzo (ver
+// supabase/migrations/2026_avance_turno_historico.sql). El "hoy en vivo" vive
+// en Torre de Control ahora.
 export default function RankingView({ showToast }) {
   const [historico, setHistorico] = useState(null);
   const [estado, setEstado] = useState(null);
   const [exportando, setExportando] = useState(false);
-  // Filtro de mes: 'todos' o un 'YYYY-MM' puntual — con un mes elegido,
-  // los charts y tablas de abajo muestran solo ese mes.
+  // 'todos' o 'YYYY-MM'
   const [mesFiltro, setMesFiltro] = useState('todos');
 
   useEffect(() => {
@@ -112,9 +100,7 @@ export default function RankingView({ showToast }) {
         const res = await actividadService.getHistoricoMensual();
         if (!cancelled) setHistorico(res.meses || []);
       } catch {
-        // Best-effort: si la tabla histórica todavía no existe (falta
-        // correr la migración) o falla la consulta, la vista muestra el
-        // estado vacío en vez de romper.
+        // si falta la migración o falla la consulta, mostramos vacío en vez de romper
         if (!cancelled) setHistorico([]);
       }
     })();
@@ -123,26 +109,20 @@ export default function RankingView({ showToast }) {
 
   useEffect(() => {
     let cancelled = false;
-    // Estado de cada cuadrilla (en turno / descansando) — pura matemática
-    // de fechas, no depende del histórico ni de ningún movimiento en
-    // vivo, así que alcanza con pedirla una sola vez al entrar.
+    // pura matemática de fechas, se pide una sola vez al entrar
     (async () => {
       try {
         const res = await actividadService.getTurnoActual();
         if (!cancelled) setEstado(res);
       } catch {
-        // Decorativo (badge "en turno/descansando") — si falla, la
-        // tarjeta de turno simplemente no muestra esa línea.
+        // decorativo (badge en turno/descansando), si falla no se muestra y punto
       }
     })();
     return () => { cancelled = true; };
   }, []);
 
-  // Exportar Excel: el archivo lo arma el servidor (mismos números que
-  // esta pantalla, ver app/api/actividad/ranking/export/route.js) — acá
-  // solo se pide como blob y se dispara la descarga, para poder mostrar
-  // un error real si algo falla (a diferencia de navegar directo a la
-  // URL, que no permite leer una respuesta de error JSON).
+  // el Excel lo arma el servidor (route.js); se pide como blob en vez de navegar
+  // directo a la URL para poder leer un error JSON si falla
   const exportarExcel = async () => {
     if (exportando) return;
     setExportando(true);
@@ -170,10 +150,8 @@ export default function RankingView({ showToast }) {
     }
   };
 
-  // Marcador desde marzo: suma del histórico mensual del Excel —
-  // recepciones/chequeos/despachos. Puntaje = 1 punto por guía; los
-  // tipos que el Excel no registraba (reubicaciones, protocolos, carga/
-  // descarga de camión) no existen en este seguimiento.
+  // 1 punto por guía; lo que el Excel no registraba (reubicaciones, protocolos,
+  // carga/descarga de camión) no entra acá
   const sumaHistoricoTurno = (letra) => {
     const acc = { recepciones: 0, despachos: 0, chequeos: 0 };
     for (const m of historico || []) {
@@ -192,21 +170,15 @@ export default function RankingView({ showToast }) {
   const historicoFiltrado = mesFiltro === 'todos'
     ? (historico || [])
     : (historico || []).filter((m) => m.mes === mesFiltro);
-  // Todo POR GUÍA (pedido expreso): los charts y tablas muestran cuántas
-  // guías hizo cada turno, nunca la suma de unidades — esos totales de
-  // unidades mezclaban cosas incomparables (pernos sueltos con viajes de
-  // material a granel) y daban números gigantes que no le decían nada a
-  // nadie.
+  // por guía siempre, no por unidad (mezclar pernos sueltos con material a
+  // granel daba números gigantes sin sentido)
   const historicoChartData = {
     recepcion: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.recepciones || 0, 'Turno B': m.B?.recepciones || 0 })),
     chequeo: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.chequeos || 0, 'Turno B': m.B?.chequeos || 0 })),
     despacho: historicoFiltrado.map((m) => ({ mes: mesCorto(m.mes), 'Turno A': m.A?.despachos || 0, 'Turno B': m.B?.despachos || 0 })),
   };
   const hayHistorico = (historico || []).length > 0;
-  // Total (suma de todos los meses) y promedio mensual por turno — mismo
-  // dato que ya está en el chart, pero como número exacto en vez de solo
-  // la altura de una barra, más una fila de cierre que el chart solo no
-  // puede dar.
+  // total + promedio mensual, el chart solo da la forma, esto da el número exacto
   const totalesHistorico = (rows) => {
     const totalA = rows.reduce((acc, r) => acc + r['Turno A'], 0);
     const totalB = rows.reduce((acc, r) => acc + r['Turno B'], 0);
@@ -259,9 +231,7 @@ export default function RankingView({ showToast }) {
           </div>
 
           <div className="space-y-3">
-            {/* Filtro de mes: "Todos" muestra la evolución completa; un
-                mes puntual deja los tres paneles solo con ese mes, para
-                leer sus números sin el ruido del resto. */}
+            {/* un mes puntual filtra los tres paneles a solo ese mes */}
             <div className="flex flex-wrap gap-1.5 border-t border-slate-200 dark:border-slate-800 pt-5">
               {['todos', ...mesesDisponibles].map((m) => (
                 <button
@@ -321,16 +291,8 @@ export default function RankingView({ showToast }) {
                     </BarChart>
                   </ResponsiveContainer>
 
-                  {/* Los números exactos mes a mes, más el total y el
-                      promedio mensual de todo el período — el chart de
-                      arriba da la forma general, esto da la cifra
-                      precisa sin tener que pasar el mouse por cada
-                      barra. Tabla propia (no el Table/THead/TBody
-                      compartido): ese componente fuerza padding grande
-                      y centrado en todas sus celdas vía !important,
-                      pensado para grillas de datos completas, no para
-                      un resumen chico de 3 columnas alineado a la
-                      derecha. */}
+                  {/* tabla propia, no el Table compartido — ese fuerza padding/centrado
+                      con !important pensado para grillas grandes, no para este resumen */}
                   <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                     <table className="w-full min-w-[280px] border-collapse text-xs">
                       <thead>
@@ -348,9 +310,7 @@ export default function RankingView({ showToast }) {
                             <td className="px-3 py-1.5 text-right font-mono text-slate-800 dark:text-slate-200">{formatCantidad(r['Turno B'])}</td>
                           </tr>
                         ))}
-                        {/* Con un solo mes filtrado, Total y Promedio
-                            serían la misma fila repetida — solo
-                            aportan viendo todos los meses juntos. */}
+                        {/* con un solo mes filtrado, Total/Promedio serían fila repetida */}
                         {rows.length > 1 && (
                           <>
                             <tr className="border-t-2 border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">

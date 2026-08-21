@@ -3,9 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Agregar un valor de catálogo lo hace cualquier rol autenticado desde sus
-// propios formularios (proveedores/ubicaciones en Recepción, turnos en
-// Preservación, etc.). Eliminar valores es tarea de administración.
+// agregar es para cualquier rol autenticado (proveedores, ubicaciones, etc.
+// desde sus propios formularios); eliminar queda solo para Admin
 export async function POST(req, { params }) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -16,9 +15,8 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: 'El valor a agregar es obligatorio' }, { status: 400 });
     }
 
-    // INSERT OR IGNORE: si ya existe la pareja (categoria, valor), no hace nada.
-    // codigo es opcional — solo lo usan categorías tipo nomenclatura
-    // (ej. trabajosRealizados: "L" para Limpieza).
+    // upsert con ignoreDuplicates = INSERT OR IGNORE. codigo es opcional,
+    // solo lo usan categorías tipo nomenclatura (ej. "L" para Limpieza)
     const { error } = await auth.supabase
       .from('catalogos')
       .upsert(

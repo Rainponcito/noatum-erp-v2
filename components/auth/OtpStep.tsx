@@ -15,11 +15,8 @@ type OtpStepProps = {
 const LARGO_CODIGO = 4
 const REENVIO_COOLDOWN_S = 30
 
-// Paso 2 del login (contraseña ya verificada) — código de 4 dígitos
-// mandado por correo. Vive DENTRO del mismo panel del login (no un
-// modal aparte): visualmente es la continuación natural del mismo
-// formulario, con el mismo fondo/tipografía/paleta que
-// noatum-spline-login.tsx, no una pantalla genérica pegada encima.
+// paso 2 del login (contraseña ya ok), código de 4 dígitos por correo. Va dentro del mismo panel,
+// no un modal aparte, para que se sienta continuación del mismo formulario.
 export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpStepProps) {
   const [digitos, setDigitos] = useState<string[]>(Array(LARGO_CODIGO).fill(""))
   const [verificando, setVerificando] = useState(false)
@@ -45,8 +42,7 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
     setVerificando(true)
     try {
       await onVerify(codigo)
-      // Si onVerify resuelve sin lanzar, el llamador ya se encarga de
-      // navegar fuera del login — no hace falta tocar más estado acá.
+      // si no lanza, el llamador ya navega fuera del login
     } catch (err: any) {
       setError(err.message || "Código incorrecto.")
       setDigitos(Array(LARGO_CODIGO).fill(""))
@@ -143,21 +139,15 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
         </div>
       )}
 
-      {/* autoComplete="one-time-code" en el primer casillero (antes) hacía
-          que algunos navegadores Android le metieran su propio chrome
-          nativo de "código por SMS" encima, pisando el borde/fondo
-          personalizados — el input funcionaba igual, pero se veía sin
-          casillero. El código llega por correo, no por SMS, así que ese
-          atributo no aportaba autocompletado real y era solo riesgo. */}
+      {/* sin autoComplete="one-time-code": Android le mete su propio chrome de "código SMS" encima y pisa el diseño.
+          el código llega por correo, no por SMS, así que ese atributo no servía de nada igual */}
       <div className={cn("flex items-center justify-center gap-3 sm:gap-4 mb-5 sm:mb-8", shake && "otp-shake")} onPaste={handlePaste}>
         {digitos.map((d, i) => (
           <div
             key={i}
             className="relative size-14 sm:size-16 otp-slot-in"
             style={{
-              // Entrada "en órbita": cada casillero llega desde un ángulo
-              // distinto (los de la punta rotan más) y con un pequeño
-              // desfase entre uno y otro, en vez de aparecer los 4 juntos.
+              // "en órbita": cada casillero entra con un ángulo y delay distinto, no los 4 juntos
               "--otp-rot": `${(i - (LARGO_CODIGO - 1) / 2) * -26}deg`,
               "--otp-delay": `${i * 55}ms`,
             } as React.CSSProperties}
@@ -175,12 +165,8 @@ export function OtpStep({ emailMasked, theme, onVerify, onResend, onBack }: OtpS
               className={cn(
                 "relative z-10 size-14 sm:size-16 rounded-2xl border text-center text-[22px] sm:text-[26px] font-bold outline-none transition-all appearance-none disabled:opacity-60",
                 theme === "dark" ? "bg-white/[0.04] text-white" : "bg-transparent text-slate-900",
-                // Antes acá había focus:border-transparent: el casillero
-                // vacío recién enfocado (el primero, foco automático al
-                // entrar) se quedaba SIN borde — el trazo SVG de abajo solo
-                // se dibuja cuando ya hay un dígito, así que mientras tanto
-                // no había nada marcando el contorno. Ahora el foco resalta
-                // el borde en vez de esconderlo.
+                // ojo: no usar focus:border-transparent acá — el trazo SVG solo se dibuja con dígito,
+                // así que el primer casillero (foco automático) quedaría sin ningún borde visible
                 shake
                   ? "border-red-500/70"
                   : theme === "dark"

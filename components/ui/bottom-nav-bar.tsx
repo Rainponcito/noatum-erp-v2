@@ -13,21 +13,15 @@ import { reorderByKeys } from "@/lib/layoutOrder";
 const LONG_PRESS_MS = 480;
 const MOVE_CANCEL_PX = 10;
 
-// Vibración corta al abrir el menú de acciones rápidas o togglear la IA —
-// mismo haptic feedback que da un ícono nativo de iOS/Android al
-// mantenerlo presionado. navigator.vibrate no existe en iOS Safari (solo
-// Android/Chrome), por eso siempre queda detrás de un chequeo opcional:
-// nunca rompe nada donde no está disponible, solo no vibra ahí.
+// navigator.vibrate no existe en iOS Safari (solo Android/Chrome), por eso siempre va detrás del chequeo opcional.
 const vibrate = (ms: number) => {
   if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(ms);
 };
 
 const PROFILE_ITEM = { key: "profile", label: "Perfil y columnas", icon: User };
 
-// Fila de un módulo mientras se está ordenando la hoja "Más módulos" —
-// mismo patrón que NavItemRow en Sidebar.jsx (agarradera propia con
-// dragListener={false} + dragControls, para que arrastrar solo funcione
-// desde ahí y un tap en el resto de la fila no navegue mientras se edita).
+// dragListener={false} + dragControls: arrastrar solo funciona desde la
+// agarradera (mismo patrón que NavItemRow en Sidebar.jsx).
 function MoreOrderRow({ item }: { item: { key: string; label: string; icon: typeof User } }) {
   const controls = useDragControls();
   const Icon = item.icon;

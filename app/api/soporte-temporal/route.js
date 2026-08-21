@@ -3,10 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 import { ROLES } from '@/lib/permissions';
 
-// Listado para el panel de Soporte (solicitudes pendientes + accesos
-// activos). Se exige `baseRole === SOPORTE` a propósito, NUNCA el rol
-// efectivo — alguien con un acceso temporal no debe poder administrar
-// estos mismos accesos (ni verlos), solo Soporte "de verdad" puede.
+// listado para el panel de Soporte. exige baseRole, no el efectivo: alguien
+// con acceso temporal no debe poder ver ni administrar estos accesos
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

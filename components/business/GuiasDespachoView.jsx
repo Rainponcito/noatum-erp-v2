@@ -44,10 +44,8 @@ function EstadoBadge({ estado }) {
   );
 }
 
-// "Guías a chequear": cola compartida de guías de despacho (documento
-// PDF/foto) subidas para que otra persona las verifique material por
-// material, independiente de si el despacho ya quedó registrado en el
-// sistema. Ver app/api/guias-despacho/**.
+// Cola compartida de guías (PDF/foto) subidas para que otra persona las verifique material por material,
+// independiente de si el despacho ya está registrado. Ver app/api/guias-despacho/**.
 export default function GuiasDespachoView({ user, showToast }) {
   const [guias, setGuias] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -66,18 +64,14 @@ export default function GuiasDespachoView({ user, showToast }) {
   const fileInputRef = useRef(null);
   const plFileInputRef = useRef(null);
 
-  // Reemplaza al FAB flotante de "Subir guía": la acción aparece al
-  // mantener presionado el ícono de esta sección en la barra de
-  // navegación de abajo (ver components/ui/QuickActionContext.jsx).
+  // aparece al mantener presionado el ícono en la barra de navegación (QuickActionContext.jsx)
   const { setQuickAction, pendingKey, clearPendingQuickAction } = useQuickActionContext();
   useEffect(() => {
     setQuickAction({ key: 'guias-despacho', actions: [{ label: 'Subir guía', icon: FileUp, tone: 'primary', onClick: () => setUploadOpen(true) }] });
     return () => setQuickAction(null);
   }, [setQuickAction]);
 
-  // El "+" de la hoja "Más" navega acá y pide esta acción antes de que el
-  // componente exista (ver bottom-nav-bar.tsx) — se dispara sola apenas
-  // monta, sin depender de que esta vista ya estuviera activa.
+  // el "+" de la hoja "Más" pide esta acción antes de montar el componente (bottom-nav-bar.tsx)
   useEffect(() => {
     if (pendingKey === 'guias-despacho') {
       clearPendingQuickAction();
@@ -157,11 +151,8 @@ export default function GuiasDespachoView({ user, showToast }) {
     setTomandoId(guia.id);
     try {
       const actualizada = await guiasDespachoService.tomar(guia.id);
-      // El servidor resuelve el usuario por la cookie de sesión, no por lo
-      // que esta pestaña tenga en pantalla — en una tablet compartida esos
-      // 2 pueden desincronizarse si otra persona inició sesión en el mismo
-      // navegador sin recargar esta pestaña. Avisar de inmediato en vez de
-      // dejar que la guía quede atribuida a alguien sin que nadie lo note.
+      // ojo: el server resuelve el usuario por la cookie, no por lo que esta pestaña muestra en pantalla —
+      // en tablet compartida se puede desincronizar si otro entró sin recargar
       if (actualizada.tomada_por && actualizada.tomada_por !== nombre) {
         showToast?.(`Ojo: esta guía quedó registrada como tomada por "${actualizada.tomada_por}", no por "${nombre}". Si no fuiste tú, cierra sesión y vuelve a entrar con tu cuenta.`, 'error');
       } else {
@@ -194,10 +185,7 @@ export default function GuiasDespachoView({ user, showToast }) {
 
   const nombre = user?.name || user?.username;
   const isAdmin = hasAdminAccess(user?.role);
-  // No había forma de buscar una guía puntual acá, solo filtrar por
-  // estado — con muchas guías en la cola había que scrollear a mano
-  // hasta encontrarla. fuzzyIncludes ignora tildes/mayúsculas/guiones
-  // (ej. "12345" encuentra "GD-12345").
+  // fuzzyIncludes ignora tildes/mayúsculas/guiones, "12345" encuentra "GD-12345"
   const q = searchDraft.trim();
   const filtered = guias
     .filter((g) => filtro === 'TODAS' || g.estado === filtro)

@@ -108,12 +108,7 @@ function ItemsView({
     }
   };
 
-  // useMemo (no un array literal suelto): allColumns alimenta a
-  // gridColumns → handleExport → el useEffect que registra la acción
-  // rápida (setQuickAction). Sin memoizar, cada render creaba una
-  // referencia nueva que encadenaba hasta volver a llamar setQuickAction
-  // en cada render → bucle infinito (React error #185, "Maximum update
-  // depth exceeded") que reventaba la pantalla.
+  // ojo: sin useMemo esto encadena hasta setQuickAction y entra en loop infinito (React #185)
   const allColumns = useMemo(() => [
     { key: 'id', label: customHeaders.id || DEFAULT_HEADERS.id },
     { key: 'guia', label: customHeaders.guia || DEFAULT_HEADERS.guia },
@@ -150,10 +145,7 @@ function ItemsView({
     }
   }, [visibleColumns, mounted]);
 
-  // Ancho (px) inicial de cada columna en la grilla — equivalentes a los
-  // w-* de Tailwind que tenía la tabla vieja. El usuario puede arrastrar el
-  // borde de cualquier columna para cambiarlo (igual que Excel); el ancho
-  // final queda en localStorage, igual que las columnas visibles.
+  // ancho inicial por columna, el usuario puede arrastrar el borde y queda en localStorage
   const DEFAULT_COL_WIDTHS = {
     id: 130, guia: 110, descripcion: 340, proveedor: 170, tag: 150,
     itemCode: 150, ordenCompra: 110, ubicacion: 140, custodia: 140, observaciones: 220,
@@ -181,9 +173,7 @@ function ItemsView({
     if (mounted) localStorage.setItem('noatum_col_order_items', JSON.stringify(columnOrder));
   }, [columnOrder, mounted]);
 
-  // El orden guardado puede quedar desactualizado si se agrega una columna
-  // nueva más adelante — se completa al final con cualquier key que falte,
-  // así nunca desaparece una columna por un localStorage viejo.
+  // completa con las keys que falten por si el localStorage quedó viejo
   const orderedKeys = useMemo(() => {
     const known = allColumns.map((c) => c.key);
     const fromStorage = columnOrder.filter((k) => known.includes(k));
@@ -208,8 +198,7 @@ function ItemsView({
       const moved = [...visibleOrdered];
       const [item] = moved.splice(startIndex, 1);
       moved.splice(endIndex, 0, item);
-      // Reconstruye el orden completo (incluidas las columnas ocultas)
-      // reemplazando solo el tramo de las visibles, en su nueva secuencia.
+      // reemplaza solo el tramo visible, conserva las columnas ocultas en su lugar
       const full = [...orderedKeys];
       const visibleSet = new Set(visibleOrdered);
       let cursor = 0;
@@ -226,11 +215,7 @@ function ItemsView({
     if (found) setDeleteTarget(found.item);
   };
 
-  // Barra de formato tipo Excel (alinear texto, tamaño de letra) y "bote
-  // de pintura": resaltado manual de filas seleccionadas, puramente
-  // visual y solo en este navegador (no se guarda en la base ni lo ven
-  // otros usuarios) — mismo concepto que ya existe en el modo
-  // "materiales" de Centro de Preservación (CentroPreservacionLista.jsx).
+  // barra de formato + bote de pintura, resaltado manual solo en este navegador
   const [align, setAlign] = useState('center');
   const [headerAlign, setHeaderAlign] = useState('left');
   const fontSize = 'md';
@@ -249,11 +234,7 @@ function ItemsView({
   useEffect(() => {
     if (mounted) localStorage.setItem('noatum_header_align_items', headerAlign);
   }, [headerAlign, mounted]);
-  // El bote de pintura antes era puramente local (useState, se perdía al
-  // recargar y no lo veían otros dispositivos) — ahora el color vive en
-  // items.paintColor (ver /api/items/paint) y llega sincronizado por el
-  // mismo canal de Realtime que el resto del item, así que acá solo se
-  // deriva del dato ya sincronizado en vez de mantener un estado propio.
+  // color vive en items.paintColor, llega por Realtime, no hay estado propio
   const paintedColors = useMemo(() => {
     const map = {};
     for (const s of statuses) {
@@ -309,9 +290,7 @@ function ItemsView({
   const filtered = useMemo(() => {
     const q = query.trim();
     let list = enriched.filter((s) => {
-      // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios — así
-      // "ntm000123" o "ntm 000123" encuentran "NTM-000123" igual que un
-      // buscador de verdad, no solo una coincidencia exacta de texto.
+      // fuzzyIncludes ignora tildes/mayúsculas/guiones/espacios
       if (q && !(fuzzyIncludes(s.item.descripcion, q) || fuzzyIncludes(displayNoatumCode(s.item), q) ||
         fuzzyIncludes(s.item.tag, q) || fuzzyIncludes(s.item.proveedor, q) ||
         fuzzyIncludes(s.item.recepcionCodigo, q) || fuzzyIncludes(s.item.guia, q) ||
@@ -329,7 +308,6 @@ function ItemsView({
         else if (s.item.paintColor !== filterColor) return false;
       }
 
-      // Apply column-specific checklist filters
       for (const [key, selectedList] of Object.entries(columnFilters)) {
         if (!selectedList || selectedList.length === 0) continue;
         let cellVal = '';
@@ -381,10 +359,7 @@ function ItemsView({
       : Array.from(new Set([...prev, ...filtered.map((s) => s.item.id)])));
   };
 
-  // Sumar 105 m² + 30 cajas + 8 unidades en un solo número ("163 unidades
-  // consolidadas") no significa nada — cada material tiene su propia
-  // unidad de medida (M2, UN, CAJAS, MTS...) y mezclarlas da un total sin
-  // sentido real. Se agrupa por unidad en vez de sumarlas todas juntas.
+  // agrupado por unidad de medida, sumar m² + cajas + unidades no significa nada
   const summary = useMemo(() => {
     const porUnidad = new Map();
     for (const row of enriched) {
@@ -423,14 +398,9 @@ function ItemsView({
     return ['Todos', ...Array.from(set)];
   }, [statuses]);
 
-  // Excel real (.xlsx con SheetJS), no el HTML-disfrazado-de-.xls de
-  // exportToExcel (lib/helpers.js) — este archivo se puede reabrir,
-  // editar y volver a importar (ver handleImportExcel) para actualizar
-  // varios materiales a la vez, el flujo que hace sentir a esta vista
-  // como una planilla nativa de verdad.
-  // Si hay filas seleccionadas, exporta solo esas — el "seleccionar y
-  // exportar" tipo Excel que se pidió. Sin selección, exporta todo lo
-  // filtrado (comportamiento de siempre).
+  // .xlsx real (SheetJS), no el HTML-disfrazado de exportToExcel — se puede
+  // reabrir/editar/reimportar (ver handleImportExcel). Con selección exporta
+  // solo esas filas, sin selección todo lo filtrado.
   const handleExport = useCallback(() => {
     const base = selectedIds.length ? filtered.filter((s) => selectedIds.includes(s.item.id)) : filtered;
     const rows = base.map((s) => ({
@@ -514,10 +484,8 @@ function ItemsView({
         subtitle="Consulta el inventario consolidado, estado de preservación y trazabilidad de cada material desde una sola vista."
         actions={
           <>
-            {/* Button trae "inline-flex" fijo en su propia className —
-                pasarle "hidden" por afuera no le gana (misma
-                especificidad CSS), por eso acá el "hidden md:*" va en el
-                <div> que envuelve a cada botón, no en el Button mismo. */}
+            {/* Button ya trae inline-flex fijo, "hidden" no le gana en especificidad,
+                por eso va en el div que envuelve, no en el Button */}
             <div className="hidden md:block"><ColumnSelector columns={allColumns} visibleColumns={visibleColumns} onChange={setVisibleColumns} /></div>
             <div className="hidden md:block"><Button variant="secondary" size="md" icon={Settings} onClick={onOpenHeadersConfig}>Configurar tabla</Button></div>
             <div className="hidden md:block"><Button variant="secondary" size="md" icon={Upload} loading={importing} onClick={() => importInputRef.current?.click()}>Importar Excel</Button></div>
@@ -575,7 +543,6 @@ function ItemsView({
           />
           <div className="flex flex-1 flex-wrap items-center gap-3.5 w-full">
 
-            {/* Ubicación select con Icono a la izquierda */}
             <div className="relative min-w-[180px]">
               <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500 dark:text-emerald-400 shrink-0" strokeWidth={2.2} />
               <select 
@@ -590,7 +557,6 @@ function ItemsView({
               </div>
             </div>
 
-            {/* Estado Preservación como Segmented Toggle Premium */}
             <div className="flex max-w-full overflow-x-auto rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200 dark:border-slate-800/80 p-0.5 scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]" role="group">
               {['Todos', 'Atrasado', 'Próximo', 'En Plazo', 'Sin Protocolo'].map((e) => (
                 <button
@@ -608,9 +574,7 @@ function ItemsView({
               ))}
             </div>
 
-            {/* Filtrar por color del bote de pintura — mismo criterio que
-                Ubicación (select nativo), con un puntito del color elegido
-                a la izquierda en vez del ícono de mapa. */}
+            {/* filtro de color: mismo select nativo que Ubicación, puntito en vez de ícono */}
             <div className="relative min-w-[170px]">
               <span
                 className="absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
@@ -641,7 +605,6 @@ function ItemsView({
         <EmptyState icon={Warehouse} title="No se encontraron ítems" subtitle="Prueba ajustando los filtros de búsqueda y ubicación." />
       ) : (
         <>
-          {/* Botones de acción masiva en la lista principal (solo Admin) */}
           {hasAdminAccess(user?.role) && selectedIds.length > 0 && (
             <div className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/20 px-3.5 py-2.5 rounded-xl animate-fade-in select-none max-w-max mb-2">
               <span className="text-xs font-bold text-rose-600 dark:text-rose-455">
@@ -658,10 +621,7 @@ function ItemsView({
               </Button>
             </div>
           )}
-          {/* Vista Escritorio / Tablet: grilla tipo Excel. Los filtros por
-              columna viven ahora en el propio encabezado de la grilla (el
-              iconito que aparece al pasar el mouse, igual que el filtro
-              nativo de Excel) — ver ItemsGrid (hasMenu/onHeaderMenuClick). */}
+          {/* escritorio/tablet: filtros por columna en el header de la grilla, ver ItemsGrid */}
           <div className="hidden md:block space-y-2">
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-2.5 py-2">
               <button
@@ -742,14 +702,8 @@ function ItemsView({
             />
           </div>
 
-          {/* Vista Móvil: Tarjetas — deslizar a la izquierda revela
-              "Eliminar" (mismo permiso que el botón de tacho explícito de
-              arriba); mantener presionado marca/desmarca la casilla de
-              selección sin tener que apuntarle al checkbox chico, como
-              el long-press de selección de Fotos/Archivos en iOS. */}
-          {/* pb-28: margen de seguridad al final de la lista para que el
-              último ítem no quede tapado por el FAB ni el asistente de IA
-              al scrollear hasta el fondo. */}
+          {/* móvil: swipe izquierda elimina, long-press selecciona como en iOS Fotos */}
+          {/* pb-28: que el FAB no tape el último ítem al scrollear al fondo */}
           <div className="block md:hidden space-y-3 pb-28">
             {paginated.map((s) => (
               <SwipeableRow
@@ -817,9 +771,7 @@ function ItemsView({
             ))}
           </div>
 
-          {/* Controles de Paginación — solo la vista móvil de tarjetas los
-              necesita; la grilla de escritorio muestra todas las filas
-              filtradas con scroll virtualizado, sin paginar. */}
+          {/* solo la vista móvil pagina, la grilla de escritorio scrollea virtualizado */}
           {totalPages > 1 && (
             <div className="flex md:hidden items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-4 mt-4 select-none">
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">

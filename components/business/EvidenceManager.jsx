@@ -34,10 +34,7 @@ function compressImage(file, maxDim = 1000, quality = 0.62) {
   });
 }
 
-// Tareas 'foto' encoladas para este tipo/recordId puntual (ver
-// lib/hooks/useOfflineSync.js) — se usa tanto para hidratar miniaturas
-// pendientes al montar (si quedaron encoladas de una sesión offline
-// anterior) como para detectar cuándo una ya se sincronizó.
+// tareas 'foto' encoladas en useOfflineSync para este tipo/recordId
 function fotoTasksFor(syncQueue, tipo, recordId) {
   return (syncQueue || []).filter(
     (t) => t.type === 'foto' && t.payload?.tipo === tipo && String(t.payload?.recordId) === String(recordId)
@@ -57,11 +54,8 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
-  // "isAdmin" en nombre histórico, pero ya no significa solo el rol admin:
-  // Preservación también tiene poder completo de borrado dentro de su
-  // propia área (Centro de Preservación) — ver EVIDENCE_DELETE_ROLES.
-  // Soporte tiene acceso absoluto (ver requireRole.js) y se agrega acá
-  // aparte porque no está en ninguna de las dos listas.
+  // "isAdmin" es nombre de dominio nomás — en realidad incluye Preservación (EVIDENCE_DELETE_ROLES)
+  // y Soporte, que tiene acceso total pero no figura en ninguna lista
   const isAdmin = user?.role === ROLES.SOPORTE || EVIDENCE_DELETE_ROLES.includes(user?.role);
   const canAdd = user?.role === ROLES.SOPORTE || EVIDENCE_UPLOAD_ROLES.includes(user?.role);
 
@@ -100,9 +94,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipo, recordId]);
 
-  // Cuando la cola global de sincronización (ver useOfflineSync) termina
-  // de subir una foto que quedó encolada offline, ya no aparece más acá
-  // — se refresca la lista real y se limpia su miniatura pendiente.
+  // al terminar de subir una foto encolada, saca la miniatura pendiente y refresca
   useEffect(() => {
     const queuedNow = fotoTasksFor(syncQueue, tipo, recordId).map((t) => t.payload.clientId || t.tempId);
     const desaparecidas = prevQueuedIdsRef.current.filter((id) => !queuedNow.includes(id));
@@ -115,10 +107,8 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncQueue, tipo, recordId]);
 
-  // Borrado con confirmación propia de la app (nunca window.confirm):
-  // `deleteTarget` es la foto individual pendiente de confirmar,
-  // `bulkDeleteOpen` el diálogo del borrado múltiple, `deleting` bloquea
-  // el doble clic y muestra el spinner mientras la request está en vuelo.
+  // confirmación propia, nada de window.confirm — deleteTarget: foto individual,
+  // bulkDeleteOpen: diálogo múltiple, deleting: evita doble clic
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -200,10 +190,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
     if (!items.length) return;
     setUploading(true);
 
-    // Sin conexión: ni siquiera se intenta el fetch — se encola directo,
-    // igual que ya hacen Recepción/Despacho/Preservación (ver
-    // useOfflineSync.js). La miniatura queda visible como "pendiente" y
-    // se sube sola cuando vuelve la señal.
+    // sin conexión ni se intenta el fetch, se encola directo (igual que Recepción/Despacho)
     if (!online) {
       items.forEach(queueOffline);
       setUploading(false);
@@ -231,8 +218,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
             }),
           });
         } catch {
-          // Fetch nunca llegó a responder (conexión inestable/caída justo
-          // ahora): se encola en vez de perder la foto.
+          // el fetch no llegó a responder, se encola en vez de perder la foto
           queueOffline(item);
           queued.push(item.id);
           continue;
@@ -265,10 +251,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
   };
 
   const handleFileChange = async (e) => {
-    // Sacar el foco del input apenas se cierra la cámara/galería — si se
-    // queda enfocado, el navegador (sobre todo en celular) desplaza la
-    // pantalla entera para "mostrarlo", aunque esté oculto — se ve como
-    // un salto brusco hacia abajo al volver de sacar/elegir la foto.
+    // ojo: si el input queda enfocado, en celular el navegador scrollea para "mostrarlo"
     e.target.blur();
     const files = Array.from(e.target.files || []);
     const input = e.target;
@@ -306,10 +289,8 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
   }, [viewerIndex, closeViewer, showPrev, showNext]);
 
   const handleSavePending = async () => {
-    // Las que ya quedaron 'queued' (encoladas offline) no se reintentan acá
-    // — ya las sube sola el sincronizador global apenas vuelva la conexión
-    // (ver useOfflineSync.js); reintentarlas también desde acá las subiría
-    // duplicadas.
+    // las 'queued' no se reintentan acá, el sincronizador global ya se encarga
+    // (reintentarlas acá también las duplicaría)
     const retryables = pendingPhotos.filter((photo) => (typeof photo === 'string' ? true : photo.status !== 'queued'));
     if (!retryables.length) return;
 
@@ -375,7 +356,6 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
               <Loader2 size={14} className="animate-spin text-blue-500" /> Sincronizando evidencias...
             </div>
           )}
-          {/* Photos from server */}
           {photos.map((photo, i) => {
             const src = typeof photo === 'string' ? photo : photo.ruta;
             const isSelected = selectedPhotoIds.includes(photo.id);
@@ -386,7 +366,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
                   isSelected ? 'border-blue-500 ring-2 ring-blue-500/50' : 'border-slate-200 dark:border-slate-800'
                 }`}
               >
-                {/* Checkbox selector para borrar varios (solo Admin) */}
+                {/* solo admin */}
                 {isAdmin && photo.id && !photo.id.startsWith('legacy_') && (
                   <div className="absolute top-1.5 left-1.5 z-10 flex items-center justify-center bg-slate-900/60 dark:bg-slate-950/80 p-1.5 rounded-lg border border-white/10">
                     <input
@@ -416,7 +396,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
                   </span>
                 </button>
 
-                {/* Delete button (only visible to admin for single delete if no bulk selection active) */}
+                {/* solo si no hay selección múltiple activa */}
                 {isAdmin && photo.id && !photo.id.startsWith('legacy_') && selectedPhotoIds.length === 0 && (
                   <button
                     type="button"
@@ -431,7 +411,6 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
             );
           })}
 
-          {/* Pending previews (local state, not uploaded yet) */}
           {pendingPhotos.map((pending, i) => {
             const src = typeof pending === 'string' ? pending : pending.src;
             const status = typeof pending === 'string' ? 'uploading' : pending.status;
@@ -477,9 +456,7 @@ export default function EvidenceManager({ tipo, recordId, user, onUpdate, showTo
         </div>
       )}
 
-      {/* Save Button for pending photos — solo reintenta las que fallaron
-          de verdad; las 'queued' (offline) las sube sola el sincronizador
-          global apenas vuelve la conexión. */}
+      {/* solo reintenta las que fallaron, las 'queued' las sube el sincronizador */}
       {pendingPhotos.some((p) => (typeof p === 'string' ? true : p.status === 'error')) && (
         <div className="flex justify-end pt-3 border-t border-slate-150 dark:border-slate-800">
           <Button

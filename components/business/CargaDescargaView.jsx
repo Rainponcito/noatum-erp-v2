@@ -7,10 +7,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import { cargaDescargaService } from '@/lib/services/cargaDescargaService';
 import { nowChile } from '@/lib/helpers';
 
-// Registro suelto de carga/descarga de camión para operadores de grúa
-// horquilla/telescópica — un botón, sin ligarlo a un despacho/recepción
-// puntual (esos ya tienen su propio flujo). Solo cuenta volumen de
-// trabajo físico para el avance por turno (ver RankingView.jsx).
+// Registro suelto para grúa horquilla/telescópica, no ligado a un despacho/recepción puntual.
+// Solo alimenta el volumen de avance por turno (RankingView.jsx).
 export default function CargaDescargaView({ showToast }) {
   const [resumen, setResumen] = useState(null);
   const [loadingResumen, setLoadingResumen] = useState(true);
@@ -29,14 +27,9 @@ export default function CargaDescargaView({ showToast }) {
 
   useEffect(() => { cargarResumen(); }, []);
 
-  // "Actividad del turno" venía de un estado local (`reciente`) que solo
-  // vivía en esta pestaña — recargar la página o volver a abrir la app la
-  // dejaba vacía aunque los registros siguieran guardados. Ahora sale de
-  // `resumen.registros` (lo que el servidor realmente tiene guardado en
-  // las últimas 12h para esta persona, ver VENTANA_TURNO_MS en
-  // app/api/carga-descarga/route.js), así que sobrevive a cualquier
-  // recarga; acá solo se agrega la fila nueva al toque para que se
-  // sienta instantáneo, sin esperar el round-trip.
+  // "Actividad del turno" sale de resumen.registros (server, últimas 12h — VENTANA_TURNO_MS en
+  // app/api/carga-descarga/route.js) para que sobreviva a un reload. Acá solo agregamos la fila al toque
+  // para que se sienta instantáneo sin esperar el round-trip.
   const registrar = async (tipo) => {
     if (registrando) return;
     setRegistrando(tipo);
@@ -64,9 +57,7 @@ export default function CargaDescargaView({ showToast }) {
         subtitle="Toca el botón apenas termines — queda registrado al instante, sin formularios."
       />
 
-      {/* Tres columnas parejas (Carga / Descarga / Actividad) en vez de un
-          2+1 desbalanceado — el badge de Turno A/B ya se muestra siempre
-          en el header, así que acá no se repite. */}
+      {/* 3 columnas parejas en vez de 2+1; el badge de turno ya está en el header, no se repite acá */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:items-stretch anim-stagger">
         <Card
           padding="p-6 sm:p-7"

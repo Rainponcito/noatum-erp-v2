@@ -8,12 +8,9 @@ import { serverError } from '@/lib/apiError';
 import { ROLES } from '@/lib/permissions';
 import { notifySoporteOfNewAccount } from '@/lib/server/notificarCuentaNueva';
 
-// Contraparte servidor del login con Google: el navegador ya completó el
-// login OAuth contra Supabase Auth (flujo implícito, ver
-// lib/supabase/client.js) y nos manda el access_token resultante. Nunca se
-// confía en ese token a ciegas ni en ningún dato que lo acompañe — se lo
-// valida contra Supabase Auth (auth.getUser) para obtener el correo real y
-// verificado antes de crear la sesión propia de la app.
+// el navegador ya hizo el login OAuth con Supabase Auth (ver lib/supabase/client.js)
+// y manda el access_token. Se revalida con auth.getUser antes de crear la sesión propia,
+// nunca se confía directo en el token del cliente.
 export async function POST(req) {
   try {
     const { access_token } = await req.json();
@@ -43,18 +40,13 @@ export async function POST(req) {
 
     let user = dbUsers && dbUsers[0];
     if (!user) {
-      // Primer login con Google para este correo: se crea la cuenta con
-      // rol operador (el mínimo privilegio) — igual que el autoregistro
-      // público, nunca se asigna un rol mayor automáticamente.
+      // primer login con este correo -> cuenta nueva como operador, igual que el autoregistro
       const newUser = {
         username: cleanUsername,
         name: supabaseUser.user_metadata?.full_name || supabaseUser.user_metadata?.name || email.split('@')[0],
         role: ROLES.OPERADOR,
-        // Cuenta gestionada por Google: no se usa contraseña propia para
-        // iniciar sesión por este medio, pero la columna es NOT NULL — se
-        // guarda un valor aleatorio que nunca se expone ni se usa para
-        // verificar nada (el login con contraseña seguiría sin funcionar
-        // para esta cuenta, solo Google).
+        // password es NOT NULL en la tabla pero esta cuenta solo entra por Google,
+        // así que va un valor random que nunca se usa para verificar nada
         password: `google-oauth-managed-${crypto.randomUUID()}`,
         avatar: supabaseUser.user_metadata?.avatar_url || null,
         email: cleanUsername,

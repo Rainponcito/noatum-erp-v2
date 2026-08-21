@@ -8,16 +8,10 @@ import GridFilterPopover from '@/components/ui/GridFilterPopover';
 
 const PAINT_MAP = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c]));
 
-// Misma base que ItemsGrid.jsx (Materiales) — ver ese archivo para el
-// razonamiento de cada pieza (ssr:false, tema, filtro nativo por
-// encabezado, bote de pintura). Acá la fila es un movimiento (Recepción o
-// Despacho): EDITABLE_FIELDS son los propios del movimiento (cantidad,
-// guía, OC, FMR, picking, detalle) y se guardan vía onEditField;
-// ITEM_EDITABLE_FIELDS son de la ficha maestra del material relacionado
-// (descripción, proveedor, TAG, item code, unidad, ubicación) — editar
-// esas celdas acá escribe directo en `items` vía onEditItemField, el
-// mismo camino que usa Materiales/Stock, para que cualquier cambio se
-// vea también ahí sin duplicar el dato.
+// Misma base que ItemsGrid.jsx, ver ese archivo. EDITABLE_FIELDS son del
+// movimiento (cantidad, guía, OC, FMR, picking, detalle), se guardan con
+// onEditField. ITEM_EDITABLE_FIELDS son de la ficha maestra del material y
+// se guardan con onEditItemField (mismo camino que Materiales/Stock).
 const DataEditor = dynamic(() => import('@glideapps/glide-data-grid').then((m) => m.DataEditor), { ssr: false });
 
 const EDITABLE_FIELDS = new Set(['cantidad', 'guia', 'ordenCompra', 'fmr', 'pickingTicket', 'detalle']);
@@ -120,11 +114,8 @@ export default function MovimientosGrid({
       return { kind: GridCellKind.Text, data: displayNoatumCode(it), displayData: displayNoatumCode(it), allowOverlay: false, readonly: true, contentAlign, themeOverride: { textDark: theme.linkColor, baseFontStyle: `700 ${baseFontStyle}`, ...paintOverride } };
     }
     if (key === 'fechaHora') {
-      // Editable para poder corregir un movimiento mal cargado (fecha
-      // equivocada) sin tener que borrarlo y recrearlo — solo la fecha
-      // (DD-MM-AAAA al principio del texto) se toma en cuenta al guardar,
-      // la hora queda como quedó registrada. Ver applyCellEdit más abajo
-      // y MovimientoTipoView.handleGridEditField (valida el formato).
+      // editable para corregir una fecha mal cargada sin recrear el movimiento;
+      // solo se toma la fecha (DD-MM-AAAA), la hora queda como estaba
       const txt = `${formatDisplay(m.fecha)} ${m.hora || ''}`.trim();
       return { kind: GridCellKind.Text, data: txt, displayData: txt, allowOverlay: true, readonly: false, contentAlign: 'center', themeOverride: { baseFontStyle, ...paintOverride } };
     }
@@ -153,18 +144,11 @@ export default function MovimientosGrid({
       return { kind: GridCellKind.Text, data: m.usuario || '', displayData: m.usuario || '—', allowOverlay: false, readonly: true, contentAlign, themeOverride: { baseFontStyle, ...paintOverride } };
     }
 
-    // Campos de la ficha maestra del material — editables también acá
-    // (a pedido: "editar todo como Excel" desde cualquier vista), pero se
-    // guardan directo en `items` (onEditItemField), nunca en el
-    // movimiento. tipoResguardo/frecuencia quedan de solo lectura porque
-    // dependen uno del otro (validación propia de Preservación).
+    // campos de la ficha maestra, se guardan en items nunca en el movimiento.
+    // tipoResguardo/frecuencia quedan readonly porque dependen uno del otro
     if (ITEM_EDITABLE_FIELDS.has(key)) {
       const value = it?.[key] || '';
-      // Descripción es texto libre, casi siempre más largo que la columna
-      // — con el alineado centrado (el que trae por defecto el botón de
-      // alinear) el texto se corta por ambos lados sin ningún aviso,
-      // dejando ilegible justo el dato que identifica la fila. Se fuerza
-      // a la izquierda siempre acá, sin importar el botón general.
+      // descripción siempre a la izquierda, centrado la corta y queda ilegible
       const isLongText = key === 'descripcion';
       return { kind: GridCellKind.Text, data: value, displayData: value || '—', allowOverlay: true, readonly: false, contentAlign: isLongText ? 'left' : contentAlign, themeOverride: { baseFontStyle, ...paintOverride } };
     }
@@ -198,13 +182,8 @@ export default function MovimientosGrid({
     }
     if (!EDITABLE_FIELDS.has(key)) return;
     if (m[key] === nextVal) return;
-    // La cantidad inválida (0, negativa, texto) NO se descarta acá en
-    // silencio — antes había un `return` extra justo acá que cortaba
-    // ANTES de llegar a onEditField, así que la celda volvía sola a su
-    // valor anterior sin ninguna explicación. El aviso de "la cantidad
-    // debe ser un número positivo" ya existe en
-    // MovimientoTipoView.handleGridEditField, pero nunca se ejecutaba
-    // porque ese return madrugaba antes de llegar ahí.
+    // ojo: no cortar acá con un return si la cantidad es inválida — la
+    // validación real vive en MovimientoTipoView.handleGridEditField
     onEditField(m, key, nextVal);
   }, [rows, colDefs, itemsById, onEditField, onEditItemField]);
 
@@ -269,8 +248,7 @@ export default function MovimientosGrid({
   }, [normalizeHeaderAnchor]);
   const openFilterKey = openFilterCol ? colDefs[openFilterCol.colIndex]?.key : null;
 
-  // Mismo comportamiento que ItemsGrid: el ícono de filtro queda siempre
-  // visible para indicar que el encabezado abre filtro/orden avanzado.
+  // mismo comportamiento que ItemsGrid, ícono de filtro siempre visible
   const handleDrawHeader = useCallback((args, drawContent) => {
     const { ctx, rect, column, theme: t } = args;
     const fillStyle = t.textHeader;

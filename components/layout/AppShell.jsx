@@ -5,8 +5,7 @@ import Header from '@/components/Header';
 import { BottomNavBar } from '@/components/ui/bottom-nav-bar';
 import PullToRefresh from '@/components/ui/PullToRefresh';
 
-// Estilos del Toast global por tipo — único sistema de toasts de la app,
-// invocado siempre vía showToast(mensaje, tipo). 'success' es el default.
+// estilos del toast por tipo; success es el default
 const TOAST_STYLES = {
   success: { box: 'border-emerald-500 bg-emerald-50 dark:bg-slate-900 text-slate-900 dark:text-white', dot: 'bg-emerald-500', symbol: '✓' },
   info: { box: 'border-blue-500 bg-blue-50 dark:bg-blue-950/20 text-blue-900 dark:text-blue-250', dot: 'bg-blue-500', symbol: 'i' },
@@ -16,9 +15,7 @@ const TOAST_STYLES = {
 
 const TOAST_DISMISS_PX = 60;
 
-// Deslizar el toast (en cualquier dirección) lo descarta al instante,
-// igual que un banner de notificación nativo — antes solo se podía
-// cerrar tocando el botón "Cerrar".
+// swipe en cualquier dirección descarta el toast al instante
 function ToastBanner({ toast, onClose, styleBox, styleDot, styleSymbol }) {
   const [drag, setDrag] = useState({ x: 0, y: 0, dragging: false });
   const startRef = useRef(null);
@@ -100,35 +97,21 @@ export default function AppShell({
   onPullRefresh,
   navBadges
 }) {
-  // Safari en iOS solo aplica :active a un elemento si hay un listener
-  // de touchstart en algún ancestro — sin esto, ningún ":active:scale-*"
-  // de la app respondería al tocar con el dedo (el feedback al tocar
-  // botones/filas se sentiría "muerto" aunque el CSS esté bien puesto).
-  // No-op a propósito: solo existe para desbloquear el pseudo-selector.
+  // ojo: iOS Safari no aplica :active sin un listener de touchstart en
+  // algún ancestro. este listener es no-op, solo está para desbloquearlo.
   useEffect(() => {
     const noop = () => {};
     document.documentElement.addEventListener('touchstart', noop, { passive: true });
     return () => document.documentElement.removeEventListener('touchstart', noop);
   }, []);
 
-  // Torre de Control es una pantalla pensada para quedar colgada en un
-  // monitor de la bodega, no para navegar — el Sidebar/Header/BottomNav
-  // (y el margen/padding que le reservan al contenido) solo restarían
-  // espacio útil en una pantalla que nadie va a tocar. "Sin chrome" acá
-  // significa literal: nada de la app alrededor, todo el viewport para
-  // el propio contenido de la vista.
+  // torre de control queda fija en un monitor de la bodega, no se navega —
+  // sin sidebar/header/nav acá, todo el viewport para el contenido
   const isTorreControl = view === 'torre-control';
 
-  // pb-24 en mobile deja espacio para el BottomNavBar fijo (ver
-  // bottom-nav-bar.tsx) — en desktop antes era md:pb-0 porque no hay nav
-  // bar, pero el botón/píldora del Asistente IA también es `fixed
-  // right-6 bottom-6` (ver AIAssistantWidget.jsx) y con md:pb-0 quedaba
-  // flotando ENCIMA del contenido real en vez de tener su propio
-  // espacio reservado: en una lista larga (ej. Protocolos de
-  // Preservación) los últimos ítems, con sus botones de acción pegados
-  // al borde derecho, quedaban tapados por esa píldora fija al llegar
-  // al final del scroll. Mismo criterio que mobile, ahora también en
-  // desktop/tablet.
+  // pb-24 es el espacio del BottomNavBar en mobile. lo dejamos también en
+  // desktop porque el widget de IA es fixed right-6 bottom-6 y sin este
+  // padding tapa los últimos ítems de listas largas al hacer scroll
   return (
     <div className={`app-shell relative min-h-screen w-full overflow-x-hidden font-sans transition-colors duration-75 ${isTorreControl ? '' : 'pb-24'} ${
       theme === 'dark'
@@ -168,10 +151,7 @@ export default function AppShell({
         <main className="relative">{children}</main>
       ) : (
       <>
-      {/* Transición de margen ultra-rápida. Padding lateral más chico en
-          mobile (px-2.5) que en desktop (md:px-4) — en una pantalla
-          angosta ese margen se sentía como espacio desperdiciado a los
-          costados del contenido real. */}
+      {/* padding lateral más chico en mobile, se aprovecha mejor el ancho */}
       <main className={`relative px-2.5 py-6 md:px-4 transition-[margin] duration-75 ${
         sidebarCollapsed ? 'md:ml-[76px]' : 'md:ml-[248px]'
       }`}>
@@ -190,15 +170,9 @@ export default function AppShell({
             </div>
           )}
 
-          {/* Tirar hacia abajo para recargar — solo tiene sentido con
-              dedo/touch (mobile), en desktop simplemente no reacciona a
-              nada porque no hay eventos touch. Desactivado sin conexión:
-              no hay nada que refrescar y solo confundiría. */}
+          {/* pull to refresh, solo touch/mobile. desactivado sin conexión */}
           <PullToRefresh onRefresh={onPullRefresh} disabled={!onPullRefresh || !online}>
-            {/* key={view} fuerza que React trate cada pantalla como un
-                elemento nuevo al cambiar de pestaña — así vuelve a correr
-                la animación de entrada en vez de que la pantalla nueva
-                aparezca de golpe encima de la vieja. */}
+            {/* key={view} para que reinicie la animación al cambiar de pestaña */}
             <div key={view} className="animate-fadeIn">
               {children}
             </div>
@@ -206,7 +180,6 @@ export default function AppShell({
         </div>
       </main>
 
-      {/* Notificación de Sincronización Estricta */}
       {syncQueueLength > 0 && (
         <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 z-50 flex items-center gap-3 rounded-lg border border-amber-400 bg-amber-50 dark:border-amber-600 dark:bg-slate-900 px-4 py-3 shadow-premium animate-fade-in max-w-sm">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-500 text-white">

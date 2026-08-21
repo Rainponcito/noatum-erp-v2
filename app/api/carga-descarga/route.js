@@ -5,21 +5,12 @@ import { serverError } from '@/lib/apiError';
 import { nowChile } from '@/lib/helpers';
 
 const TIPOS_VALIDOS = ['carga', 'descarga'];
-// La jornada real de bodega es de 12 horas (07:00-19:00, ver
-// lib/turnoRotacion.js) — "hoy" por fecha de calendario no calza con
-// eso: alguien que entra a las 6am ve entremezclado lo de ayer a la
-// noche, y a la 1am ya "es mañana" aunque el turno siga siendo el mismo.
-// Se usa una ventana móvil de 12h en vez de la fecha del calendario, así
-// el operador ve justo lo de SU turno actual para corroborar cuánto
-// llevaba hecho, ni más ni menos. Esto solo filtra lo que se MUESTRA acá
-// — las filas nunca se borran de la base, siguen enteras para Avance por
-// Turno y cualquier reporte.
+// ventana móvil de 12h en vez de fecha de calendario, para que calce con el
+// turno real (07:00-19:00, ver lib/turnoRotacion.js). Solo filtra lo que se
+// muestra, no borra nada de la tabla
 const VENTANA_TURNO_MS = 12 * 60 * 60 * 1000;
 
-// GET: cuántas cargas/descargas registró quien pregunta en las últimas
-// 12 horas — el contador chico que se ve arriba de los dos botones, para
-// que la persona sepa que quedó registrado sin tener que ir a buscarlo a
-// otro lado.
+// contador de cargas/descargas del turno actual, para el resumen arriba de los botones
 export async function GET() {
   const auth = await requireRole(MODULE_ACCESS['carga-descarga']);
   if (!auth.ok) return auth.response;
@@ -35,11 +26,7 @@ export async function GET() {
     const rows = data || [];
     const carga = rows.filter((r) => r.tipo === 'carga').length;
     const descarga = rows.filter((r) => r.tipo === 'descarga').length;
-    // Lista real de lo registrado en este turno (no solo el conteo) —
-    // "Actividad de esta sesión" en el cliente vivía SOLO en memoria del
-    // navegador y se perdía al recargar la página o abrir la app de
-    // nuevo. Con esto muestra lo que de verdad quedó guardado, más
-    // recientes primero.
+    // lista real de lo registrado, no solo el conteo — se pierde si solo queda en memoria del cliente
     const registros = rows
       .map((r) => ({ tipo: r.tipo, hora: nowChile(new Date(r.created_at)).hora.slice(0, 5) }))
       .sort((a, b) => b.hora.localeCompare(a.hora));
@@ -49,9 +36,7 @@ export async function GET() {
   }
 }
 
-// POST: registra un evento suelto de carga o descarga de camión — sin
-// ligarlo a ningún despacho/recepción/guía puntual, es solo "hice una
-// carga/descarga ahora" para operadores de grúa horquilla/telescópica.
+// evento suelto, sin ligar a ningún despacho/recepción/guía puntual
 export async function POST(req) {
   const auth = await requireRole(MODULE_ACCESS['carga-descarga']);
   if (!auth.ok) return auth.response;

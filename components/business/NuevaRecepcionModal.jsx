@@ -65,21 +65,14 @@ const parseExcelUnits = (text) => String(text || '')
   .filter((cols) => cols.some(Boolean))
   .map(([tag = '', itemCode = '', descripcion = '']) => ({ tag, itemCode, descripcion }));
 
-// Recepción con líneas múltiples: un solo código de recepción (REC-000001,
-// nuevo y separado del codigoNoatum de cada material) agrupa varios
-// materiales distintos que llegaron juntos (misma guía/proveedor/fecha).
-// Cada línea declara si es "individual" (se crea una unidad trazable por
-// cada unidad física, ej. 3 motores → 3 materiales con su propio código)
-// o "por cantidad" (un solo material con el saldo total, ej. 100 pernos —
-// exactamente como funcionaba la recepción antes de este cambio). Ver
-// supabase/migrations/2026_recepciones_lineas_unidades.sql.
+// Un código de recepción (REC-000001, distinto del codigoNoatum de cada
+// material) agrupa varios materiales que llegaron juntos. Cada línea es
+// "individual" (una unidad trazable por unidad física, ej. 3 motores → 3
+// códigos) o "por cantidad" (un solo material con saldo total, ej. 100 pernos).
+// Ver supabase/migrations/2026_recepciones_lineas_unidades.sql.
 export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogos, onAddCatalogo, today, showToast, initialData, user }) {
-  // La fecha de recepción queda fija en "hoy" a propósito para cualquier
-  // rol (evita que alguien invente una fecha en una recepción real) —
-  // Soporte es la única excepción, pensada para cargar historial real
-  // (ej. materiales de Leach Pad) sin que todo quede con la fecha de
-  // hoy. El servidor revalida esto igual (ver /api/recepciones POST):
-  // el campo del navegador es solo para no mostrar algo que no sirve.
+  // fecha fija en "hoy" para todos menos Soporte (carga de historial real,
+  // ej. Leach Pad); el servidor revalida esto también en /api/recepciones POST
   const canEditFecha = user?.role === ROLES.SOPORTE;
   const initial = normalizeInitialData(initialData);
   const [header, setHeader] = useState(initial.header);
@@ -90,11 +83,8 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
   const [pasteTarget, setPasteTarget] = useState(null);
   const [pasteText, setPasteText] = useState('');
 
-  // Identifica este intento de guardado ante el servidor — se mantiene
-  // estable entre reintentos (ej. reapretar "Guardar" tras un timeout de
-  // red) para que el backend pueda reconocer un reintento y devolver la
-  // recepción ya creada en vez de duplicarla. Se renueva solo al abrir el
-  // modal de nuevo (mismo bloque de reset de abajo).
+  // id estable entre reintentos (reapretar Guardar tras timeout) para que el
+  // backend detecte el reintento y no duplique la recepción
   const requestIdRef = useRef(crypto.randomUUID());
 
   const [prevOpen, setPrevOpen] = useState(open);
@@ -158,8 +148,7 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
   const addLinea = () => setLineas((prev) => [...prev, blankLinea()]);
 
   const duplicateLinea = (idx) => setLineas((prev) => {
-    // Las fotos NO se duplican: son evidencia física de la línea original,
-    // no algo que tenga sentido heredar en un material distinto.
+    // fotos no se duplican, son evidencia de la línea original
     const base = { ...prev[idx], unidades: syncUnidades([], prev[idx].cantidad), fotos: [] };
     return [...prev.slice(0, idx + 1), base, ...prev.slice(idx + 1)];
   });
@@ -240,11 +229,7 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
       focusFirstError(e);
       return;
     }
-    // A diferencia de la recepción simple (RecepcionFormModal → useMovimientos),
-    // esta recepción con líneas/unidades corre en una función atómica del
-    // servidor (numeración y validaciones cruzadas incluidas) — todavía no
-    // tiene una cola offline propia, así que se avisa explícitamente en vez
-    // de fallar con un error de red genérico y confuso.
+    // esta recepción corre en una función atómica del servidor, sin cola offline propia
     if (!navigator.onLine) {
       showToast?.('Sin conexión: la recepción con varias líneas todavía necesita conexión activa. Usa "Registrar recepción" simple si necesitas guardar offline.', 'warning');
       return;
@@ -335,12 +320,8 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
                   <CreatableSelect value={l.proveedor} onChange={(v) => updateLinea(idx, 'proveedor', v)} options={catalogos.proveedores} placeholder={header.proveedor || 'Seleccionar…'} error={errors[`proveedor_${idx}`]} onAddOption={(v) => onAddCatalogo('proveedores', v)} />
                 </Field>
                 <Field label="Unidad" required error={errors[`unidad_${idx}`]} name={`unidad_${idx}`}>
-                  {/* CreatableSelect (no Select cerrado): el asistente de IA puede
-                      sugerir una unidad que no está en el catálogo — con un
-                      Select cerrado ese valor no calza con ninguna <option> y el
-                      campo se ve vacío sin avisar, aunque `l.unidad` no esté
-                      realmente vacío. Acá el valor sugerido queda visible y
-                      editable, igual que Proveedor/Ubicación/Custodia. */}
+                  {/* CreatableSelect y no Select: el asistente puede sugerir una unidad
+                      fuera del catálogo, con Select cerrado se vería vacío sin avisar */}
                   <CreatableSelect value={l.unidad} onChange={(v) => updateLinea(idx, 'unidad', v)} options={catalogos.unidades} placeholder="Seleccionar…" error={errors[`unidad_${idx}`]} onAddOption={(v) => onAddCatalogo('unidades', v)} />
                 </Field>
               </div>
@@ -491,14 +472,8 @@ export default function NuevaRecepcionModal({ open, onClose, onCreated, catalogo
                     }`}>
                     <ClipboardCheck size={16} /> Control de inventario
                   </button>
-                  {/* Cubre el caso de cargar historial por lote (ej. Leach
-                      Pad): en vez de forzar una clasificación material por
-                      material acá, queda "Pendiente" y se clasifica después
-                      desde Materiales, con los botones que ya existen ahí
-                      (ver CentroPreservacionLista.jsx / ItemsGrid.jsx). El
-                      backend ya soportaba este estado (así arranca cualquier
-                      material antes de clasificarse); acá solo se hace
-                      explícito en vez de ser un estado que solo la RPC conocía. */}
+                  {/* para carga de historial por lote: queda Pendiente y se clasifica
+                      después desde Materiales (ItemsGrid.jsx) */}
                   <button type="button" onClick={() => { updateLinea(idx, 'requierePreservacion', 'PENDIENTE'); updateLinea(idx, 'tipoResguardo', ''); updateLinea(idx, 'frecuencia', ''); }}
                     className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-colors cursor-pointer min-h-[44px] ${
                       l.requierePreservacion === 'PENDIENTE' ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900'

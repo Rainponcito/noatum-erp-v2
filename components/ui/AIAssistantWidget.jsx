@@ -10,25 +10,17 @@ import { actividadService } from '@/lib/services/actividadService';
 import { responderDeterministico, buildResumenContexto, parseNumeroGuiaBuscado, formatGuiaResultado, EJEMPLOS_CONSULTA } from '@/lib/ai/preservacionAssistant';
 import { useAIAssistantContext, VIEW_LABELS } from './AIAssistantContext';
 
-// Asistente de IA flotante — un único componente reutilizable montado
-// una sola vez en app/page.js (nunca se duplica por pantalla). Visible
-// en toda la app; si hay un Protocolo Digital abierto (ver
-// AIAssistantContext + el useEffect en ProtocoloDigitalModal.jsx),
-// muestra acciones rápidas específicas de ese protocolo además del chat
-// general. Primero intenta el enrutador determinístico local (sin red,
-// sin costo); si no reconoce la consulta, recién ahí llama a
-// `/api/ia/consulta` (AIService → OpenAI, solo si OPENAI_API_KEY está
-// configurada en el servidor).
+// Componente único montado una vez en app/page.js, visible en toda la app.
+// Con un Protocolo Digital abierto (AIAssistantContext) suma acciones
+// rápidas propias del protocolo además del chat general. Primero prueba
+// el enrutador determinístico local (sin red); si no matchea, recién ahí
+// pega a /api/ia/consulta (OpenAI, solo si hay OPENAI_API_KEY).
 //
-// z-[60]: a propósito por ENCIMA de los modales normales (z-50, ver
-// components/ui/Modal.jsx) para que se pueda abrir el asistente incluso
-// con un Protocolo Digital abierto — pero por debajo del toast global
-// (z-[9999]) y del visor de fotos a pantalla completa (z-[100]).
+// z-[60] a propósito: encima de los modales (z-50) pero debajo del toast
+// (z-[9999]) y del visor de fotos (z-[100]).
 
-// Ejemplos de consulta por rol — mismo componente, mismo endpoint, solo
-// cambian las sugerencias que se muestran (el prompt de sistema real que
-// decide qué puede/no puede hacer la IA se elige en el backend según el
-// rol autenticado, ver lib/ai/AIService.js).
+// El prompt real que decide qué puede hacer la IA vive en el backend
+// según el rol (lib/ai/AIService.js) — esto solo cambia las sugerencias.
 const EJEMPLOS_POR_ROL = {
   admin: [
     '¿Cómo asigno el rol de Preservación a un usuario?',
@@ -43,9 +35,7 @@ const EJEMPLOS_POR_ROL = {
   ],
 };
 
-// Saludo de bienvenida por rol — mismo criterio que EJEMPLOS_POR_ROL,
-// para que el estado vacío se sienta orientado a la pantalla/rol real
-// del usuario en vez de un texto genérico.
+// Saludo por rol, para no mostrar un texto genérico en el estado vacío.
 const SALUDO_POR_ROL = {
   admin: '¡Hola! ¿En qué te ayudo? Pregúntame por usuarios, configuración o cualquier otra cosa.',
   operador: '¡Hola! ¿En qué te ayudo? Pregúntame por materiales, stock, recepciones, despachos o lo que necesites.',
@@ -123,9 +113,8 @@ function ListaOTexto({ campo, valor }) {
   return <p>{valor}</p>;
 }
 
-// Acción "completo" muestra las 5 categorías juntas; el resto muestra
-// solo el campo pedido — mismo resultado ya obtenido (ver
-// `obtenerAnalisis`), sin volver a llamar a la IA.
+// "completo" muestra las 5 categorías; el resto solo el campo pedido,
+// del mismo resultado que ya trajo obtenerAnalisis.
 function AnalisisContenido({ analisis, campo }) {
   const campos = campo === 'completo'
     ? ['resumen', 'inconsistencias', 'actividades_faltantes', 'observaciones_revisadas', 'recomendaciones']
@@ -157,12 +146,8 @@ function clampFabPos(p) {
   };
 }
 
-// Botón de IA en mobile: círculo flotante que se arrastra y se queda
-// donde el usuario lo suelte (tipo AssistiveTouch de iPhone), recordado
-// por dispositivo. Reemplaza al botón fijo dentro de BottomNavBar — como
-// ahora la persona misma elige dónde ponerlo, ya no hace falta un lugar
-// "seguro" fijo que garantice no taparlo nunca: si tapa algo, se arrastra
-// una vez a otro lado y queda ahí para siempre.
+// Círculo flotante arrastrable en mobile (tipo AssistiveTouch), la
+// posición queda guardada por dispositivo.
 function AIFabButton({ open, setOpen }) {
   const [pos, setPos] = useState(null);
   const draggedRef = useRef(false);
@@ -227,14 +212,10 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
   const analisisCacheRef = useRef({});
-  // El abierto/cerrado vive en el contexto (no acá) para que el botón de
-  // mobile, anclado dentro de BottomNavBar, también pueda abrir el panel.
+  // abierto/cerrado vive en el contexto, no acá, para que BottomNavBar también lo controle
   const { view, activeProtocolo, open, setOpen } = useAIAssistantContext();
 
-  // Portalea todo (botón + panel) directo a <body> — ver el comentario
-  // largo más abajo, junto al createPortal, sobre por qué. document no
-  // existe durante el render en el servidor, así que el portal recién
-  // se activa después de montar en el cliente.
+  // el portal (ver más abajo) necesita document, que no existe en SSR
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -242,19 +223,11 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
     if (!open) return;
     let cancelled = false;
     protocolosService.listar().then((data) => { if (!cancelled) setProtocolos(data); }).catch(() => {});
-    // Best-effort: solo admin/operador tienen acceso a Guías a chequear
-    // (MODULE_ACCESS['guias-despacho']) — para preservación esto 403 y
-    // simplemente no suma ese dato al resumen, sin romper nada.
+    // preservación no tiene acceso a Guías (403), se ignora y listo
     guiasDespachoService.listar().then((data) => { if (!cancelled) setGuias(data); }).catch(() => {});
-    // Un "N° de guía" puede vivir en Recepciones (guía de despacho con la
-    // que llegó un material) en vez de en Guías a chequear (que es el
-    // chequeo físico de la guía en sí) — sin esto, buscar "la guía X"
-    // fallaba siempre que el N° correspondiera a una recepción ya
-    // procesada y no a una guía pendiente de chequear.
+    // el N° de guía también puede venir de una recepción ya procesada, no solo de guías pendientes
     recepcionesService.listar().then((data) => { if (!cancelled) setRecepciones(data); }).catch(() => {});
-    // Best-effort igual que Guías: Preservación no tiene acceso a este
-    // reporte (MODULE_ACCESS['ranking']), así que para ese rol esto 403 y
-    // el resumen simplemente sigue sin la línea de "Avance por turno".
+    // idem, preservación no tiene acceso al ranking
     actividadService.getRanking('semana').then((data) => { if (!cancelled) setRanking(data); }).catch(() => {});
     return () => { cancelled = true; };
   }, [open]);
@@ -263,17 +236,12 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [historial, enviando]);
 
-  // Cada vez que se entra a un protocolo se invalida su caché de
-  // análisis — evita mostrar un análisis desactualizado si el usuario
-  // volvió a abrir el mismo protocolo después de editarlo, sin volver a
-  // llamar a la IA en cada click de una acción rápida distinta dentro de
-  // la misma apertura (eso sí reutiliza el resultado ya obtenido).
+  // invalida el caché de análisis al reentrar al protocolo, por si se editó
   useEffect(() => {
     if (activeProtocolo?.id) delete analisisCacheRef.current[activeProtocolo.id];
   }, [activeProtocolo?.id]);
 
-  // Foco automático al abrir — que se pueda empezar a escribir de una,
-  // sin tener que hacer un click extra en el campo de texto.
+  // foco automático al abrir
   useEffect(() => {
     if (open) {
       const t = setTimeout(() => inputRef.current?.focus(), 150);
@@ -296,13 +264,8 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
     setQuery('');
     setHistorial((prev) => [...prev, { pregunta, tipo: 'usuario' }]);
 
-    // Búsqueda de N° de guía: se resuelve con datos pedidos FRESCOS en
-    // este momento (nunca con lo que haya prefetcheado el panel al
-    // abrirse) — Recepciones puede ser una tabla grande/vieja, y ese
-    // prefetch en segundo plano podía no haber terminado todavía cuando
-    // la persona ya había escrito y mandado la pregunta, dando un falso
-    // "no encontré nada" aunque la guía sí estuviera cargada (bug real,
-    // confirmado por el usuario: la guía SÍ existía en Recepciones).
+    // ojo: pide los datos frescos acá, no usa lo prefetcheado al abrir el panel.
+    // el prefetch podía no haber terminado todavía y tirar un falso "no encontré nada"
     const numeroGuiaBuscado = parseNumeroGuiaBuscado(pregunta);
     if (numeroGuiaBuscado) {
       setEnviando(true);
@@ -328,13 +291,8 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
     setEnviando(true);
     try {
       const resumen = buildResumenContexto({ ...contexto, vista: VIEW_LABELS[view] || null, ruta: view });
-      // Memoria real de la conversación: los últimos intercambios reales,
-      // INCLUYENDO las respuestas locales/determinísticas (ej. "no
-      // encontré ninguna guía con el N° X") — antes se excluían de la
-      // memoria por venir del enrutador local y no de la IA, así que un
-      // "sí está" de seguimiento le llegaba al modelo sin ningún rastro
-      // de qué se había buscado, y contestaba cualquier cosa (ver
-      // captura del usuario: tiró un resumen genérico sin relación).
+      // incluye también las respuestas locales/determinísticas en el historial,
+      // si no un "sí está" de seguimiento le llega al modelo sin contexto de qué se buscó
       const historialParaIA = historial
         .filter((h) => h.tipo === 'respuesta' && (h.origen === 'ia' || h.origen === 'local') && h.respuesta?.text)
         .slice(-4)
@@ -385,24 +343,13 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
 
   const vistaLabel = activeProtocolo ? `Protocolo ${activeProtocolo.numero}` : VIEW_LABELS[view];
 
-  // Portal directo a <body>: este widget vive dentro del árbol normal de
-  // la página (adentro de PullToRefresh, ver AppShell.jsx), cuyo wrapper
-  // de contenido siempre trae un `transform` inline puesto (aunque sea
-  // translateY(0px), para animar el gesto de tirar-para-refrescar) — eso
-  // le crea un "containing block" nuevo a cualquier descendiente `fixed`,
-  // así que el botón/panel de acá quedaría atrapado ahí adentro en vez de
-  // posicionarse contra la pantalla real (mismo bug que tenía Modal.jsx).
+  // portal a <body>: PullToRefresh (AppShell.jsx) pone un transform inline en
+  // su wrapper, y eso crea un containing block que atraparía cualquier fixed de acá
+  // (mismo problema que tenía Modal.jsx)
   return createPortal((
     <>
-      {/* Mobile en el caso normal: el toggle vive arriba, en el header
-          (ver Header.jsx, agrupado junto al tema y la presencia) — no
-          hace falta un botón acá. Con un Protocolo Digital abierto el
-          header queda tapado por ese modal (z-30 contra z-[80]), así que
-          ahí sí hace falta un disparador propio: el círculo flotante
-          arrastrable (AIFabButton, definido arriba), que además sirve
-          para no taparse con nada del propio protocolo. Escritorio: sin
-          cambios, sigue siendo un círculo fijo abajo a la derecha (o
-          arriba a la derecha con protocolo abierto). */}
+      {/* en mobile normal el toggle vive en el Header; con un protocolo abierto
+          el header queda tapado (z-30 vs z-80), así que ahí sí hace falta el FAB */}
       {activeProtocolo && <AIFabButton open={open} setOpen={setOpen} />}
 
       {activeProtocolo ? (
@@ -415,22 +362,14 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
           {open ? <X size={22} /> : <Bot size={22} className="relative" />}
         </button>
       ) : (
-        // En desktop/tablet era un simple círculo sin texto abajo a la
-        // derecha — fácil de pasar por alto contra una pantalla de ERP con
-        // mucho contenido. Ahora es una píldora con ícono + texto, mismo
-        // lugar, mucho más fácil de notar de reojo.
+        // píldora con texto en vez de círculo pelado, se nota más
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? 'Cerrar asistente de IA' : 'Abrir asistente de IA'}
           className="hidden md:flex fixed z-[60] right-6 bottom-6 h-14 min-h-[48px] items-center gap-2 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 pl-4 pr-5 text-white shadow-premium-xl hover:from-blue-600 hover:to-indigo-700 transition-all active:scale-95"
         >
-          {/* Antes tenía un anillo animate-ping para llamar la atención —
-              esa animación escala el elemento entero, y sobre una píldora
-              ancha (no el círculo chico de antes) se veía como un blob
-              azul gigante en algún frame de la animación. Se saca: la
-              píldora con ícono + texto ya es bastante más notoria que el
-              círculo pelado original, no hace falta el pulso encima. */}
+          {/* sin animate-ping: sobre una píldora ancha el pulso se ve como un blob gigante */}
           {open ? <X size={20} /> : <Bot size={20} />}
           <span className="text-sm font-bold whitespace-nowrap">{open ? 'Cerrar' : 'Asistente IA'}</span>
         </button>
@@ -438,9 +377,7 @@ export default function AIAssistantWidget({ statuses = [], ejecuciones = [], ite
 
       {open && (
         <>
-          {/* Fondo semitransparente solo en mobile — toque para cerrar,
-              igual que un bottom sheet nativo; en escritorio el panel
-              lateral no bloquea el resto de la pantalla. */}
+          {/* fondo solo en mobile, toque para cerrar como un bottom sheet */}
           <div className="fixed inset-0 z-[59] bg-slate-950/40 md:hidden" onClick={() => setOpen(false)} />
 
           <div

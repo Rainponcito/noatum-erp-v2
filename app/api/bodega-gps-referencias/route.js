@@ -3,10 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// GET: cualquier rol con acceso al Mapa de Bodega puede leer los puntos
-// de referencia (incluye los que todavía no tienen lat/lng — el cliente
-// los usa para saber si ya hay suficientes puntos calibrados para armar
-// la transformación GPS→mapa, ver lib/geo/affineTransform.js).
+// incluye puntos sin lat/lng todavía: el cliente los usa para saber si ya
+// hay suficientes calibrados (ver lib/geo/affineTransform.js)
 export async function GET() {
   const auth = await requireRole(MODULE_ACCESS['mapa-bodega']);
   if (!auth.ok) return auth.response;
@@ -22,14 +20,9 @@ export async function GET() {
   }
 }
 
-// POST: solo Admin agrega un punto de referencia nuevo — la bodega real
-// no es un rectángulo perfecto, así que además de los 4 sembrados por la
-// migración se puede agregar cualquier cantidad de puntos extra en los
-// quiebres/esquinas reales del predio (más puntos bien repartidos =
-// mejor ajuste de la transformación GPS→mapa, ver
-// lib/geo/affineTransform.js). `map_x`/`map_y` los elige el admin
-// tocando el plano; `lat`/`lng` se capturan de una sola vez, parado
-// físicamente en ese mismo punto.
+// solo Admin. Se pueden agregar más puntos que los 4 de la migración inicial,
+// más puntos = mejor ajuste GPS→mapa. map_x/map_y los toca el admin en el plano,
+// lat/lng se capturan parado en el punto real.
 export async function POST(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -62,9 +55,6 @@ export async function POST(req) {
   }
 }
 
-// DELETE: solo Admin — para sacar un punto agregado por error o que
-// quedó con mala precisión y conviene reemplazar por otro en vez de
-// volver a marcarlo en el mismo lugar.
 export async function DELETE(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -82,8 +72,7 @@ export async function DELETE(req) {
   }
 }
 
-// PUT: solo Admin puede recalibrar un punto ya existente — "Volver a
-// marcar" desde el Mapa de Bodega, parado físicamente en el punto real.
+// "Volver a marcar" desde el Mapa de Bodega, parado en el punto real
 export async function PUT(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

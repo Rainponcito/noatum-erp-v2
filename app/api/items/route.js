@@ -8,9 +8,8 @@ import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { nowChile, diasDeFrecuencia } from '@/lib/helpers';
 import { crearConCodigo } from '@/lib/server/nextCode';
 
-// GET exige solo sesión válida (sin restricción de rol) a propósito: el
-// rol preservacion también necesita la lista de materiales para el Centro
-// de Preservación, aunque no tenga acceso al módulo Materiales.
+// sin restricción de rol a propósito: preservacion necesita la lista de materiales
+// aunque no tenga acceso al módulo Materiales
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -18,7 +17,6 @@ export async function GET() {
     const supabase = getSupabaseAdmin();
     const items = await fetchAllRows(() => supabase.from('items').select('*').order('id', { ascending: true }));
 
-    // Normalizar a mayúsculas todos los campos de texto del material
     const upperItems = items.map((it) => ({
       ...it,
       descripcion: it.descripcion ? String(it.descripcion).toUpperCase() : '',
@@ -45,8 +43,7 @@ export async function POST(req) {
     const { mode, existingId, form, photos, fecha, requierePreservacion } = data;
     const supabase = getSupabaseAdmin();
 
-    // Revalidación en servidor de lo que el formulario ya valida en el
-    // cliente — nunca confiar en que la request venga del formulario.
+    // revalida en servidor, nunca confiar en el form del cliente
     const cantidad = Number(form?.cantidad);
     if (!cantidad || isNaN(cantidad) || cantidad <= 0) {
       return NextResponse.json({ error: 'La cantidad debe ser un número mayor que cero' }, { status: 400 });
@@ -78,25 +75,15 @@ export async function POST(req) {
     const { hora } = nowChile();
     const fechaHora = `${fecha} ${hora}`;
 
-    // Regla de negocio (corrección crítica): Item Code y TAG NO son
-    // identificadores únicos en esta bodega — dos materiales físicos
-    // distintos pueden compartir el mismo Item Code o TAG (distinta
-    // descripción, dimensión, modelo, ubicación o fila de origen).
-    // Por eso NUNCA se busca ni se reutiliza un item automáticamente por
-    // coincidencia de itemCode/tag. La única fuente de verdad sobre si
-    // esta recepción es "material nuevo" o "material existente" es la
-    // elección explícita que ya hace el usuario en el formulario
-    // (RecepcionFormModal → mode 'new' | 'existing', con ItemPicker para
-    // buscar y seleccionar el Código Noatum correcto). El backend se
-    // limita a respetar esa elección.
+    // ojo: Item Code y TAG no son únicos acá, dos materiales físicos distintos
+    // pueden compartir uno. nunca se busca/reutiliza un item por itemCode/tag,
+    // el mode 'new'/'existing' que elige el usuario en el form manda
     let itemId;
 
     if (mode === 'existing') {
       if (!existingId) {
         return NextResponse.json({ error: 'Debes seleccionar el material existente (Código Noatum) que estás recibiendo' }, { status: 400 });
       }
-      // El material referenciado tiene que existir de verdad antes de
-      // registrarle un movimiento.
       const { data: existsRow, error: existsErr } = await supabase
         .from('items')
         .select('id')
@@ -108,25 +95,12 @@ export async function POST(req) {
       }
       itemId = existingId;
     } else {
-      // Material nuevo: siempre se crea un registro independiente, aunque
-      // su Item Code o TAG coincida con el de otro material ya existente.
-      //
-      // El código se pide con la MISMA función de Postgres que usa la
-      // recepción múltiple (RPC crear_recepcion) — rellena huecos (reusa
-      // el número libre más bajo, ej. si se borró el NTM-000002 el
-      // próximo vuelve a ser el 2) en vez de un simple incremental; ver
-      // supabase/migrations/2026_numeracion_reutiliza_huecos.sql.
-      //
-      // id es un UUID interno (default gen_random_uuid() en la base). No
-      // se especifica al insertar: se deja que Postgres lo genere y se
-      // recupera con .select().single().
+      // material nuevo siempre crea un registro independiente, aunque itemCode/tag coincida con otro
+      // mismo RPC que la recepción múltiple, rellena huecos en vez de incremental (ver
+      // supabase/migrations/2026_numeracion_reutiliza_huecos.sql). id es UUID, lo genera Postgres
       const toUpper = (str) => (str ? String(str).toUpperCase().trim() : '');
 
-      // Sprint 2B.1: Operación clasifica el material al recibirlo (Sí/No
-      // requiere preservación) en vez de dejarlo "Pendiente" a la espera
-      // de que Preservación lo revise. `requierePreservacion` puede venir
-      // null (formularios/integraciones viejas que no manden el campo),
-      // en cuyo caso se respeta el default 'PENDIENTE' de la tabla.
+      // requierePreservacion puede venir null (integraciones viejas), ahí queda el default 'PENDIENTE'
       const clasificacionInicial = requierePreservacion === true ? 'REQUIERE'
         : requierePreservacion === false ? 'NO_REQUIERE'
         : requierePreservacion === 'CONTROL_INVENTARIO' ? 'CONTROL_INVENTARIO'
@@ -158,10 +132,7 @@ export async function POST(req) {
       );
       itemId = newItem.id;
 
-      // Deja registro de auditoría de la clasificación igual que cuando se
-      // clasifica desde el Centro de Preservación (misma tabla, mismo
-      // formato — ver /api/items/[id]/clasificacion), para que el
-      // historial de este material sea completo desde su primer día.
+      // misma tabla/formato que /api/items/[id]/clasificacion
       if (clasificacionInicial) {
         const { error: histErr } = await supabase.from('clasificacion_preservacion_historial').insert({
           item_id: itemId,
@@ -175,12 +146,8 @@ export async function POST(req) {
         if (histErr) throw new Error(histErr.message);
       }
 
-      // Auto-configure the preservation program if resguardo is defined
       if (form.tipoResguardo) {
-        // form.frecuencia guarda un NOMBRE ('MENSUAL', 'TRIMESTRAL'…), no
-        // un número — parseInt() de eso da NaN y con el || 0 quedaba
-        // siempre en 0 días, o sea "En Plazo" para siempre sin próxima
-        // fecha real.
+        // form.frecuencia es un nombre ('MENSUAL'...), no un número
         const freqDays = diasDeFrecuencia(form.frecuencia);
         let proxima_fecha = null;
         if (freqDays > 0) {
@@ -263,9 +230,7 @@ export async function POST(req) {
   }
 }
 
-// Eliminación masiva: solo administrador (la individual en items/[id]
-// permite también operador — el borrado en lote es más riesgoso y queda
-// reservado a admin, igual que el botón que lo dispara en la UI).
+// solo admin — el individual en items/[id] permite operador también
 export async function DELETE(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -281,7 +246,6 @@ export async function DELETE(req) {
     const errors = [];
 
     for (const id of ids) {
-      // Obtener Código Noatum del material
       const { data: item, error: itemErr } = await supabase
         .from('items')
         .select('codigoNoatum')
@@ -295,14 +259,8 @@ export async function DELETE(req) {
 
       const code = item.codigoNoatum || 'DESCONOCIDO';
 
-      // Único bloqueo real: protocolos_preservacion es ON DELETE RESTRICT
-      // a propósito (registro auditable, ver items/[id]/route.js) — un
-      // movimiento o una preservación en `preservaciones` (ON DELETE
-      // CASCADE) NO son motivo para omitir el borrado, se limpian solos
-      // al eliminar el item de abajo. Antes acá se omitía cualquier
-      // material con al menos 1 movimiento, lo que en la práctica
-      // bloqueaba TODO borrado masivo (todo material recibido tiene como
-      // mínimo su movimiento de Entrada).
+      // único bloqueo real es protocolos_preservacion (RESTRICT). movimientos y
+      // preservaciones se limpian solos en cascada, no son motivo para omitir
       const { count: protoCount, error: protoErr } = await supabase
         .from('protocolos_preservacion')
         .select('*', { count: 'exact', head: true })
@@ -322,9 +280,7 @@ export async function DELETE(req) {
         continue;
       }
 
-      // Mismo orden que el borrado individual (items/[id]/route.js):
-      // primero lo que referencia al item sin ON DELETE CASCADE
-      // (movimientos, ejecuciones), recién al final el item.
+      // mismo orden que items/[id]/route.js
       const { error: movDelErr } = await supabase.from('movimientos').delete().eq('itemId', id);
       const { error: ejeDelErr } = await supabase.from('ejecuciones').delete().eq('itemId', id);
       if (movDelErr || ejeDelErr) {

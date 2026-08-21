@@ -1,22 +1,15 @@
 'use client';
 import React, { createContext, useContext, useState } from 'react';
 
-// Contexto mínimo para que el asistente flotante de IA (montado una sola
-// vez, arriba de todo, en app/page.js) sepa en qué pantalla está el
-// usuario y si hay un Protocolo Digital abierto — sin tener que pasar
-// esos datos por props a través de todo el árbol (AppContent →
-// CentroPreservacionView → ProtocoloDigitalModal). El propio modal se
-// registra/desregistra acá al abrirse/cerrarse (ver
-// ProtocoloDigitalModal.jsx), y el widget solo lee.
+// Le dice al asistente flotante en qué pantalla está el usuario y si hay
+// un Protocolo Digital abierto, sin pasar esos datos por props por todo
+// el árbol. El modal se registra/desregistra acá solo (ProtocoloDigitalModal.jsx).
 const AIAssistantContext = createContext(null);
 
 export function AIAssistantProvider({ view, children }) {
   const [activeProtocolo, setActiveProtocolo] = useState(null);
-  // Abierto/cerrado también vive acá (no como estado local de
-  // AIAssistantWidget) para que BottomNavBar pueda abrir el panel desde
-  // su propio botón, anclado dentro de la barra de navegación — nunca
-  // más un círculo flotando libre sobre el contenido de la lista, que es
-  // lo que causaba la superposición.
+  // Vive acá y no como estado local del widget para que BottomNavBar
+  // también pueda abrir el panel desde su propio botón.
   const [open, setOpen] = useState(false);
   return (
     <AIAssistantContext.Provider value={{ view, activeProtocolo, setActiveProtocolo, open, setOpen }}>
@@ -29,10 +22,8 @@ export function useAIAssistantContext() {
   return useContext(AIAssistantContext) || { view: null, activeProtocolo: null, setActiveProtocolo: () => {}, open: false, setOpen: () => {} };
 }
 
-// Nombres de pantalla amigables para el contexto que se le pasa a la IA
-// en la consulta general — mismas etiquetas que ya usa el Sidebar
-// (components/Sidebar.jsx NAV_ITEMS), para no inventar una segunda
-// nomenclatura de las mismas vistas.
+// Mismas etiquetas que usa el Sidebar (NAV_ITEMS), para no tener dos
+// nomenclaturas distintas de las mismas vistas.
 export const VIEW_LABELS = {
   dashboard: 'Dashboard',
   items: 'Materiales',

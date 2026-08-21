@@ -9,10 +9,8 @@ export async function GET() {
     const { data: rows, error } = await auth.supabase.from('catalogos').select('categoria, codigo, valor');
     if (error) throw error;
 
-    // Se mantiene la forma { categoria: [valor, ...] } para no romper a
-    // los consumidores existentes (dropdowns simples) — el código, si
-    // existe, viaja aparte en `withCodes` para las categorías nuevas que
-    // sí lo necesitan (ej. trabajosRealizados).
+    // se mantiene { categoria: [valor, ...] } para no romper los dropdowns
+    // existentes; el código va aparte en withCodes para quien lo necesite
     const map = {};
     const withCodes = {};
     for (const r of rows) {

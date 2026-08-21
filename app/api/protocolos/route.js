@@ -33,10 +33,7 @@ export async function GET(req) {
   }
 }
 
-// Crea un protocolo en estado BORRADOR para un material, con número
-// autogenerado en la base de datos (seguro ante concurrencia — nunca se
-// calcula en el frontend). Precarga los encabezados desde la ficha del
-// material y la recepción más reciente.
+// crea protocolo BORRADOR, número autogenerado en la DB (no en el front, por la concurrencia)
 export async function POST(req) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;

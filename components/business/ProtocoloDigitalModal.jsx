@@ -35,15 +35,10 @@ const ESTADO_STYLES = {
   REABIERTO: 'bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700',
 };
 
-// ---------------------------------------------------------------------
-// Protocolo Digital de Preservación — libro digital único, persistido en
-// Supabase (tablas protocolos_preservacion / protocolo_instrumentos /
-// protocolo_actividades / protocolo_evidencias / protocolo_aprobaciones /
-// protocolo_historial, ver supabase/migrations/2026_sprint_maestro_*.sql).
-// Ya no usa localStorage como fuente de verdad — el borrador se
-// autoguarda en el servidor, así que se puede continuar desde otro
-// dispositivo con la misma cuenta.
-// ---------------------------------------------------------------------
+// libro digital de preservación, persistido en Supabase (protocolos_preservacion
+// y tablas relacionadas, ver supabase/migrations/2026_sprint_maestro_*.sql).
+// el borrador vive en el servidor, no en localStorage, así que se puede
+// seguir editando desde otro dispositivo con la misma cuenta.
 
 const CATEGORIAS_ALMACENAMIENTO = [
   'Almacenamiento en el exterior',
@@ -53,13 +48,9 @@ const CATEGORIAS_ALMACENAMIENTO = [
   'Almacenamiento con clima controlado',
 ];
 
-// Nomenclatura de trabajos realizados (checkboxes L/G/C/I/M/R del
-// formato físico REG-PRE-001) — mismo listado sembrado en el catálogo
-// maestro (categoria "trabajosRealizados", ver
-// 2026_catalogo_maestro_preservacion.sql). Se deja fijo acá en vez de
-// leerlo del catálogo porque el PDF debe reproducir exactamente esta
-// tabla de 6 filas del documento físico; el catálogo queda como fuente
-// de verdad administrable para el resto del ERP, no para esta grilla.
+// checkboxes L/G/C/I/M/R del formato físico REG-PRE-001. Va fijo acá y no
+// se lee del catálogo maestro porque el PDF tiene que calzar exacto con
+// esta tabla de 6 filas.
 const TRABAJOS_REALIZADOS = [
   { codigo: 'L', label: 'Limpieza' },
   { codigo: 'G', label: 'Giro de Eje' },
@@ -69,13 +60,9 @@ const TRABAJOS_REALIZADOS = [
   { codigo: 'R', label: 'Resguardo / Tapado' },
 ];
 
-// Input compacto para celdas de tabla tipo grilla (Instrumentos) — se
-// usa <input> nativo en vez del TextInput compartido a propósito: acá
-// necesitamos anular por completo el borde/padding/mayúsculas por
-// defecto de TextInput, y mezclar overrides de clases Tailwind con
-// TextInput es frágil (el orden de las utilities en el CSS generado no
-// sigue el orden del className, así que un override puede perder contra
-// la clase base sin previo aviso).
+// input nativo a propósito, no TextInput: hay que pisar borde/padding/
+// mayúsculas por completo y mezclar overrides de Tailwind con TextInput
+// es frágil (el CSS generado no respeta el orden del className).
 function TableCellInput({ error, className = '', ...props }) {
   return (
     <input
@@ -135,10 +122,8 @@ const SECTIONS = [
   { key: 'aprobacion', label: 'Revisión, PDF y correo', icon: BadgeCheck },
 ];
 
-// Fuerza la descarga inmediata del PDF apenas se genera, en vez de dejar
-// que el usuario tenga que ir a buscar el link a la lista de versiones —
-// "Genera PDF → no descarga" era justo la queja original. Un <a download>
-// disparado por script funciona igual que un clic real del usuario.
+// dispara la descarga apenas se genera el PDF, sin que el usuario tenga
+// que ir a buscar el link a la lista de versiones
 function descargarPdf(url, nombreArchivo) {
   if (!url) return false;
   const a = document.createElement('a');
@@ -204,10 +189,8 @@ function EvidenciaUploader({ categoria, actividadId, evidencias, onUpload, onDel
     if (cameraInputRef.current) cameraInputRef.current.value = '';
   }
 
-  // Arrastrar y soltar: dragCounter cuenta enter/leave de los hijos (el
-  // dragleave del contenedor dispara también al pasar sobre un hijo suyo)
-  // para no "apagar" el resaltado hasta que el puntero realmente sale del
-  // uploader completo.
+  // dragCounter para no apagar el resaltado al pasar sobre un hijo (el
+  // dragleave del contenedor también dispara ahí)
   function handleDragEnter(e) {
     e.preventDefault();
     if (disabled) return;
@@ -231,8 +214,7 @@ function EvidenciaUploader({ categoria, actividadId, evidencias, onUpload, onDel
     await processFiles(e.dataTransfer?.files, 'upload');
   }
 
-  // Pegar con Ctrl+V: el botón "Añadir" ya es focuseable de forma nativa,
-  // así que alcanza con un click previo (o tab) para que reciba el evento.
+  // ctrl+V: basta un click previo en el botón para que reciba el evento
   async function handlePaste(e) {
     if (disabled) return;
     const clipboardItems = e.clipboardData?.items;
@@ -297,12 +279,8 @@ function EvidenciaUploader({ categoria, actividadId, evidencias, onUpload, onDel
 
       {preview && (
         <div
-          // Sin backdrop-blur: con el fondo ya al 95% de opacidad casi no
-          // se nota, pero es una de las propiedades CSS más caras de
-          // pintar (ver el mismo criterio en Card.jsx) — a pantalla
-          // completa era la principal causa de que abrir este visor se
-          // sintiera con frames perdidos, sobre todo con el Protocolo
-          // Digital ya abierto detrás.
+          // sin backdrop-blur a propósito: es carísimo a pantalla completa y con el
+          // fondo al 95% de opacidad casi no se nota (mismo criterio en Card.jsx)
           className="fixed inset-0 z-[80] flex flex-col bg-slate-950/95 text-white animate-fade-in"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPreviewIdx(null);
@@ -378,10 +356,9 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
   const autosaveTimer = useRef(null);
 
   const isFinalizado = protocolo && ['FINALIZADO', 'APROBADO'].includes(protocolo.estado);
-  // Soporte tiene acceso absoluto a todo el sistema (ver requireRole.js —
-  // los endpoints de estas acciones lo dejan pasar sin mirar la lista de
-  // roles), pero ninguna de estas listas lo incluye — sin este bypass acá,
-  // los botones se escondían aunque el servidor igual lo permitiera.
+  // soporte pasa todos los checks de rol en el backend (requireRole.js) pero no
+  // está en ninguna de estas listas — sin el bypass acá los botones quedaban
+  // ocultos igual
   const esSoporte = user?.role === ROLES.SOPORTE;
   const puedeEditarNumero = esSoporte || PROTOCOLO_NUMERO_EDIT_ROLES.includes(user?.role);
   const puedeReabrir = esSoporte || PROTOCOLO_REOPEN_ROLES.includes(user?.role);
@@ -389,9 +366,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
   const puedeEliminarPdf = esSoporte || PROTOCOLO_PDF_DELETE_ROLES.includes(user?.role);
   const puedeEliminarCorreo = esSoporte || PROTOCOLO_CORREO_DELETE_ROLES.includes(user?.role);
 
-  // Carga inicial: reutiliza un protocolo BORRADOR/EN_PROCESO ya existente
-  // para este material si lo hay, o crea uno nuevo (con número automático
-  // asignado por la base de datos).
+  // reutiliza un BORRADOR/EN_PROCESO existente para el material, si no crea uno nuevo
   useEffect(() => {
     if (!open || !item?.id) return;
     let cancelled = false;
@@ -429,23 +404,10 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     return () => { cancelled = true; };
   }, [open, item?.id]);
 
-  // Sincronización en tiempo real vía Supabase Realtime (Postgres
-  // Changes, ver lib/hooks/useProtocoloRealtime.js): sin esto, una firma
-  // o evidencia cargada desde otro dispositivo (ej. firmar en PC mientras
-  // alguien mira el mismo protocolo en una tablet) no aparecía hasta
-  // recargar la página entera. Reemplaza el sondeo fijo de 6 segundos que
-  // tenía esto antes — ahora el refetch se dispara solo cuando de verdad
-  // cambió algo en la base (evento realtime), no a ciegas cada N
-  // segundos.
-  //
-  // Se salta por completo mientras `dirty` es true (hay cambios locales
-  // sin guardar todavía, ej. escribiendo en un campo de texto) para nunca
-  // pisar lo que el usuario está tipeando con datos más viejos del
-  // servidor — apenas termina el autoguardado debounced, `dirty` vuelve a
-  // false y el próximo evento sí refresca. Las firmas (SignaturePad) y
-  // evidencias no pasan por `dirty`: se guardan al instante contra su
-  // propio endpoint, así que refrescarlas acá nunca choca con una edición
-  // en curso.
+  // refetch vía Supabase Realtime (lib/hooks/useProtocoloRealtime.js), no polling.
+  // se salta mientras `dirty` es true para no pisar lo que el usuario está
+  // tipeando con datos viejos del servidor — firmas y evidencias no pasan por
+  // dirty porque se guardan al instante contra su propio endpoint
   const refetchProtocolo = useCallback(async () => {
     if (!protocolo?.id || dirty) return;
     try {
@@ -456,8 +418,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
       setEvidencias(detalle.evidencias);
       setAprobaciones(detalle.aprobaciones);
     } catch {
-      // Un fallo puntual no debe interrumpir la sesión — el próximo
-      // evento realtime (o la reconexión automática) vuelve a intentarlo.
+      // fallo puntual, el próximo evento realtime reintenta
     }
   }, [protocolo?.id, dirty]);
 
@@ -467,11 +428,8 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     onChange: refetchProtocolo,
   });
 
-  // Catálogo maestro de instrumentos: se carga una sola vez al abrir el
-  // protocolo para poblar el selector de "Instrumento" — autocompleta y
-  // bloquea marca/modelo/serie/certificado/calibración porque esos datos
-  // pertenecen al instrumento físico, no al protocolo (ver
-  // supabase/migrations/2026_catalogo_maestro_preservacion.sql).
+  // catálogo de instrumentos: autocompleta y bloquea marca/modelo/serie/
+  // certificado/calibración, esos datos son del instrumento físico, no del protocolo
   useEffect(() => {
     if (!open) return;
     instrumentosService.getAll().then(setInstrumentosCatalogo).catch(() => setInstrumentosCatalogo([]));
@@ -502,8 +460,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     }
   }, [protocolo, instrumentos, actividades, aprobaciones, isFinalizado]);
 
-  // Autoguardado: espera 1.2s de inactividad antes de mandar el PATCH,
-  // para no pegarle al servidor en cada tecla.
+  // debounce de 1.2s antes del PATCH, no pegarle al server en cada tecla
   useEffect(() => {
     if (!dirty || !protocolo || isFinalizado) return;
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
@@ -526,10 +483,8 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     setInstrumentos((prev) => prev.map((inst, i) => (i === idx ? { ...inst, [field]: value } : inst)));
   };
 
-  // Seleccionar un instrumento del catálogo maestro copia (snapshot) sus
-  // datos a la fila del protocolo y bloquea esos campos — no se vuelven a
-  // escribir a mano. Elegir "Escribir manualmente" limpia el vínculo y
-  // deja los campos editables de nuevo, sin borrar lo que ya había.
+  // elegir del catálogo copia sus datos y bloquea los campos; "escribir
+  // manualmente" limpia el vínculo sin borrar lo que ya había
   const selectInstrumentoCatalogo = (idx, catalogoId) => {
     setDirty(true);
     if (!catalogoId) {
@@ -565,10 +520,8 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     setAprobaciones((prev) => prev.map((f, i) => (i === idx ? { ...f, [field]: value } : f)));
   };
 
-  // La firma trazada (canvas) se guarda al instante contra su propio
-  // endpoint — no espera al autoguardado debounced de 1.2s como el resto
-  // del formulario, para no perder el trazo si el usuario cierra el modal
-  // justo después de firmar.
+  // la firma se guarda al instante, no espera el debounce de 1.2s — si no,
+  // se pierde el trazo si cierran el modal justo después de firmar
   const [firmandoRol, setFirmandoRol] = useState(null);
   const handleGuardarFirma = async (idx, f, dataUrl) => {
     setFirmandoRol(f.rol);
@@ -612,8 +565,6 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     setEvidencias((prev) => [...prev, { ...nueva, url: nueva.url || data }]);
   };
 
-  // Id de la evidencia pendiente de confirmación de borrado (abre el
-  // diálogo propio) y flag de request en vuelo (spinner + anti doble clic).
   const [evidenciaAEliminar, setEvidenciaAEliminar] = useState(null);
   const [eliminandoEvidencia, setEliminandoEvidencia] = useState(false);
   const handleDeleteEvidencia = (evidenciaId) => setEvidenciaAEliminar(evidenciaId);
@@ -639,10 +590,8 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
   };
 
   const [finalizando, setFinalizando] = useState(false);
-  // Cuando el backend rechaza el cierre por CALIBRACION_VENCIDA y el rol
-  // actual sí puede forzarlo (solo Admin), se guarda acá el mensaje para
-  // mostrar el diálogo de autorización — si el rol no puede forzar, el
-  // error simplemente se muestra como toast y no hay forma de continuar.
+  // guarda el mensaje del backend cuando rechaza por CALIBRACION_VENCIDA y el
+  // rol puede forzar (solo Admin); si no puede forzar, va como toast nomás
   const [calibracionVencidaConfirm, setCalibracionVencidaConfirm] = useState(null);
 
   const finalizarProtocolo = async ({ forzarCalibracionVencida = false } = {}) => {
@@ -654,10 +603,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
       setProtocolo((prev) => ({ ...prev, ...finalizado }));
       setCalibracionVencidaConfirm(null);
       showToast?.('Protocolo finalizado correctamente.');
-      // Flujo automático al finalizar: generar el PDF, descargarlo de
-      // inmediato (la copia en Supabase/R2 ya queda guardada por el
-      // propio endpoint) y recién ahí avisar del éxito completo — sin que
-      // el usuario tenga que ir a buscarlo a la lista de versiones.
+      // al finalizar, genera y descarga el PDF de una, sin pasar por la lista de versiones
       try {
         const pdf = await protocolosService.generarPdf(protocolo.id);
         setPdfs((prev) => [pdf, ...prev]);
@@ -695,8 +641,6 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     }
   };
 
-  // Formulario del modal propio "Editar número de protocolo" (reemplaza a
-  // los window.prompt encadenados): número nuevo + motivo obligatorio.
   const [numeroForm, setNumeroForm] = useState({ numero: '', motivo: '' });
   const [numeroGuardando, setNumeroGuardando] = useState(false);
   const [numeroErrores, setNumeroErrores] = useState({});
@@ -739,9 +683,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     }
   };
 
-  // Id de la versión de PDF pendiente de confirmación de borrado y flag de
-  // request en vuelo. Las versiones `persisted: false` son fallback local
-  // cuando R2 falla, así que se eliminan solo del estado del modal.
+  // ojo: `persisted: false` es fallback local (falló R2), se borra solo del estado
   const [pdfAEliminar, setPdfAEliminar] = useState(null);
   const [eliminandoPdf, setEliminandoPdf] = useState(false);
   const confirmarDeletePdf = async () => {
@@ -762,8 +704,6 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     }
   };
 
-  // Misma lógica para una entrada del historial de envío de correo (solo
-  // Admin — ver puedeEliminarCorreo).
   const [correoHistorialAEliminar, setCorreoHistorialAEliminar] = useState(null);
   const [eliminandoCorreoHistorial, setEliminandoCorreoHistorial] = useState(false);
   const confirmarDeleteCorreoHistorial = async () => {
@@ -808,10 +748,8 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
 
   const progress = useMemo(() => Math.round(((sectionIdx + 1) / SECTIONS.length) * 100), [sectionIdx]);
 
-  // La barra de material (sticky) tiene alto variable — se ajusta según
-  // el ancho de pantalla y si el texto hace wrap a 2 líneas. Medimos su
-  // alto real para que la barra de secciones se pegue justo debajo, sin
-  // superponerse ni dejar un hueco, en vez de asumir un valor fijo.
+  // altura de la barra de material varía (wrap a 2 líneas en pantallas chicas),
+  // se mide en vez de asumir un valor fijo
   useEffect(() => {
     const medir = () => {
       if (infoBarRef.current) setNavTop(infoBarRef.current.offsetHeight);
@@ -821,12 +759,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
     return () => window.removeEventListener('resize', medir);
   }, [protocolo?.numero_protocolo, item, isFinalizado]);
 
-  // Le avisa al asistente flotante de IA (montado una sola vez en
-  // app/page.js) que hay un Protocolo Digital abierto, para que sus
-  // acciones rápidas ("Analizar protocolo actual", etc.) sepan qué id
-  // mandarle al backend — nunca se manda el contenido del protocolo en
-  // sí, solo el id, y el backend lo relee de Supabase (ver
-  // app/api/protocolos/[id]/analizar-ia/route.js).
+  // le pasa el id (no el contenido) al asistente de IA flotante, para sus acciones rápidas
   useEffect(() => {
     if (!open || !protocolo) return;
     setActiveProtocolo({ id: protocolo.id, numero: protocolo.numero_protocolo });
@@ -1060,10 +993,8 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
                   actions={!isFinalizado && <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={addInstrumento}>Agregar instrumento</Button>}
                 >
                 <div className="space-y-4">
-                  {/* Escritorio: grilla densa tipo Excel/Power BI, una fila por instrumento,
-                      edición inline. No reutiliza components/ui/Table (su padding !px-5 !py-4
-                      por celda está pensado para tablas de página completa, no para caber
-                      dentro del ancho de un modal) — acá se prioriza densidad real. */}
+                  {/* no usa components/ui/Table acá, su padding es para tablas de página
+                      completa y esto necesita ir denso dentro del modal */}
                   <div className="hidden lg:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm scrollbar-thin scrollbar-thumb-slate-350 dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]">
                     <table className="w-full min-w-[820px] table-fixed border-collapse text-sm">
                       <thead className="bg-slate-50 dark:bg-slate-900 text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-400">
@@ -1382,9 +1313,7 @@ export default function ProtocoloDigitalModal({ open, onClose, item, user, today
               )}
 
               <div className="sticky bottom-3 z-[9] mt-4 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-[#0b1220]/95">
-                {/* Escritorio: 2 clústeres — navegación a la izquierda, acciones agrupadas
-                    y pegadas a la derecha (estilo barra de herramientas, no 3 zonas
-                    sueltas con espacios que se descuadran según el ancho de ventana). */}
+                {/* nav a la izquierda, acciones agrupadas a la derecha */}
                 <div className="hidden sm:flex sm:items-center sm:justify-between sm:gap-4">
                   <div className="flex items-center gap-3">
                     <Button type="button" variant="ghost" size="sm" icon={ChevronLeft} disabled={sectionIdx === 0} onClick={() => setSectionIdx((i) => Math.max(0, i - 1))}>Anterior</Button>
@@ -1537,8 +1466,6 @@ function SaveStatusIndicator({ status }) {
   return <span className="flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400"><AlertTriangle size={11} /> Error al guardar</span>;
 }
 
-// Mismos 3 estados que el indicador global del Header (Conectado /
-// Reconectando / Sin conexión), pero acotado a este protocolo.
 function RealtimeStatusIndicator({ status }) {
   if (status === 'connected') return <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> En vivo</span>;
   if (status === 'connecting' || status === 'reconnecting') return <span className="flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400"><span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" /> Reconectando</span>;

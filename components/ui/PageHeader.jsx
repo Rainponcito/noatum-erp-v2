@@ -1,11 +1,7 @@
 import React from 'react';
 
-// Por debajo de sm va plano: sin tarjeta, sin borde, sin la barra de
-// gradiente arriba ni el "eyebrow" — esa tarjeta-hero se lee como el
-// header de una landing page de SaaS, no como la pantalla de una lista
-// nativa (Gmail no mete "Bandeja de entrada" dentro de una tarjeta con
-// sombra y una franja de color arriba). De sm en adelante (tablet/desktop)
-// se mantiene la versión con tarjeta de siempre.
+// Debajo de sm va plano (sin tarjeta ni barra de gradiente) — se lee como
+// header nativo, no landing page. Desde sm sigue con la tarjeta de siempre.
 export default function PageHeader({ eyebrow, title, subtitle, actions, children }) {
   return (
     <section

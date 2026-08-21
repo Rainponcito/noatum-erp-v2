@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 
-// Guarda/actualiza la suscripción push del navegador de la sesión
-// actual. Cualquier rol autenticado puede activar los avisos — no está
-// atado a un módulo puntual, así que no se restringe por MODULE_ACCESS.
+// guarda/actualiza la suscripción push del navegador actual. cualquier
+// rol puede activarlo, no está atado a MODULE_ACCESS
 export async function POST(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -33,8 +32,7 @@ export async function POST(req) {
   }
 }
 
-// Borra la suscripción (botón "Desactivar avisos", o el navegador la
-// invalidó y el cliente detecta que ya no hay permiso).
+// botón "Desactivar avisos", o el navegador invalidó el permiso
 export async function DELETE(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

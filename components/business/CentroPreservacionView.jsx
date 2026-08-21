@@ -41,13 +41,8 @@ const TAB_COUNT_TONES = {
   vencidos: 'bg-rose-500/15 text-rose-700 ring-1 ring-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300',
 };
 
-// Centro de Preservación: reemplaza la pestaña simple de Preservación por
-// un módulo con navegación interna propia. Reutiliza al máximo lo que ya
-// existía y funcionaba: PreservacionView entero para "Historial",
-// PreservacionHistorialModal y EjecucionFormModal para ver/registrar
-// evidencias y chequeos, ItemDetailModal para la ficha del material.
-// Todo sigue viviendo en la misma base de datos — este componente solo
-// organiza la navegación y agrega la clasificación de preservación.
+// Módulo con navegación interna propia. Reutiliza PreservacionView, PreservacionHistorialModal,
+// EjecucionFormModal e ItemDetailModal — solo organiza la navegación y agrega la clasificación.
 export default function CentroPreservacionView({
   initialTab,
   summaryOnly = false,
@@ -68,10 +63,8 @@ export default function CentroPreservacionView({
 }) {
   const [activeTab, setActiveTab] = useState(prefillItemId ? 'en-proceso' : (initialTab || 'materiales'));
 
-  // Reemplaza al FAB flotante y le da a Centro de Preservación el mismo
-  // menú de mantener presionado que ya tienen Recepciones/Despachos — acá
-  // vale más como atajo de navegación (no hay un "crear" genérico: todo
-  // protocolo nace de un material puntual) que como acción de creación.
+  // mismo menú de mantener presionado que Recepciones/Despachos, pero acá es atajo de navegación
+  // (no hay "crear" genérico, todo protocolo nace de un material puntual)
   const { setQuickAction, pendingKey, clearPendingQuickAction } = useQuickActionContext();
   useEffect(() => {
     setQuickAction({
@@ -84,9 +77,7 @@ export default function CentroPreservacionView({
     return () => setQuickAction(null);
   }, [setQuickAction]);
 
-  // El "+" de la hoja "Más" (para roles donde esta sección no está en la
-  // fila principal) navega acá y pide esta acción antes de que el
-  // componente exista — se dispara sola apenas monta.
+  // el "+" de la hoja "Más" pide esta acción antes de que el componente exista, se dispara sola al montar
   useEffect(() => {
     if (pendingKey === 'ejecuciones') {
       clearPendingQuickAction();
@@ -183,10 +174,7 @@ export default function CentroPreservacionView({
     vencidos: filteredRows.filter((r) => r.item.clasificacionPreservacion === 'REQUIERE' && r.estado === 'Atrasado'),
   }), [filteredRows, today]);
 
-  // Materiales ya marcados "No requiere preservación" — se ofrecen aparte
-  // en la pestaña Pendientes para poder corregir una clasificación
-  // equivocada de No a Sí (Fase 4), sin mezclarlos con el conteo real de
-  // "pendientes de clasificar" que ya usan el KPI y el badge de la pestaña.
+  // aparte en Pendientes para poder corregir un No→Sí sin mezclarse con el conteo real de "pendientes de clasificar"
   const noRequiereRows = useMemo(
     () => filteredRows.filter((r) => r.item.clasificacionPreservacion === 'NO_REQUIERE'),
     [filteredRows]

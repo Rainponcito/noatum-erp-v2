@@ -28,12 +28,8 @@ function formatFechaHora(iso) {
   }
 }
 
-// Protocolos sin terminar (BORRADOR / EN_PROCESO / REABIERTO), en un solo
-// lugar y cruzando todos los materiales — antes no había forma de saber
-// qué protocolos quedaron a medio hacer sin recorrer material por
-// material. "Continuar" reabre el mismo protocolo (ProtocoloDigitalModal
-// ya retoma el BORRADOR/EN_PROCESO/REABIERTO existente del material en
-// vez de crear uno nuevo).
+// Protocolos sin terminar (BORRADOR / EN_PROCESO / REABIERTO) de todos los materiales, en un solo listado.
+// "Continuar" reabre el protocolo existente — ProtocoloDigitalModal retoma el estado, no crea uno nuevo.
 export default function CentroPreservacionBorradores({ items = [], onIniciarProtocolo, showToast, onCountsChange }) {
   const [protocolos, setProtocolos] = useState(null);
   const [query, setQuery] = useState('');

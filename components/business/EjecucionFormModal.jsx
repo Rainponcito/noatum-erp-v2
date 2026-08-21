@@ -14,14 +14,9 @@ import { focusFirstError } from '@/lib/formFocus';
 
 export default function EjecucionFormModal({ open, onClose, onSave, items = [], catalogos, prefillItemId, today, validaciones = [] }) {
   const blank = { itemId: '', fecha: today, actividades: [], turno: '', estadoCheck: 'OK', observaciones: '' };
-  // Inicializador perezoso: como este modal se monta recién cuando ya está
-  // "open" con su prefillItemId puesto (PreservacionView solo lo renderiza
-  // dentro de `formOpen && selectedItemId && (...)`), la guarda de más
-  // abajo que detecta "cambió open/prefillItemId respecto al render
-  // anterior" nunca se dispara en el primer render — prevOpen/prevPrefillItemId
-  // arrancan con el mismo valor que open/prefillItemId. Sin este
-  // inicializador, el material preseleccionado (desde "Registrar" en la
-  // tabla o desde el acceso rápido del Dashboard) se perdía siempre.
+  // ojo: el modal se monta ya "open" con prefillItemId puesto, así que la guarda de abajo
+  // (compara con prevOpen/prevPrefillItemId) nunca dispara en el primer render. Sin este
+  // useState perezoso el material preseleccionado se perdía siempre.
   const [form, setForm] = useState(() => ({ ...blank, itemId: prefillItemId || '' }));
   const [photos, setPhotos] = useState([]);
   const [errors, setErrors] = useState({});
@@ -47,12 +42,7 @@ export default function EjecucionFormModal({ open, onClose, onSave, items = [], 
     }
   }
 
-  // `itemId` es un UUID interno (o un id temporal offline), nunca texto
-  // libre — mayusculizarlo (como hacía antes esta función para TODO
-  // string) le cambiaba el valor apenas el usuario elegía un material en
-  // el ItemPicker, y el siguiente `items.find(it => it.id === value)`
-  // dejaba de encontrarlo: la selección "desaparecía" de la vista aunque
-  // `form.itemId` internamente siguiera apuntando a otro valor corrupto.
+  // itemId es UUID (o id temporal offline), no mayusculizar o se rompe el find en el ItemPicker
   const set = (k) => (v) => {
     const finalVal = (typeof v === 'string' && k !== 'itemId') ? v.toUpperCase() : v;
     setForm((f) => ({ ...f, [k]: finalVal }));

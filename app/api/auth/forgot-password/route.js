@@ -4,8 +4,7 @@ import { getSupabaseAdmin } from '@/lib/supabase/server';
 import { serverError } from '@/lib/apiError';
 import { checkRateLimit, registerFailedAttempt } from '@/lib/auth/loginRateLimit';
 
-// Mensaje único de éxito, exista o no el usuario — evita que alguien pueda
-// enumerar qué usuarios/correos son válidos probando este endpoint.
+// mismo mensaje exista o no el usuario, para no dejar enumerar cuentas
 const MENSAJE_GENERICO = 'Si el usuario existe, se enviaron instrucciones para restablecer la contraseña.';
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hora
 
@@ -17,12 +16,10 @@ export async function POST(req) {
     }
     const cleanIdentifier = String(identifier).trim().toLowerCase();
 
-    // Mismo freno best-effort que el login, para no permitir disparar
-    // correos de recuperación en bucle contra la misma cuenta.
+    // mismo rate limit que el login, para no spamear correos de recuperación
     const rl = await checkRateLimit(`forgot:${cleanIdentifier}`);
     if (rl.blocked) {
-      // Igual devolvemos el mensaje genérico: ni siquiera el rate limit
-      // debe filtrar si la cuenta existe.
+      // ojo: sigue devolviendo el mensaje genérico, ni el rate limit filtra info
       return NextResponse.json({ success: true, message: MENSAJE_GENERICO });
     }
     await registerFailedAttempt(`forgot:${cleanIdentifier}`);
@@ -40,11 +37,8 @@ export async function POST(req) {
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expiresAt = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
 
-      // Si las columnas de reseteo todavía no existen (migración
-      // 2026_reset_password_tokens.sql pendiente de aplicar), esta
-      // actualización falla — se registra en el servidor y se sigue de
-      // largo sin filtrar el detalle al cliente, que siempre recibe el
-      // mismo mensaje genérico.
+      // falla si falta la migración 2026_reset_password_tokens.sql; se loguea
+      // acá y el cliente sigue viendo el mensaje genérico igual
       const { error: updateErr } = await supabase
         .from('usuarios')
         .update({ reset_token_hash: tokenHash, reset_token_expires: expiresAt })
@@ -56,14 +50,10 @@ export async function POST(req) {
         try {
           const { isEmailConfigured, enviarCorreoRecuperacion } = await import('@/lib/email/mailer');
           if (isEmailConfigured()) {
-            // Nunca se arma con el origin de la request: si alguien entra
-            // por el dominio *.vercel.app en vez del dominio real (ambos
-            // sirven la misma app), el link de reseteo terminaba apuntando
-            // ahí. APP_URL es el dominio canónico fijo, configurado una
-            // sola vez en las variables de entorno de Vercel.
+            // no usar req.url para el origin: entrando por *.vercel.app el link
+            // de reseteo terminaba apuntando ahí en vez del dominio real
             const origin = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin).replace(/\/$/, '');
-            // TEMP DEBUG: confirmar qué valor está resolviendo el
-            // servidor en vivo — se saca apenas se confirme.
+            // TODO sacar este log
             console.log('[forgot-password][debug] APP_URL=%s NEXT_PUBLIC_APP_URL=%s req.origin=%s -> origin elegido=%s',
               process.env.APP_URL, process.env.NEXT_PUBLIC_APP_URL, new URL(req.url).origin, origin);
             const resetUrl = `${origin}/reset-password?token=${rawToken}`;
@@ -77,7 +67,6 @@ export async function POST(req) {
       }
     }
 
-    // Siempre el mismo mensaje y el mismo status, exista o no el usuario.
     return NextResponse.json({ success: true, message: MENSAJE_GENERICO });
   } catch (err) {
     return serverError(err, 'No se pudo procesar la solicitud. Intenta nuevamente.');

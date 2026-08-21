@@ -113,7 +113,6 @@ function MovimientosView({
     return movimientos.filter((m) => {
       if (filterTipo !== 'Todos' && m.tipo !== filterTipo) return false;
 
-      // Apply column-specific checklist filters
       for (const [key, selectedList] of Object.entries(columnFilters)) {
         if (!selectedList || selectedList.length === 0) continue;
         let cellVal = '';
@@ -135,10 +134,7 @@ function MovimientosView({
 
       if (!q) return true;
       const it = itemsById[m.itemId];
-      // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios —
-      // "ntm000123" o "ntm 000123" encuentran "NTM-000123" igual, y ahora
-      // también busca por guía (antes no se podía encontrar un movimiento
-      // por su guía acá, solo por descripción/código/detalle/usuario).
+      // fuzzyIncludes ignora tildes, mayúsculas, guiones y espacios ("ntm 000123" = "NTM-000123")
       return (
         fuzzyIncludes(it?.descripcion, q) ||
         fuzzyIncludes(displayNoatumCode(it), q) ||
@@ -151,7 +147,6 @@ function MovimientosView({
     });
   }, [movimientos, query, filterTipo, itemsById, columnFilters, stockTransitions]);
 
-  // Ordenación interactiva de movimientos
   const ordenados = useMemo(() => {
     let list = [...filtered];
     if (!sortKey) return list;

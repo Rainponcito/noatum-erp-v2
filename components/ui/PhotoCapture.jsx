@@ -36,10 +36,8 @@ export default function PhotoCapture({ photos = [], onChange, maxPhotos = 15 }) 
   const [viewerIndex, setViewerIndex] = useState(null);
 
   async function handleFiles(e) {
-    // Sacar el foco del input apenas se cierra la cámara/galería — si se
-    // queda enfocado, el navegador (sobre todo en celular) desplaza la
-    // pantalla entera para "mostrarlo", aunque esté oculto — se ve como
-    // un salto brusco hacia abajo al volver de sacar/elegir la foto.
+    // blur apenas cierra: si el input queda enfocado, el navegador (sobre
+    // todo en celular) hace scroll hacia él aunque esté oculto.
     e.target.blur();
     const files = Array.from(e.target.files || []);
     const input = e.target;
@@ -47,7 +45,6 @@ export default function PhotoCapture({ photos = [], onChange, maxPhotos = 15 }) 
     try {
       const room = Math.max(0, maxPhotos - photos.length);
       const toProcess = files.slice(0, room);
-      // Compresión en paralelo
       const compressed = await Promise.all(toProcess.map((f) => compressImage(f)));
       onChange([...photos, ...compressed]);
     } catch (err) {

@@ -7,13 +7,8 @@ import { nowChile } from '@/lib/helpers';
 
 const DIAS_DEFAULT = 14;
 
-// Lista cruda (no agregada) de los 3 tipos de registro del avance por
-// turno que hoy NO tienen ninguna forma de corregirse en otro lado
-// (reubicaciones, chequeos de guías, carga/descarga de camión) — para el
-// panel de Historial de Actividad (solo Admin/Soporte). Recepciones y
-// despachos ya se editan/borran desde Historial (movimientos); los
-// protocolos finalizados no se borran del registro de auditoría, se
-// corrigen reabriendo el protocolo.
+// Solo Admin/Soporte. Trae los 3 tipos de registro que no se pueden
+// corregir desde ningún otro lado (reubicaciones, chequeos, carga/descarga).
 export async function GET(req) {
   const auth = await requireRole(MODULE_ACCESS['historial-actividad']);
   if (!auth.ok) return auth.response;

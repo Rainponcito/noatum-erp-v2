@@ -31,9 +31,7 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
   const [editCantidadTipo, setEditCantidadTipo] = useState(null); // 'Entrada' | 'Salida' | null
   const puedeEditarMovimientos = !!onEditMovimiento && canAccessModule(user?.role, 'movimientos');
 
-  // El historial de clasificación (Sí/No requiere preservación) se carga
-  // solo al abrir el modal para este material puntual — no se precarga
-  // para toda la lista, igual criterio de performance que las evidencias.
+  // se carga solo al abrir el modal, no se precarga para toda la lista (igual criterio que evidencias)
   useEffect(() => {
     if (!open || !item?.id) {
       setClasifHistorial([]);
@@ -50,7 +48,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
     if (!open || !item) return [];
     const list = [];
 
-    // Add movements
     for (const m of movs) {
       list.push({
         timestamp: m.fechaHora || `${m.fecha} 00:00:00`,
@@ -64,7 +61,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
       });
     }
 
-    // Add executions
     for (const e of execs) {
       list.push({
         timestamp: `${e.fecha} 12:00:00`,
@@ -75,7 +71,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
       });
     }
 
-    // Add classification decisions (Sí/No requiere preservación)
     for (const c of clasifHistorial) {
       list.push({
         timestamp: c.hora ? `${c.fecha} ${c.hora}` : `${c.fecha} 00:00:00`,
@@ -87,7 +82,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
       });
     }
 
-    // Sort in reverse chronological order (newest first)
     return list.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   }, [open, item, movs, execs, clasifHistorial]);
 
@@ -97,7 +91,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
     <>
     <Modal open={open} onClose={onClose} wide title={item.descripcion} subtitle={`Código Noatum: ${displayNoatumCode(item)}`}>
       <div className="space-y-4 font-sans">
-        {/* Status badges row */}
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-slate-800/60 pb-3">
           <Badge status={status.estado} />
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${STOCK_STYLES[estadoStock].bg} ${STOCK_STYLES[estadoStock].text} ${STOCK_STYLES[estadoStock].border}`}>
@@ -120,7 +113,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
           )}
         </div>
 
-        {/* Tab switcher */}
         <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-855 border border-slate-200 dark:border-slate-800/80 p-0.5 shrink-0 shadow-sm w-full sm:w-auto">
           <button 
             type="button" 
@@ -148,7 +140,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
 
         {activeTab === 'info' && (
           <div className="tab-transition-panel space-y-5">
-            {/* Info Grid */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-150 dark:border-slate-800/80">
                 <div className="mb-1 flex items-center justify-between gap-1">
@@ -212,7 +203,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
               </div>
             </div>
 
-            {/* Custom classification codes */}
             <div className="grid grid-cols-2 gap-4 border-t border-slate-100 dark:border-slate-800/60 pt-4">
               <div>
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-550 mb-0.5">Item Code</p>
@@ -224,7 +214,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
               </div>
             </div>
 
-            {/* ID Interno (UUID) for Admin only */}
             {hasAdminAccess(user?.role) && (
               <div className="border-t border-slate-100 dark:border-slate-800/60 pt-4">
                 <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-slate-550 mb-0.5">ID interno (UUID)</p>
@@ -232,7 +221,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
               </div>
             )}
 
-            {/* Preservation Protocol details */}
             {item.tipoResguardo && (
               <div className="rounded-xl bg-blue-500/5 border border-blue-500/10 p-4 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-450">Protocolo de Preservación</h4>
@@ -257,7 +245,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
               </div>
             )}
 
-            {/* Observaciones */}
             {item.observaciones && (
               <div className="flex gap-2.5 rounded-xl border border-amber-250 dark:border-amber-900/30 bg-amber-50 dark:bg-amber-955/10 p-3.5 text-xs text-amber-850 dark:text-amber-400">
                 <Info size={14} className="mt-0.5 shrink-0 text-amber-500" />
@@ -265,7 +252,6 @@ export default function ItemDetailModal({ open, onClose, item, status, stockInfo
               </div>
             )}
 
-            {/* Photos section */}
             <div className="border-t border-slate-100 dark:border-slate-800/60 pt-4">
               <h4 className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-550 dark:text-slate-400 select-none">
                 <Camera size={13} /> Evidencia de recepción

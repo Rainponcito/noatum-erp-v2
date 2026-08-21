@@ -9,10 +9,8 @@ import KpiCard from '@/components/dashboard/KpiCard';
 import { CartesianGridThemed } from '@/components/dashboard/DashboardCharts';
 import { actividadService } from '@/lib/services/actividadService';
 
-// Turno A/B acá es el grupo de WhatsApp de origen ("Recepción Turno A" /
-// "Recepción Turno B"), NO la rotación 8x6 que usa Avance por Turno (ver
-// ANCLA_TURNO_A en app/api/actividad/ranking/route.js) — mismos colores
-// que esa vista solo para no introducir un tercer lenguaje visual.
+// ojo: Turno A/B acá es el grupo de WhatsApp de origen, NO la rotación 8x6 de Avance por Turno
+// (ANCLA_TURNO_A en app/api/actividad/ranking/route.js). Mismos colores solo para no meter un tercer lenguaje visual.
 const TURNOS = {
   A: { label: 'Turno A', color: '#f59e0b', bg: 'bg-amber-500/10', text: 'text-amber-500', border: 'border-amber-500/20' },
   B: { label: 'Turno B', color: '#6366f1', bg: 'bg-indigo-500/10', text: 'text-indigo-500', border: 'border-indigo-500/20' },
@@ -47,9 +45,7 @@ const TurnoBadge = ({ turno }) => {
   );
 };
 
-// Un mes del acordeón — abierto vía CSS grid 0fr→1fr (animatable sin
-// conocer el alto del contenido de antemano) en vez de max-height fijo o
-// desmontar/montar la tabla, que se veía brusco al tener listas largas.
+// grid 0fr→1fr para animar sin saber el alto de antemano; max-height fijo o montar/desmontar se veía brusco con listas largas
 function MesAcordeon({ grupo, abierto, onToggle }) {
   const totalA = grupo.registros.filter((r) => r.turno === 'A').length;
   const totalB = grupo.registros.filter((r) => r.turno === 'B').length;
@@ -113,11 +109,8 @@ function MesAcordeon({ grupo, abierto, onToggle }) {
   );
 }
 
-// Camiones recepcionados por turno (marzo en adelante) — dato fijo
-// importado una sola vez desde los grupos de WhatsApp de recepción (ver
-// supabase/migrations/2026_camiones_recepcion_historico.sql), mismo
-// criterio que el histórico mensual de Avance por Turno: nunca se
-// recalcula solo, no vive de movimientos en vivo.
+// Datos importados una sola vez desde los grupos de WhatsApp (supabase/migrations/2026_camiones_recepcion_historico.sql).
+// No vive de movimientos en vivo, no se recalcula solo.
 export default function CamionesTurnoView({ showToast }) {
   const [camiones, setCamiones] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -143,12 +136,8 @@ export default function CamionesTurnoView({ showToast }) {
     })();
   }, []);
 
-  // Exportar Excel: el archivo lo arma el servidor con TODOS los
-  // registros (sin aplicar búsqueda/filtro de turno de la pantalla —
-  // mismo criterio que "Desde marzo" en Avance por Turno, un reporte
-  // completo para archivar, no un recorte de lo que se está mirando en
-  // ese momento). Se pide como blob (no navegando directo a la URL) para
-  // poder mostrar un error real si el servidor responde 404/500.
+  // El excel trae TODOS los registros, ignora el filtro/búsqueda de la pantalla (es para archivar).
+  // Se pide como blob y no navegando a la URL directo, para poder mostrar el error si el server responde 404/500.
   const exportarExcel = async () => {
     if (exportando) return;
     setExportando(true);
@@ -203,8 +192,7 @@ export default function CamionesTurnoView({ showToast }) {
       .map((g) => ({ ...g, registros: [...g.registros].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.patente.localeCompare(b.patente)) }));
   }, [filtrados]);
 
-  // Al cargar, el mes más reciente arranca abierto (el resto colapsado)
-  // — evita una lista enorme de entrada sin dejar la sección vacía.
+  // el mes más reciente arranca abierto, el resto colapsado
   useEffect(() => {
     if (abrioInicialRef.current || !camiones) return;
     abrioInicialRef.current = true;

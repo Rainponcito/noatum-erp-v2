@@ -4,10 +4,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Loader2, LogIn } from 'lucide-react';
 import AvatarImg from '@/components/ui/AvatarImg';
 
-// Lista de cuentas usadas recientemente en este dispositivo, para
-// mostrar inline dentro del mismo menú desplegable de usuario (Sidebar
-// en PC, Header en mobile) — sin navegar a otra pantalla. Reutiliza los
-// mismos endpoints que la sección "Cambiar de usuario" de Perfil.
+// Cuentas recientes de este dispositivo, inline en el menú de usuario
+// (Sidebar/Header) — mismos endpoints que "Cambiar de usuario" en Perfil.
 export default function UserSwitcherList({ onSwitched, onLogout }) {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,8 +19,7 @@ export default function UserSwitcherList({ onSwitched, onLogout }) {
         const data = await res.json();
         if (!cancelled && res.ok) setAccounts(data.accounts || []);
       } catch {
-        // Sin conexión: simplemente no se muestra nada, no es un error
-        // que deba interrumpir el resto del menú.
+        // sin conexión: no se muestra nada, no interrumpe el resto del menú
       } finally {
         if (!cancelled) setLoading(false);
       }

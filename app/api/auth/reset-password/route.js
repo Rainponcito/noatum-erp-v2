@@ -22,9 +22,7 @@ export async function POST(req) {
       .select('username, reset_token_hash, reset_token_expires')
       .eq('reset_token_hash', tokenHash);
     if (error) {
-      // Si la columna todavía no existe (migración pendiente), Supabase
-      // devuelve un error de columna desconocida — se trata igual que
-      // "enlace inválido", nunca se expone el detalle técnico.
+      // columna sin migrar -> error de Supabase, se trata como "enlace inválido"
       console.error('Error al validar el token de reseteo (¿falta la migración de reset_token?):', error);
       return NextResponse.json({ error: 'El enlace no es válido o ya expiró.' }, { status: 400 });
     }
@@ -41,17 +39,12 @@ export async function POST(req) {
         password: hashPassword(newPassword),
         reset_token_hash: null,
         reset_token_expires: null,
-        // Contraseña nueva -> hay que volver a pedir el código de
-        // verificación una vez, como si fuera la primera vez que entra.
-        otp_verificado: false,
+        otp_verificado: false, // vuelve a pedir el código en el próximo login
       })
       .eq('username', user.username);
     if (updateErr) throw updateErr;
 
-    // Misma razón que el cambio de contraseña desde Administración: una
-    // sesión abierta en otro dispositivo con la contraseña vieja no debe
-    // seguir funcionando — más todavía acá, donde restablecer por este
-    // camino puede ser justo porque la cuenta se compartió/perdió.
+    // cierra sesiones abiertas en otros dispositivos, la contraseña vieja ya no sirve
     const { error: revokeError } = await supabase
       .from('sesiones_activas')
       .update({ revoked_at: new Date().toISOString() })

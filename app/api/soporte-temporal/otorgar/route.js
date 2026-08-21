@@ -8,10 +8,8 @@ import { notifyGranteeOfGrant } from '@/lib/server/soporteTemporal';
 
 const MAX_MINUTOS = 24 * 60; // tope de 24h — evita un "para siempre" por error de tipeo
 
-// Otorga (o aprueba una solicitud pendiente) acceso temporal de Soporte.
-// Restringido a `baseRole === SOPORTE` — nunca al rol efectivo, para que
-// un acceso temporal no pueda usarse para prestarle acceso a un tercero
-// ni para auto-renovarse.
+// otorga o aprueba una solicitud de acceso temporal. usa baseRole, no el
+// rol efectivo — así un acceso temporal no puede prestarse ni auto-renovarse
 export async function POST(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -43,12 +41,8 @@ export async function POST(req) {
     const { fecha, hora } = nowChile();
     const expiraEn = new Date(Date.now() + mins * 60_000).toISOString();
 
-    // Si hay una solicitud pendiente, se resuelve ESA fila (queda el
-    // rastro de que fue a pedido). Si Soporte lo otorga sin que nadie lo
-    // pidiera, o ya tenía un acceso activo (se está extendiendo/acortando
-    // el tiempo), se actualiza esa fila en vez de crear una duplicada —
-    // el índice único de la tabla no permite dos ACTIVO para la misma
-    // persona.
+    // si hay solicitud pendiente se resuelve esa fila; si no, actualiza la
+    // existente en vez de duplicar (índice único: solo un ACTIVO por persona)
     const { data: existente } = await supabase
       .from('soporte_temporal')
       .select('id, estado')

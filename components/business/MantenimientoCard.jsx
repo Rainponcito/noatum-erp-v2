@@ -3,10 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { Wrench, Loader2 } from 'lucide-react';
 
-// Panel de Soporte para prender/apagar el modo mantenimiento (Perfil →
-// Mi cuenta). Mientras está prendido, nadie que no sea Soporte puede usar
-// el sistema — ver requireRole(), el login y MantenimientoScreen. El
-// mensaje es opcional y se muestra tal cual en la pantalla de bloqueo.
+// Enciende/apaga el modo mantenimiento. Con esto prendido solo Soporte puede
+// entrar (ver requireRole, login, MantenimientoScreen). El mensaje es opcional.
 export default function MantenimientoCard({ showToast }) {
   const [estado, setEstado] = useState(null);
   const [mensaje, setMensaje] = useState('');

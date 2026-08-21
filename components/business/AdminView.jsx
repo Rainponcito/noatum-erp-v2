@@ -35,9 +35,7 @@ const ROLE_BADGE_STYLES = {
   operador_grua: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
 };
 
-// Icono + color por rol, usado en las tarjetas de resumen de la pestaña
-// Usuarios (mismo criterio de color que ROLE_BADGE_STYLES, un nivel más
-// arriba en intensidad porque acá van sobre fondo blanco/oscuro plano).
+// icono + color por rol para las tarjetas de resumen de Usuarios
 const ROLE_STAT_STYLES = {
   admin: { icon: ShieldAlert, ring: 'bg-red-500/10 text-red-500' },
   operador: { icon: UserCog, ring: 'bg-blue-500/10 text-blue-500' },
@@ -45,10 +43,7 @@ const ROLE_STAT_STYLES = {
   operador_grua: { icon: Truck, ring: 'bg-amber-500/10 text-amber-600' },
 };
 
-// Color de avatar determinístico por username: como acá se muestran OTRAS
-// cuentas (no la propia), no existe una preferencia de color guardada
-// para ellas — este hash da variedad visual estable sin depender de nada
-// que solo viva en el localStorage de cada usuario.
+// hash simple para darle color estable a avatares de otras cuentas (no hay preferencia guardada)
 const AVATAR_HUES = [
   { bg: 'bg-blue-100 dark:bg-blue-900/50', text: 'text-blue-700 dark:text-blue-300' },
   { bg: 'bg-emerald-100 dark:bg-emerald-900/50', text: 'text-emerald-700 dark:text-emerald-300' },
@@ -159,11 +154,7 @@ function AdminView({
     password: '',
     email: ''
   });
-  // Foto de perfil que Soporte le pone a OTRA persona desde acá — mismo
-  // patrón que el propio perfil (PerfilView.jsx: base64 directo en
-  // `usuarios.avatar`, sin subirla a ningún storage aparte). `null` =
-  // "sin cambios" (se manda tal cual estaba); `''` = "se pidió sacar la
-  // foto"; cualquier otra cosa = la foto nueva en base64.
+  // base64 directo en usuarios.avatar, igual que PerfilView. null = sin cambios, '' = sacar foto
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [avatarBase64, setAvatarBase64] = useState(null);
   const [avatarError, setAvatarError] = useState('');
@@ -219,14 +210,7 @@ function AdminView({
     exportToExcel(data, 'noatum_usuarios_export.xls', headers);
   };
 
-  // "Sesiones": historial global de accesos, quién entró, desde qué IP y
-  // con qué dispositivo — TODAS las cuentas, no una sola (ver
-  // /api/auth/accesos). Se abre desde el botón de cualquier fila de
-  // Usuarios (mismo gesto de siempre — "Ver sesiones activas"), pero ya
-  // no filtra a esa persona: es un único listado global, mismo modal
-  // para cualquier fila que lo dispare. No se auto-refresca solo: se
-  // recarga al abrir el modal o con el botón manual, mismo criterio que
-  // el resto de Administración.
+  // historial global de accesos (todas las cuentas), no auto-refresca solo
   const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
   const [accesos, setAccesos] = useState([]);
   const [accesosLoading, setAccesosLoading] = useState(false);
@@ -254,11 +238,7 @@ function AdminView({
     fetchAccesos();
   };
 
-  // Cierra UNA fila puntual (puede ser de cualquier cuenta, no solo la
-  // que abrió el modal) — el endpoint ya recibe el username de la fila
-  // en la URL, no de quién está mirando. No se saca de la lista: se dan
-  // vuelta el badge a "Cerrada", porque esto es un registro histórico,
-  // no solo "sesiones activas ahora".
+  // no la saca de la lista, solo cambia el badge a "Cerrada" — es registro histórico
   const handleRevokeAccesoSession = async (row) => {
     setRevokingSessionId(row.id);
     try {
@@ -313,15 +293,8 @@ function AdminView({
     }
   }, [activeTab]);
 
-  // La lista de Usuarios no está enganchada a Realtime a propósito — esa
-  // tabla tiene la contraseña (hasheada) de cada persona, y Postgres
-  // Changes manda la fila COMPLETA a cualquiera que pase la política RLS,
-  // sin forma de excluir una columna puntual. Habilitarlo mandaría esos
-  // hashes al navegador de cualquier admin/soporte conectado, sin
-  // necesidad real. En vez de eso, un poll liviano cada 5s mientras esta
-  // pestaña está abierta: si Soporte borra un usuario o le cambia el rol
-  // desde otro dispositivo, se refleja acá en segundos sin exponer nada
-  // por Realtime ni depender de cambiar de pestaña y volver.
+  // ojo: nada de Realtime acá, Postgres Changes manda la fila completa (con el hash
+  // de contraseña) a cualquiera con RLS ok. Poll cada 5s en vez de eso.
   useEffect(() => {
     if (activeTab !== 'usuarios') return;
     const interval = setInterval(fetchUsers, 5_000);
@@ -376,10 +349,7 @@ function AdminView({
   const validateUserForm = (isEdit) => {
     const e = {};
     if (!userForm.username.trim()) e.username = 'El nombre de usuario es obligatorio';
-    // Error recurrente: cargar el correo completo como username (ej.
-    // "j.perez@gmail.com" en vez de "j.perez") — se corta acá antes de
-    // crear la cuenta, no después, porque una vez creada el username ya
-    // no se puede editar (ver `disabled={!!editingUser}` en el campo).
+    // gente carga el correo como username por error, y después el username ya no se puede editar
     else if (userForm.username.includes('@')) e.username = 'No uses tu correo como nombre de usuario — usa algo corto, ej: j.perez (el correo va en el campo de abajo)';
     if (!userForm.name.trim()) e.name = 'El nombre completo es obligatorio';
     if (!isEdit && !userForm.password) e.password = 'La contraseña es obligatoria';
@@ -409,22 +379,15 @@ function AdminView({
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          // Al editar, `username` sigue siendo la cuenta ORIGINAL (para
-          // que el servidor sepa cuál fila buscar) y el valor nuevo que
-          // se haya escrito en el campo va aparte, en `newUsername` — así
-          // se puede corregir un username mal cargado (ej. alguien puso
-          // su correo completo por error) sin perder de vista cuál
-          // cuenta se está editando.
+          // username = cuenta original (para que el server sepa qué fila buscar), el
+          // valor nuevo va en newUsername
           username: isEdit ? editingUser.username : userForm.username,
           newUsername: isEdit ? userForm.username : undefined,
           name: userForm.name,
-          // Editando una cuenta Soporte: no se manda `role` (ver el bloque
-          // bloqueado arriba) para no pisarlo con lo que haya quedado en
-          // userForm.role.
+          // cuenta Soporte: no mandar role, no pisar con lo que quedó en userForm.role
           role: editingUser?.role === ROLES.SOPORTE ? undefined : userForm.role,
           password: userForm.password || undefined,
           email: userForm.email.trim() || undefined,
-          // null = sin cambios (no se manda); string vacío = sacar la foto.
           avatar: avatarBase64 !== null ? avatarBase64 : undefined
         })
       });
@@ -619,7 +582,6 @@ function AdminView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return statuses.filter((s) => {
-      // Apply column-specific checklist filters
       for (const [key, selectedList] of Object.entries(columnFilters)) {
         if (!selectedList || selectedList.length === 0) continue;
         let cellVal = '';
@@ -703,9 +665,7 @@ function AdminView({
 
   return (
     <div className="space-y-6 font-sans animate-fade-in">
-      {/* Título grande + ícono en placa redondeada con tinte de color, en
-          vez de un ícono suelto al lado del texto — mismo lenguaje visual
-          que un "large title" de iOS o la cabecera de Google Fotos. */}
+      {/* header con ícono en placa, estilo "large title" */}
       <div data-tour="soporte-header" className="flex items-center gap-3.5">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400/20 to-amber-500/10 ring-1 ring-inset ring-amber-500/20 dark:from-amber-400/15 dark:to-amber-500/5">
           <KeyRound size={22} className="text-amber-600 dark:text-amber-400" strokeWidth={2.2} />
@@ -716,10 +676,7 @@ function AdminView({
         </div>
       </div>
 
-      {/* Selector segmentado tipo iOS: una sola fila que desliza en vez
-          de envolverse en varias filas (antes tapaba media pantalla en
-          celular), con la pastilla activa animada de una pestaña a otra
-          en vez de aparecer de golpe. */}
+      {/* tabs en una sola fila con scroll, pastilla animada */}
       <div className="flex w-full gap-0.5 overflow-x-auto rounded-2xl bg-slate-100/80 p-1 shadow-inner dark:bg-slate-900/60 scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent dark:scrollbar-thumb-slate-700 [scrollbar-gutter:stable]">
         {[
           { key: 'materiales', label: 'Materiales', icon: Boxes, count: statuses.length },
@@ -727,8 +684,7 @@ function AdminView({
           { key: 'catalogos', label: 'Catálogos', icon: FolderKanban },
           { key: 'usuarios', label: 'Usuarios', icon: Users, count: usersList.length },
           { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-          // Solo baseRole (rol real) — un acceso temporal no debe poder
-          // administrar otros accesos temporales, ver SoporteTemporalPanel.jsx.
+          // baseRole (rol real): un acceso temporal no administra otros accesos temporales
           ...(user?.baseRole === ROLES.SOPORTE ? [{ key: 'soporte-temporal', label: 'Acceso temporal', icon: ShieldAlert }] : []),
         ].map((tab) => {
           const Icon = tab.icon;
@@ -1178,7 +1134,6 @@ function AdminView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {/* Sidebar list of categories */}
             <div className="md:col-span-1 flex flex-col gap-1">
               {[
                 { key: 'proveedores', label: 'Proveedores' },
@@ -1250,14 +1205,12 @@ function AdminView({
               </button>
             </div>
 
-            {/* List and add form */}
             {selectedCategory === 'instrumentos' ? (
               <div className="md:col-span-3">
                 <InstrumentosCatalogoManager showToast={showToast} />
               </div>
             ) : (
               <div className="md:col-span-3 bg-white dark:bg-[#0E0E0F] p-4.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-premium">
-                {/* Form to add */}
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -1294,7 +1247,6 @@ function AdminView({
                   <Button type="submit" className="text-xs h-[38px]">Agregar</Button>
                 </form>
 
-                {/* Options list */}
                 <div className="border border-slate-150 dark:border-slate-800 rounded-lg overflow-hidden">
                   <div className="bg-slate-50 dark:bg-slate-900/80 px-3 py-2 border-b border-slate-150 dark:border-slate-800 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
                     Elementos registrados ({catalogos[selectedCategory]?.length || 0})
@@ -1640,10 +1592,7 @@ function AdminView({
           subtitle={editingUser ? "Modifica los datos del usuario o reestablece su contraseña." : "Registra un nuevo operador, encargado de preservación o administrador en el sistema."}
         >
           <form onSubmit={handleSaveUser} className="space-y-4 font-sans text-slate-800 dark:text-slate-200">
-            {/* Foto de perfil — mismo patrón que PerfilView.jsx (base64
-                directo, sin storage aparte): Soporte se la puede poner o
-                cambiar a cualquier usuario desde acá, no solo cada quien
-                a la suya propia. */}
+            {/* base64 directo, igual que PerfilView. Soporte puede cambiarla a cualquier usuario */}
             <div className="flex items-center gap-4">
               <div className="group relative h-16 w-16 shrink-0">
                 <AvatarImg
@@ -1717,13 +1666,8 @@ function AdminView({
             </Field>
 
             {editingUser?.role === ROLES.SOPORTE ? (
-              // Soporte no aparece en ASSIGNABLE_ROLES a propósito (no
-              // autoasignable) — un <select> controlado con un value que no
-              // matchea ninguna <option> muestra igual la primera opción
-              // ("Administrador") aunque el valor real siga siendo soporte,
-              // lo que llevó a guardar por error "Administrador" pisando el
-              // rol real. Acá se bloquea directo: ni se muestra editable ni
-              // se manda `role` en el guardado (ver handleSaveUser).
+              // ojo: soporte no está en ASSIGNABLE_ROLES, un <select> con value sin match
+              // muestra la primera opción igual y eso guardaba "Administrador" por error
               <Field label="Rol del Usuario">
                 <div className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 px-3.5 py-2 text-sm font-bold text-slate-500 dark:text-slate-400">
                   Soporte — no editable desde aquí

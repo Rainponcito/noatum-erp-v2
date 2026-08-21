@@ -44,8 +44,7 @@ export async function PUT(req, { params }) {
   }
 }
 
-// Elimina las fotos (tabla legado `fotos`) que quedaron huérfanas de un
-// tipo determinado: las que ya no tienen registro padre en `tablaRef`.
+// borra fotos de la tabla legado `fotos` sin registro padre en `tablaRef`
 async function limpiarFotosHuerfanas(supabase, tipo, tablaRef) {
   const { data: rows, error } = await supabase.from(tablaRef).select('id');
   if (error) throw new Error(error.message);
@@ -59,11 +58,7 @@ async function limpiarFotosHuerfanas(supabase, tipo, tablaRef) {
   if (delErr) throw new Error(delErr.message);
 }
 
-// Borra en R2 las evidencias/PDFs/firmas de los protocolos indicados
-// antes de borrar sus filas — best-effort: si un objeto ya no existe o
-// R2 falla puntualmente, no aborta el borrado del material por eso (el
-// registro en base de datos es lo que de verdad importa conservar
-// consistente, un objeto huérfano en R2 no rompe nada).
+// borra de R2 antes de borrar las filas. best-effort: un objeto huérfano en R2 no rompe nada
 async function limpiarStorageProtocolos(supabase, protocoloIds) {
   if (!protocoloIds.length) return;
   const { deleteFromR2 } = await import('@/lib/storage/r2');
@@ -93,12 +88,8 @@ export async function DELETE(req, { params }) {
     const body = await req.json().catch(() => ({}));
     const force = body?.force === true;
 
-    // protocolos_preservacion.item_id es ON DELETE RESTRICT (ver
-    // supabase/migrations/2026_sprint_maestro_protocolo_digital.sql) a
-    // propósito: un protocolo es un registro auditable que nunca debería
-    // desaparecer silenciosamente porque alguien borró el material. Se
-    // verifica ANTES de tocar cualquier otra tabla, para no borrar
-    // movimientos/ejecuciones y recién ahí fallar en el último paso.
+    // protocolos_preservacion.item_id es ON DELETE RESTRICT a propósito (registro
+    // auditable, no debe desaparecer solo). se chequea antes de tocar otras tablas
     const { data: protocolos, error: protoErr } = await supabase
       .from('protocolos_preservacion')
       .select('id')
@@ -116,10 +107,7 @@ export async function DELETE(req, { params }) {
         );
       }
 
-      // Eliminación forzada: solo Admin, y solo de forma explícita (nunca
-      // el camino por defecto) — borra también el/los protocolo(s) de
-      // preservación asociados (evidencias, firmas, PDFs, historial) en
-      // cascada. Es irreversible y se pierde ese historial de auditoría.
+      // force borra también los protocolos asociados en cascada, es irreversible
       if (!hasAdminAccess(auth.user.role)) {
         return NextResponse.json(
           { error: 'Solo un Administrador puede forzar la eliminación de un material con protocolos asociados.' },
@@ -134,19 +122,13 @@ export async function DELETE(req, { params }) {
       if (protoDelErr) throw new Error(protoDelErr.message);
     }
 
-    // Orden de borrado pensado para Postgres (a diferencia de SQLite, acá
-    // las foreign keys SÍ se validan): primero se borran los movimientos y
-    // ejecuciones que referencian al item, y recién al final el item —
-    // que en cascada se lleva sus preservaciones y programas asociados
-    // (constraints ON DELETE CASCADE definidos en supabase/schema.sql).
+    // en Postgres las FK sí se validan (a diferencia de SQLite), por eso el orden importa
     const { error: movDelErr } = await supabase.from('movimientos').delete().eq('itemId', id);
     if (movDelErr) throw new Error(movDelErr.message);
 
     const { error: ejeDelErr } = await supabase.from('ejecuciones').delete().eq('itemId', id);
     if (ejeDelErr) throw new Error(ejeDelErr.message);
 
-    // Fotos (tabla legado) relacionadas directamente al item, más las que
-    // hayan quedado huérfanas de movimientos/ejecuciones ya eliminados.
     const { error: fotoItemErr } = await supabase
       .from('fotos')
       .delete()

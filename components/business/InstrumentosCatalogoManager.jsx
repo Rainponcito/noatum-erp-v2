@@ -15,10 +15,7 @@ function isVencida(fecha) {
   return new Date(fecha) < new Date(new Date().toDateString());
 }
 
-// Catálogo maestro de instrumentos de medición (Administración > Catálogos
-// > Instrumentos). Fuente de verdad única para marca/modelo/serie/
-// certificado/calibración — el Protocolo Digital autocompleta desde acá
-// en vez de que cada protocolo lo escriba a mano y distinto.
+// Fuente única de marca/modelo/serie/certificado/calibración; el Protocolo Digital autocompleta desde acá.
 export default function InstrumentosCatalogoManager({ showToast }) {
   const [instrumentos, setInstrumentos] = useState([]);
   const [loading, setLoading] = useState(true);

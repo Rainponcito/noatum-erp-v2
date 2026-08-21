@@ -3,9 +3,7 @@ import { serverError } from '@/lib/apiError';
 import { requireRole } from '@/lib/auth/requireRole';
 import { PROTOCOLO_ROLES } from '@/lib/permissions';
 
-// Detalle completo de un protocolo (cabecera + instrumentos + checklist +
-// evidencias + aprobaciones), para hidratar el libro digital al abrirlo —
-// reemplaza el localStorage por la fuente real de la base de datos.
+// detalle completo del protocolo (cabecera + instrumentos + checklist + evidencias + aprobaciones)
 export async function GET(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -29,10 +27,7 @@ export async function GET(req, { params }) {
       supabase.from('protocolo_aprobaciones').select('*').eq('protocolo_id', id).order('orden'),
     ]);
 
-    // Miniaturas/lightbox necesitan una URL legible por el navegador — el
-    // bucket es privado, así que se firma cada objectKey al vuelo (igual
-    // patrón que /api/photos). Si R2 no está configurado en este entorno,
-    // se devuelve la evidencia igual pero sin url (el frontend lo maneja).
+    // bucket privado, hay que firmar cada objectKey al vuelo (mismo patrón que /api/photos)
     let evidenciasConUrl = evidencias || [];
     let aprobacionesConUrl = aprobaciones || [];
     if (evidenciasConUrl.length || aprobacionesConUrl.some((a) => a.firma_object_key)) {
@@ -72,11 +67,7 @@ export async function GET(req, { params }) {
   }
 }
 
-// Autoguardado: actualiza la cabecera y, si vienen, reemplaza los arrays
-// de instrumentos/actividades/aprobaciones. No permite editar protocolos
-// FINALIZADOS/APROBADOS salvo que ya estén REABIERTO (solo Admin puede
-// reabrir, ver /reabrir). Nunca marca "guardado" antes de que Supabase
-// confirme el update — el frontend recibe el objeto ya persistido.
+// autoguardado: actualiza cabecera y arrays si vienen. No edita FINALIZADO/APROBADO salvo REABIERTO (ver /reabrir)
 export async function PATCH(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -105,8 +96,7 @@ export async function PATCH(req, { params }) {
     for (const campo of camposPermitidos) {
       if (body[campo] !== undefined) updatePayload[campo] = body[campo];
     }
-    // El estado solo puede avanzar a EN_PROCESO desde acá; FINALIZADO se
-    // hace por el endpoint dedicado (que valida y escribe en ejecuciones).
+    // acá solo se avanza a EN_PROCESO; FINALIZADO va por el endpoint dedicado
     if (updatePayload.estado && !['BORRADOR', 'EN_PROCESO'].includes(updatePayload.estado)) {
       delete updatePayload.estado;
     }
@@ -119,8 +109,7 @@ export async function PATCH(req, { params }) {
       .single();
     if (updateErr) throw new Error(updateErr.message);
 
-    // Reemplazo de instrumentos (borra y reinserta — son pocos por
-    // protocolo y así se evita reconciliar diffs de UUIDs client-side).
+    // borra y reinserta instrumentos — son pocos, no vale la pena reconciliar UUIDs
     if (Array.isArray(body.instrumentos)) {
       const { error: delErr } = await supabase.from('protocolo_instrumentos').delete().eq('protocolo_id', id);
       if (delErr) throw new Error(delErr.message);
@@ -143,8 +132,7 @@ export async function PATCH(req, { params }) {
       }
     }
 
-    // Actualización de actividades por id (no se borran/reinsertan porque
-    // las evidencias por actividad referencian su id).
+    // actividades se actualizan por id, no se borran/reinsertan: las evidencias referencian ese id
     if (Array.isArray(body.actividades)) {
       for (const act of body.actividades) {
         if (!act.id) continue;
@@ -164,9 +152,7 @@ export async function PATCH(req, { params }) {
       }
     }
 
-    // Upsert por rol (nunca delete+insert): así el nombre/fecha de texto se
-    // puede seguir autoguardando sin pisar la firma trazada a mano que ya
-    // se haya guardado para ese rol vía /api/protocolos/[id]/firmas.
+    // upsert por rol, no delete+insert: si no, se pierde la firma ya guardada vía /firmas
     if (Array.isArray(body.aprobaciones)) {
       for (const [idx, f] of body.aprobaciones.entries()) {
         if (!f.rol) continue;

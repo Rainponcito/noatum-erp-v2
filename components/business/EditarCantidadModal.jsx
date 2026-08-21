@@ -5,12 +5,8 @@ import TextInput from '@/components/ui/TextInput';
 import Button from '@/components/ui/Button';
 import { formatDisplay } from '@/lib/helpers';
 
-// Atajo desde Materiales/Stock: "Stock inicial" y "Egreso" son sumas de
-// movimientos (ver ItemsGrid.jsx), no un dato propio — clic acá abre el
-// o los movimientos detrás de esa suma para corregir la cantidad
-// directamente, sin tener que ir a buscarlos a Movimientos. El stock se
-// recalcula solo apenas se guarda (misma cuenta de siempre,
-// computeStock), no hace falta ningún paso extra.
+// "Stock inicial"/"Egreso" son sumas de movimientos, no dato propio (ver ItemsGrid.jsx).
+// Esto edita el/los movimientos detrás de esa suma sin ir a buscarlos a Movimientos; el stock se recalcula solo.
 export default function EditarCantidadModal({ open, onClose, item, tipo, movimientos = [], onEditMovimiento, showToast }) {
   const [valores, setValores] = useState({});
   const [busyId, setBusyId] = useState(null);

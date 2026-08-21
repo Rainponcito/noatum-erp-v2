@@ -7,11 +7,7 @@ import { registrarAuditoria } from '@/lib/server/auditoria';
 
 const VALID_COLORS = new Set(PAINT_PALETTE.map((c) => c.key));
 
-// Bote de pintura de Materiales/Preservación: antes vivía solo en memoria
-// del navegador (ver comentario histórico en PaintBucketButton.jsx) — acá
-// se persiste para que se vea igual en todos los dispositivos, igual que
-// cualquier otro campo del item. Un solo UPDATE en lote (no uno por
-// item) porque pintar normalmente selecciona varias filas a la vez.
+// UPDATE en lote, no uno por item — pintar suele seleccionar varias filas a la vez
 export async function PATCH(req) {
   const auth = await requireRole([ROLES.ADMIN, ROLES.OPERADOR, ROLES.PRESERVACION]);
   if (!auth.ok) return auth.response;
@@ -29,10 +25,7 @@ export async function PATCH(req) {
       .in('id', ids);
     if (error) throw new Error(error.message);
 
-    // Antes esta acción no quedaba en ningún lado — si un color pintado
-    // desaparecía, no había forma de saber quién lo sacó ni cuándo. Se
-    // registra en Auditoría (mismo criterio que ajustar stock/editar
-    // movimiento) para que esa pregunta sí se pueda responder después.
+    // queda en Auditoría, mismo criterio que ajustar stock/editar movimiento
     const usuario = auth.user.name || auth.user.username;
     const accion = color === null ? 'Quitó el color de materiales' : 'Pintó materiales';
     await registrarAuditoria(auth.supabase, usuario, accion, `${ids.length} material(es): ${ids.join(', ')}${color ? ` · color: ${color}` : ''}`).catch(() => {});

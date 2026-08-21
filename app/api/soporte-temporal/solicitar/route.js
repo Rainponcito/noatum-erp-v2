@@ -5,10 +5,8 @@ import { ROLES } from '@/lib/permissions';
 import { registrarAuditoria } from '@/lib/server/auditoria';
 import { notifySoporteOfRequest } from '@/lib/server/soporteTemporal';
 
-// Cualquier cuenta con sesión puede pedir acceso temporal de Soporte —
-// la decisión de otorgarlo o no queda en Soporte (ver /otorgar y
-// /rechazar). Se usa el rol de BASE para las validaciones de acá (nunca
-// tendría sentido "pedir" algo que ya se tiene, sea real o temporal).
+// cualquier sesión puede pedir acceso temporal; otorgar/rechazar es cosa
+// de Soporte (ver /otorgar y /rechazar). usa baseRole para las validaciones
 export async function POST(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

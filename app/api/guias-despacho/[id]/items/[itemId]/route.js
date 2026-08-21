@@ -17,8 +17,7 @@ async function assertPuedeEditar(supabase, guiaId, user) {
   return { ok: true };
 }
 
-// PUT: actualiza una fila del checklist (marcar cumple/no cumple,
-// cantidad verificada, observación).
+// actualiza una fila del checklist
 export async function PUT(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;
@@ -50,7 +49,7 @@ export async function PUT(req, { params }) {
   }
 }
 
-// DELETE: quita una fila del checklist (se agregó por error, por ejemplo).
+// borra una fila del checklist
 export async function DELETE(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;

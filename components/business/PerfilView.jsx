@@ -18,9 +18,7 @@ const NAV_ITEMS = [
   { key: 'cuentas', label: 'Cuentas', icon: Users },
 ];
 
-// Interruptor tipo pastilla — puramente visual, el estado y el click
-// los maneja siempre el botón que lo envuelve (ver "Menú lateral al
-// abrir" y "Avisos push" en la pestaña Personalización).
+// solo visual, el click lo maneja el botón que lo envuelve
 function ToggleSwitch({ checked }) {
   return (
     <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'}`}>
@@ -40,12 +38,8 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
   const [preferences, setPreferences] = useState(DEFAULT_PROFILE_PREFERENCES);
   const [activeTab, setActiveTab] = useState('seguridad');
 
-  // Tamaño de celda/letra de las tablas (Materiales, Movimientos, Centro
-  // de Preservación, etc.) — antes se cambiaba desde un selector en el
-  // header ("Celdas Medianas"); se movió acá porque ese espacio de arriba
-  // ahora lo ocupa el asistente de IA. Guardado por dispositivo, no por
-  // cuenta (mismo criterio de siempre: es una preferencia de pantalla,
-  // no algo que deba viajar con el usuario a otro equipo).
+  // tamaño de celda de las tablas (Materiales, Movimientos, etc). guardado
+  // por dispositivo, no por cuenta — es preferencia de pantalla
   const [cellDensity, setCellDensity] = useState('standard');
   useEffect(() => {
     setCellDensity(localStorage.getItem('noatum_cell_density') || 'standard');
@@ -56,12 +50,8 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
     window.dispatchEvent(new Event('noatum_density_changed'));
   };
 
-  // Avisos push: antes solo se podían activar desde "Guías a chequear"
-  // (mismo botón, mismo mecanismo — ver GuiasDespachoView.jsx), pero en
-  // realidad es un permiso a nivel dispositivo/cuenta que cubre TODO lo
-  // que la app manda por push (guías nuevas, solicitudes de acceso de
-  // Soporte, cuentas nuevas si corresponde) — tiene más sentido que se
-  // pueda prender/apagar desde Personalización, un solo lugar central.
+  // permiso a nivel dispositivo/cuenta, cubre todo lo que manda push (guías,
+  // solicitudes de Soporte, etc), no solo "Guías a chequear"
   const [pushActivo, setPushActivo] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   useEffect(() => {
@@ -88,11 +78,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
     }
   };
 
-  // Con qué estado del menú lateral arranca la próxima vez que se abra
-  // la app en este dispositivo — mismo localStorage que ya lee page.js
-  // al montar (noatum_sidebar_collapsed), solo que antes no había forma
-  // de fijarlo de entrada: había que colapsar el menú a mano cada vez
-  // que se abría una sesión nueva en un equipo.
+  // mismo localStorage que lee page.js al montar (noatum_sidebar_collapsed)
   const [collapseSidebarByDefault, setCollapseSidebarByDefault] = useState(false);
   useEffect(() => {
     setCollapseSidebarByDefault(localStorage.getItem('noatum_sidebar_collapsed') === 'true');
@@ -113,10 +99,8 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
   const [knownAccounts, setKnownAccounts] = useState([]);
   const [switchingUsername, setSwitchingUsername] = useState(null);
 
-  // Reordenar el menú desde mobile (Soporte): mismo dato que el
-  // "Editar orden del menú" arrastrable del Sidebar de escritorio (ver
-  // LayoutConfigContext) — acá con flechas arriba/abajo en vez de
-  // arrastre, porque en una pantalla chica arrastrar es incómodo.
+  // mismo dato del Sidebar de escritorio (LayoutConfigContext), acá con
+  // flechas en vez de arrastre porque en mobile arrastrar es incómodo
   const { navOrder, canEdit, setNavOrder } = useLayoutConfigContext();
   const orderedNavItems = reorderByKeys(SIDEBAR_NAV_ITEMS, navOrder);
   const tabs = canEdit ? [...NAV_ITEMS, { key: 'menu', label: 'Menú', icon: ArrowUpDown }] : NAV_ITEMS;
@@ -156,8 +140,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
     });
   };
 
-  // Un color personalizado toca 2 campos a la vez (accent + customColor) —
-  // updatePreference solo maneja uno, por eso este setter combinado.
+  // color personalizado toca accent + customColor a la vez, updatePreference solo hace uno
   const applyCustomColor = (hex) => {
     setPreferences((prev) => {
       const next = { ...prev, accent: 'custom', customColor: hex };
@@ -191,8 +174,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
           setKnownAccounts(data.accounts || []);
         }
       } catch {
-        // Sin conexión o error de red: simplemente no se muestra la lista,
-        // no es un error que deba interrumpir el resto del Perfil.
+        // sin red: no se muestra la lista, pero no debe romper el resto del Perfil
       }
     })();
     return () => { cancelled = true; };
@@ -208,14 +190,11 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
         setGeoMigrated(data.geoMigrated !== false);
         setSessionsDebug(data.debug || null);
       } else {
-        // Error duro (ej. Supabase no configurado en este entorno): sin
-        // esto, Soporte veía exactamente lo mismo que "sin sesiones
-        // todavía" — ningún indicio de que en realidad reventó una
-        // excepción del lado del servidor, no que la tabla esté vacía.
+        // sin esto, un error duro del servidor se veía igual que "sin sesiones todavía"
         setSessionsDebug({ etapa: `error HTTP ${res.status}`, error: data.error || 'sin mensaje' });
       }
     } catch {
-      // Sin conexión: se deja lo que ya había cargado.
+      // sin conexión, deja lo que ya había cargado
     } finally {
       setSessionsLoading(false);
     }
@@ -308,7 +287,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
 
   const handleRemoveAvatar = () => {
     setAvatarPreview(null);
-    setNewAvatarBase64(''); // Empty string tells server to delete avatar
+    setNewAvatarBase64(''); // string vacío = borrar avatar en el server, null = sin cambios
     setError('');
   };
 
@@ -350,7 +329,6 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
       onUpdateUser(data.user);
       showToast('Perfil actualizado correctamente.', 'success');
 
-      // Clear password fields
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -379,7 +357,6 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 py-2 animate-fade-in font-sans">
-      {/* Page Header */}
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
           Mi Perfil
@@ -389,15 +366,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
         </p>
       </div>
 
-      {/* Tabs mobile: fila de burbujas de ícono (SIEMPRE entran todas en
-          una sola línea, sin scroll ni corte — "flex-1" reparte el ancho
-          disponible entre ellas en vez de dejarlas a su ancho natural) más
-          el nombre completo de la pestaña activa arriba, que hace un
-          crossfade propio cada vez que cambia (misma animación que ya usan
-          los paneles de abajo, tab-transition-panel). Antes era o una fila
-          que había que deslizar hacia el costado (con pestañas cortadas
-          fuera de la pantalla) o una grilla de botones con texto — esto no
-          esconde nada ni necesita texto adentro de cada botón para caber. */}
+      {/* burbujas de ícono, flex-1 para que entren todas en una línea sin scroll */}
       <div className="space-y-2.5 md:hidden">
         <p key={activeTab} className="tab-transition-panel px-1 text-[11px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400">
           {tabs.find((t) => t.key === activeTab)?.label}
@@ -428,9 +397,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[220px_1fr] md:items-start">
-        {/* Nav vertical estilo Discord — categorías de configuración, no
-            una tarjeta de avatar fija (el avatar vive dentro de "Mi
-            cuenta", como en la pantalla de ajustes real de Discord). */}
+        {/* nav estilo Discord, el avatar vive dentro de "Mi cuenta" */}
         <nav className="hidden md:block md:sticky md:top-4 space-y-0.5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-2 shadow-lg">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -875,11 +842,7 @@ export default function PerfilView({ user, onUpdateUser, onLogout, showToast, on
                 </div>
               )}
 
-              {/* Diagnóstico de "no aparece ninguna sesión" — antes esto se
-                  veía IDÉNTICO a una cuenta nueva sin sesiones todavía, sin
-                  ninguna pista de si el problema es la tabla, un permiso,
-                  o que el insert del login está fallando en silencio.
-                  Solo Soporte ve el detalle técnico real. */}
+              {/* sin esto, "cuenta nueva sin sesiones" y "algo falló" se ven idénticos — solo Soporte ve el detalle */}
               {sessionsDebug && !sessionsLoading && user?.baseRole === ROLES.SOPORTE && (
                 <div className="rounded-xl border-2 border-dashed border-rose-400/40 bg-rose-50/60 dark:bg-rose-500/10 p-3.5 text-[11px] font-semibold leading-relaxed text-rose-800 dark:text-rose-300">
                   <p className="font-extrabold">No se pudo leer ninguna sesión — detalle técnico (solo Soporte):</p>

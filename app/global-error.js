@@ -2,10 +2,7 @@
 
 import './globals.css';
 
-// Boundary de último recurso: solo se activa si el propio RootLayout
-// (app/layout.js) falla al renderizar — reemplaza el layout entero, así
-// que tiene que declarar su propio <html>/<body> e importar los estilos
-// globales directamente.
+// solo se activa si RootLayout mismo falla; reemplaza el layout entero, por eso el <html>/<body> propio
 export default function GlobalError({ error, reset }) {
   return (
     <html lang="es">

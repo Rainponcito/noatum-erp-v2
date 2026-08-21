@@ -3,9 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import Button from './Button';
 import DiscardChangesDialog from './DiscardChangesDialog';
 
-// Botón "Atrás" reutilizable para formularios, modales y vistas de
-// detalle. Si `isDirty` es true, confirma con el diálogo propio de la app
-// antes de salir para no perder cambios sin guardar.
+// si isDirty, confirma antes de salir con el diálogo de descartar cambios
 export default function BackButton({ onBack, isDirty = false, label = 'Atrás', className = '', ...props }) {
   const [confirming, setConfirming] = useState(false);
 

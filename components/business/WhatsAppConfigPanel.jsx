@@ -5,13 +5,9 @@ import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import TextArea from '@/components/ui/TextArea';
 
-// Panel de Administración para elegir a quién se avisa por WhatsApp
-// cuando se sube una guía de despacho a chequear (ver
-// app/api/guias-despacho/route.js → sendWhatsAppNotification). Los
-// números se guardan en la base (whatsapp_configuracion); las
-// credenciales de Twilio en sí son secretas y viven solo en variables
-// de entorno del servidor (TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/
-// TWILIO_WHATSAPP_FROM) — no se editan desde acá.
+// Destinatarios de aviso al subir guía de despacho (ver sendWhatsAppNotification
+// en app/api/guias-despacho/route.js). Las credenciales de Twilio no van acá, son
+// env vars del servidor.
 export default function WhatsAppConfigPanel({ showToast }) {
   const [numeros, setNumeros] = useState('');
   const [loading, setLoading] = useState(true);

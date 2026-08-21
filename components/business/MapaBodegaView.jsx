@@ -35,46 +35,31 @@ function formatUbicacion(value) {
   return cellIndex ? `${zoneKey} · Celda ${cellIndex}` : zoneKey;
 }
 
-// Posiciones relativas para no apilar los puntitos exactamente uno sobre
-// otro cuando hay varias personas marcadas en la misma zona.
+// para no apilar los puntitos si hay varias personas en la misma zona
 const DOT_OFFSETS = [
   { dx: 0, dy: 0 }, { dx: -22, dy: -14 }, { dx: 22, dy: -14 }, { dx: -22, dy: 14 }, { dx: 22, dy: 14 },
   { dx: -40, dy: 0 }, { dx: 40, dy: 0 }, { dx: 0, dy: -34 }, { dx: 0, dy: 34 },
 ];
 
-// Mismo bote de pintura que ya se usa en Materiales/Preservación/
-// Historial (ver lib/constants.js) — un material pintado ahí llega con
-// item.paintColor ya resuelto (mismo dato, mismo canal de Realtime), así
-// que acá solo hace falta pintar la fila igual, sin guardar nada nuevo.
+// mismo bote de pintura de Materiales/Preservación/Historial (lib/constants.js)
 const PAINT_ROW_CLASS = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c.rowClass]));
 const PAINT_SWATCH = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c.swatch]));
 
-// Mapa clickeable de la bodega (plano vectorial propio, sin foto) +
-// flujo de "cambiar ubicación" de materiales (Fase 1) + capa de personas
-// marcada a mano (Fase 2 del plan aprobado): cada quien toca el patio
-// donde está parado y su punto aparece al instante para todos, vía el
-// mismo canal de Presence que ya usa el indicador de "conectados" del
-// Header (ver lib/context/PresenceContext.jsx). El punto que se mueve
-// solo con GPS es la Fase 3, todavía pendiente — necesita que un admin
-// calibre el mapa parándose en unos puntos de referencia reales de la
-// bodega primero (ver bodega_gps_referencias).
+// mapa clickeable de la bodega (plano vectorial propio) + cambio de ubicación
+// de materiales + personas marcadas a mano (vía el mismo Presence del Header).
+// el punto que se mueve solo con GPS necesita calibración de un admin primero.
 export default function MapaBodegaView({ user, statuses, showToast }) {
   const items = useMemo(() => (statuses || []).map((s) => s.item).filter(Boolean), [statuses]);
   const { online, updatePresence } = usePresenceContext();
   const [markMode, setMarkMode] = useState(false);
-  // null = cerrado. { zoneKey } — zoneKey=null es el selector global
-  // ("Cambiar ubicación" del header, con buscador sobre todos los
-  // materiales); zoneKey='P1-A' es el panel de una zona puntual del mapa.
-  const [relocateScope, setRelocateScope] = useState(null);
+  const [relocateScope, setRelocateScope] = useState(null); // null=cerrado; { zoneKey } — zoneKey null es el selector global
   const [historialOpen, setHistorialOpen] = useState(false);
   const [calibracionOpen, setCalibracionOpen] = useState(false);
   const [trazarOpen, setTrazarOpen] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
 
-  // GPS en vivo + calibración: vive en LiveLocationContext (a nivel de
-  // app) para que Recepción/Chequeo/Despacho/Cambio de ubicación puedan
-  // mostrar "en qué patio estás" y prender el GPS sin pasar por acá —
-  // este mapa es un consumidor más de ese mismo contexto, no el dueño.
+  // GPS en vivo + calibración vive en LiveLocationContext (nivel app), este
+  // mapa es solo un consumidor más, no el dueño del estado
   const {
     gpsActive, toggleGps, transform, calibratedCount, gpsRefs, refreshGpsRefs,
     zonePolygons, refreshZonePolygons, tracedZoneCount, effectiveZones, refreshZonas, myZone,
@@ -87,16 +72,9 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     toggleGps((msg) => showToast?.(msg, 'error'));
   }, [toggleGps, showToast]);
 
-  // Editor del plano (admin-only): crear/renombrar/borrar patios y
-  // arrastrar vértices/mover un patio entero directamente en el mapa, en
-  // vez de tener que pedir que se ajusten coordenadas a mano en el
-  // código cada vez que el layout real de la bodega cambia. `draftZones`
-  // guarda SOLO los cambios de forma sin guardar de esta sesión — hasta
-  // que se aprieta "Guardar", el resto de la app (incluida la
-  // resolución de zona por GPS en LiveLocationContext) sigue viendo la
-  // última forma guardada. `newZonesMeta` guarda los patios creados en
-  // esta sesión que todavía no se guardaron (su nombre/grupo/tipo, para
-  // poder dibujarlos ya mismo y crearlos de verdad recién al guardar).
+  // editor del plano (admin-only). draftZones = cambios de forma sin guardar de
+  // esta sesión, el resto de la app sigue viendo la última forma guardada hasta
+  // apretar "Guardar". newZonesMeta = patios creados que faltan persistir.
   const svgRef = useRef(null);
   const dragRef = useRef(null); // { zoneKey, mode: 'vertex'|'move', vertexIndex, basePoints, startX, startY }
   const [editMode, setEditMode] = useState(false);
@@ -110,14 +88,10 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
   const [nuevaZonaOpen, setNuevaZonaOpen] = useState(false);
   const [renombrarZonaOpen, setRenombrarZonaOpen] = useState(false);
 
-  // Modo brújula: rota el plano según hacia dónde está mirando la
-  // persona (estilo juego/GPS de auto) en vez de quedar siempre fijo con
-  // "arriba" apuntando a lo que sea que el plano dibujado considere
-  // arriba. Necesita: el sensor de orientación del celular (heading) +
-  // saber hacia dónde apunta el norte real DENTRO del plano dibujado
-  // (mapNorthBearingDeg, sale de la misma calibración GPS que ya usa el
-  // punto en vivo) + la posición propia en el plano, para rotar
-  // alrededor de uno mismo y no del centro del mapa.
+  // brújula: rota el plano según hacia dónde mira la persona (estilo GPS de
+  // auto). combina heading del sensor + norte real dentro del plano dibujado
+  // (mapNorthBearingDeg, de la calibración GPS) + posición propia, para girar
+  // alrededor de uno mismo y no del centro del mapa
   const { heading, start: startHeading, stop: stopHeading } = useDeviceHeading();
   const [compassMode, setCompassMode] = useState(false);
   const northBearing = useMemo(() => mapNorthBearingDeg(transform), [transform]);
@@ -140,10 +114,8 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     setCompassMode(true);
   }, [compassMode, editMode, startHeading, stopHeading, showToast]);
 
-  // Si entran a editar el plano con la brújula prendida, se apaga sola
-  // — arrastrar vértices con el mapa rotado calcularía mal la posición
-  // (el clic se convierte a coordenadas del plano asumiendo que no hay
-  // ninguna rotación de por medio).
+  // brújula se apaga sola al entrar a editar: con el mapa rotado, arrastrar
+  // vértices calcularía mal la posición
   useEffect(() => {
     if (editMode && compassMode) {
       stopHeading();
@@ -153,13 +125,9 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
 
   useEffect(() => () => stopHeading(), [stopHeading]);
 
-  // El giro se aplica con CSS `transition: transform ...` — si el ángulo
-  // se recalculara siempre entre 0-360°, cada vez que la brújula dithera
-  // cruzando esa frontera (ej. de 359° a 1°) el navegador anima por el
-  // camino LARGO (casi 360° de golpe) en vez del corto, y se ve como el
-  // mapa temblando/tironeando en vez de girar suave. Por eso se guarda un
-  // ángulo continuo (sin envolver) en un ref, y en cada lectura nueva se
-  // le suma solo la diferencia más corta hacia el ángulo objetivo.
+  // ojo: si el ángulo se recalculara siempre 0-360°, cruzar 359°→1° hace que
+  // la transición CSS anime por el camino largo (casi 360°) — se guarda un
+  // ángulo continuo sin envolver y se suma solo la diferencia más corta
   const unwrapAngle = (prevRef, targetMod360) => {
     const prev = prevRef.current;
     const prevMod = ((prev % 360) + 360) % 360;
@@ -181,9 +149,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     return unwrapAngle(rotationDegRef, target);
   }, [compassMode, heading, northBearing]);
 
-  // La flechita de norte fijo (no rota con el mapa) apunta hacia dónde
-  // queda el norte real EN LA PANTALLA en cada momento — así, aunque el
-  // plano gire, siempre hay una referencia fija de orientación.
+  // flecha de norte fijo (no rota con el mapa), referencia de orientación
   const northArrowDegRef = useRef(0);
   const northArrowDeg = useMemo(() => {
     if (heading == null) {
@@ -194,17 +160,9 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     return unwrapAngle(northArrowDegRef, target);
   }, [heading]);
 
-  // Punto de la pantalla alrededor del cual gira el mapa (el "yo" del
-  // giro). El GPS manda una lectura nueva cada ~1.2s aunque la persona
-  // esté PARADA (ver GPS_MIN_INTERVAL_MS/GPS_MIN_DISTANCE_M en
-  // LiveLocationContext — el filtro de ahí solo frena lecturas que sean
-  // CERCANAS EN TIEMPO Y EN DISTANCIA a la vez, así que pasado ese
-  // intervalo igual llega una lectura nueva aunque no te hayas movido),
-  // y esa lectura trae ruido normal del GPS de uno o varios metros. Si
-  // el punto de giro se recalculara con cada lectura, el mapa entero
-  // "temblaba"/"saltaba" cada 1.2s aunque nadie se moviera ni girara —
-  // por eso solo se recentra cuando la persona caminó una distancia real
-  // (>4m), no con cada lectura ruidosa.
+  // punto de giro del mapa. el GPS manda lecturas cada ~1.2s aunque estés
+  // parado (con su ruido normal), así que recentrar en cada lectura hacía
+  // temblar el mapa — solo se recentra si te moviste de verdad (>4m)
   const rotationOriginBasisRef = useRef(null); // { lat, lng }
   const [rotationOriginPct, setRotationOriginPct] = useState({ x: 50, y: 50 });
   useEffect(() => {
@@ -249,10 +207,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     dragRef.current = { zoneKey, mode, vertexIndex, basePoints: zonePointsArr(zoneKey), startX: x, startY: y };
   }, [pointerToViewBox, zonePointsArr]);
 
-  // Agrega un vértice nuevo en el punto medio de un lado del patio (para
-  // poder doblarlo en más de 4 esquinas) y arranca arrastrándolo de una,
-  // en el mismo gesto — apretar y arrastrar el punto intermedio "estira"
-  // ese lado en dos, como en cualquier editor de formas.
+  // agrega vértice en el punto medio de un lado y arranca arrastrándolo ya
   const beginInsertVertexDrag = useCallback((e, zoneKey, afterIndex) => {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -382,8 +337,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
         await mapaBodegaService.eliminarZona(selectedEditZone);
         await refreshZonas();
       }
-      // Cualquier cambio de forma sin guardar de este patio queda obsoleto
-      // (recién creado y descartado, o borrado de verdad del servidor).
+      // el draft de este patio ya no aplica, se borró de verdad o se descartó
       setDraftZones((prev) => {
         if (!(selectedEditZone in prev)) return prev;
         const next = { ...prev };
@@ -412,11 +366,8 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     return map;
   }, [online, materialZoneKeys]);
 
-  // El propio punto sale de myLiveLocation (estado local, actualizado
-  // directo en cada lectura GPS) en vez de esperar a que vuelva por el
-  // canal de Presence — la gente conectada sigue viendo tu punto vía
-  // `online` normal, pero tu propia pantalla no depende de ese viaje de
-  // ida y vuelta para verte a vos mismo moverte.
+  // tu propio punto sale directo de myLiveLocation, no espera el viaje de
+  // ida y vuelta por Presence — los demás igual te ven vía `online`
   const gpsPeople = useMemo(() => {
     const others = online.filter(
       (u) => u.username !== user?.username && u.source === 'gps' && Number.isFinite(u.mapX) && Number.isFinite(u.mapY)
@@ -440,8 +391,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
   const zoneCounts = useMemo(() => {
     const counts = {};
     for (const it of items) {
-      // Se cuenta por patio, no por celda — si no, el número que se ve
-      // en el patio quedaría repartido/incompleto entre sus celdas.
+      // cuenta por patio, no por celda
       const { zoneKey: key } = parseUbicacion(normalizedUbicacion(it), materialZoneKeys);
       if (!key) continue;
       counts[key] = (counts[key] || 0) + 1;
@@ -636,14 +586,8 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
             style={{
               transform: compassMode ? `rotate(${rotationDeg}deg)` : undefined,
               transformOrigin: `${rotationOriginPct.x}% ${rotationOriginPct.y}%`,
-              // Corta a propósito — el sensor de orientación (ver
-              // useDeviceHeading) ya llega suavizado con su propio
-              // filtro basado en tiempo real transcurrido; una
-              // transición CSS larga encima de eso suma una SEGUNDA
-              // capa de atraso, y quien gira rápido termina viendo el
-              // mapa "atrasado" tratando de alcanzarlo. Esta transición
-              // corta solo tapa el salto entre una lectura del sensor y
-              // la siguiente, no agrega demora deliberada.
+              // corta a propósito: useDeviceHeading ya viene suavizado, una
+              // transición larga acá encima sumaría una segunda capa de atraso
               transition: 'transform 0.1s linear',
             }}
           >
@@ -854,9 +798,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
   );
 }
 
-// Líneas divisorias + números de celda dentro de un patio — solo
-// visual, no clickeable (para no competir con el click del patio
-// completo, que sigue abriendo "ver materiales / marcar ubicación").
+// solo visual, no clickeable — no debe competir con el click del patio completo
 function ZoneGridOverlay({ grid, color }) {
   if (!grid || grid.cells.length <= 1) return null;
   const { rows, cols, bounds } = grid;
@@ -883,20 +825,14 @@ function ZoneGridOverlay({ grid, color }) {
   );
 }
 
-// Handles arrastrables para el editor de forma del mapa (admin-only):
-// un círculo grande en el centro para mover el patio entero, y uno chico
-// por cada vértice para redibujar su forma. Usa Pointer Capture — al
-// apretar un handle, TODOS los eventos siguientes de ese dedo/mouse
-// quedan enganchados a ese mismo elemento hasta soltar, así que no hace
-// falta rastrear "cuál handle se está arrastrando" a mano ni escuchar
-// eventos globales en el SVG.
+// handles del editor de forma (admin-only): círculo grande = mover el patio
+// entero, chicos = vértices. usa Pointer Capture, así no hay que rastrear a
+// mano cuál handle se está arrastrando
 function ZoneShapeEditor({ zoneKey, points, centroid, onDragStart, onDragMove, onDragEnd, onInsertStart }) {
   return (
     <g>
-      {/* Puntos medios de cada lado — arrastrarlos agrega un vértice nuevo
-          ahí mismo (para poder doblar el patio en más de 4 esquinas). Se
-          dibujan primero para que, si quedan muy pegados a una esquina
-          real, el vértice (dibujado después, encima) gane el toque. */}
+      {/* puntos medios: arrastrarlos agrega un vértice nuevo. van primero para que
+          el vértice real (dibujado después, encima) gane el toque si quedan pegados */}
       {points.map((p, i) => {
         const next = points[(i + 1) % points.length];
         const mx = (p.x + next.x) / 2;
@@ -951,10 +887,7 @@ function ZoneShapeEditor({ zoneKey, points, centroid, onDragStart, onDragMove, o
   );
 }
 
-// Selector visual de celda: una grilla clickeable con la misma forma
-// (filas x columnas) que el patio real, para elegir dónde exactamente
-// dentro de la zona queda el material — el "tocar el cuadro exacto"
-// pedido en vez de una lista plana con 70+ opciones.
+// grilla clickeable en vez de una lista plana con 70+ opciones
 function CellPicker({ zoneKey, value, onChange, zoneCellsByKey }) {
   const grid = zoneCellsByKey[zoneKey];
   if (!grid || grid.cells.length <= 1) return null;
@@ -1037,9 +970,7 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
     }
   };
 
-  // Se incluye el propio patio como destino posible: con celdas, mover
-  // "de P1-A a P1-A, celda 3" es un caso válido (reorganizar dentro del
-  // mismo patio), no un no-op como antes.
+  // incluye el propio patio como destino: mover a otra celda del mismo patio es válido
   const destinationOptions = materialZoneKeys;
 
   const handleZoneChange = (e) => {
@@ -1114,11 +1045,7 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
                     onChange={() => toggleOne(it.id)}
                     className="h-4 w-4 rounded border-slate-300 dark:border-slate-600"
                   />
-                  {/* Mismo círculo de color que el bote de pintura de
-                      Materiales/Preservación/Historial — así se identifica
-                      de un vistazo cuál está marcado y cuál no, sin
-                      depender solo del tinte de fondo de la fila (más
-                      difícil de notar en pantallas chicas o con poca luz). */}
+                  {/* mismo bote de pintura que el resto, más notorio que solo el tinte de fondo */}
                   {it.paintColor && (
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/10"
@@ -1241,29 +1168,15 @@ function HistorialModal({ onClose }) {
   );
 }
 
-// Calibración GPS (admin-only). La bodega real no es un rectángulo, así
-// que además de recalibrar los 4 puntos sembrados por la migración, el
-// admin puede agregar tantos puntos extra como haga falta — más puntos
-// bien repartidos por el perímetro real mejoran el ajuste de la
-// transformación GPS→mapa (ver lib/geo/affineTransform.js), y no hay
-// ninguna razón para limitarlo a 4. Agregar uno es: tocar en el plano
-// dónde va (map_x/map_y), ponerle un nombre, y — parado físicamente en
-// ese mismo lugar — capturar la posición GPS real en un solo paso
-// (getCurrentPosition, no watchPosition: acá alcanza una sola lectura
-// buena, no hace falta seguimiento continuo).
-// La primera lectura que devuelve getCurrentPosition suele venir de
-// triangulación por WiFi/antenas (rápida pero puede errar por 100+
-// metros) — el chip GPS real recién se "afirma" después de unos
-// segundos captando satélites. Para calibrar (a diferencia del GPS en
-// vivo, donde 5-15m de margen es aceptable) sí vale la pena esperar:
-// se escuchan varias lecturas durante unos segundos y se usa la de
-// mejor precisión (`accuracy` más chico), no la primera que llegue.
-// watchPosition() tiene fama de comportarse mal en algunos navegadores
-// móviles (no dispara el callback de éxito ni una sola vez en ciertos
-// casos, aunque haya señal real) — por eso esto NO usa watchPosition.
-// En cambio, pide la posición varias veces seguidas con
-// getCurrentPosition (la función simple, la que sí venía funcionando)
-// y se queda con la lectura de mejor precisión de todo el grupo.
+// calibración GPS (admin-only). la bodega no es un rectángulo, así que además
+// de los 4 puntos sembrados por la migración se pueden agregar los que hagan
+// falta — más puntos por el perímetro mejoran el ajuste (lib/geo/affineTransform.js).
+//
+// no usa watchPosition (falla en algunos navegadores móviles, a veces ni
+// dispara el callback). en cambio pide getCurrentPosition varias veces y se
+// queda con la de mejor accuracy — la primera lectura suele ser triangulación
+// WiFi (rápida pero puede errar 100+ metros), el chip GPS tarda unos segundos
+// en afirmarse
 function captureBestPosition({ durationMs = 15000, intervalMs = 2500 } = {}) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
@@ -1282,8 +1195,7 @@ function captureBestPosition({ durationMs = 15000, intervalMs = 2500 } = {}) {
         },
         (err) => {
           if (err.code === err.PERMISSION_DENIED) permissionDenied = true;
-          // POSITION_UNAVAILABLE / TIMEOUT de un intento puntual: se
-          // ignora, el siguiente intento del ciclo puede sí funcionar.
+          // otros errores puntuales se ignoran, el siguiente intento puede andar
         },
         { enableHighAccuracy: true, maximumAge: 0, timeout: intervalMs }
       );
@@ -1311,14 +1223,9 @@ function CalibracionModal({ refs, zones, showToast, onSaved, onClose }) {
   const [creating, setCreating] = useState(false);
   const svgRef = useRef(null);
 
-  // Aviso inmediato SOLO ante un posible error de dedo (marcar el mismo
-  // punto dos veces sin querer) — nunca bloquea ni descarta nada, el
-  // punto siempre queda guardado tal cual se marcó. El GPS de celular
-  // tiene su propio margen de error (puede ser de 20-50m), así que dos
-  // puntos que en la realidad están bien separados pueden guardarse con
-  // coordenadas que parecen "cercanas" solo por ruido de la señal —
-  // por eso el umbral es chico (3m, casi el mismo lugar exacto) en vez
-  // de una distancia que el propio GPS ya puede confundir por su cuenta.
+  // solo avisa (no bloquea) ante un posible error de dedo. umbral chico a
+  // propósito: el GPS ya tiene 20-50m de margen propio, un umbral más grande
+  // confundiría puntos que en la realidad están bien separados
   const MIN_SEPARATION_M = 3;
   const warnIfTooClose = (lat, lng, excludeId) => {
     const cercano = refs.find((r) =>
@@ -1512,14 +1419,11 @@ function CalibracionModal({ refs, zones, showToast, onSaved, onClose }) {
 const TRAZADO_MIN_STEP_M = 2; // no agregar un punto nuevo si no te moviste al menos esto
 const TRAZADO_MAX_ACCURACY_M = 20; // descartar lecturas con mucho ruido
 
-// Alternativa a CalibracionModal: en vez de marcar 3-4 puntos sueltos y
-// esperar que alcancen para ajustar una transformación GPS→plano (lo que
-// falla si el predio no tiene esquinas accesibles bien separadas), un
-// admin camina el borde real del patio con el GPS activo y la app arma
-// el polígono real a partir de ese recorrido. Resolver "en qué patio
-// está alguien" contra este polígono (ver resolveZoneFromGpsPolygons en
-// lib/geo/affineTransform.js) no depende de ninguna transformación —
-// compara el punto GPS directo contra el polígono caminado.
+// alternativa a CalibracionModal: el admin camina el borde del patio con el
+// GPS activo y la app arma el polígono a partir del recorrido. resolver la
+// zona contra este polígono (resolveZoneFromGpsPolygons) no necesita ninguna
+// transformación, compara el punto GPS directo — útil cuando el predio no
+// tiene esquinas accesibles para calibrar por puntos
 function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, onClose }) {
   const [selectedZone, setSelectedZone] = useState('');
   const [walking, setWalking] = useState(false);
@@ -1560,7 +1464,6 @@ function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, o
     setWalking(false);
   };
 
-  // Nunca debe seguir corriendo si se cierra el modal a mitad de camino.
   useEffect(() => () => {
     if (watchIdRef.current != null) navigator.geolocation.clearWatch(watchIdRef.current);
   }, []);
@@ -1576,11 +1479,7 @@ function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, o
       showToast?.('Hacen falta al menos 3 puntos caminados para trazar el patio.', 'warning');
       return;
     }
-    // Si todavía estaba caminando, frena solo — antes había que acordarse
-    // de tocar "Terminar caminata" primero, y como el botón de guardar
-    // quedaba apagado mientras tanto, tocarlo en ese estado no hacía
-    // absolutamente nada (ni error ni aviso), lo que parecía que la app
-    // se había colgado en vez de simplemente estar esperando ese paso.
+    // si seguía caminando, frena solo — no hace falta tocar "Terminar" antes
     if (walking) stopWalk();
     setSaving(true);
     try {
@@ -1608,10 +1507,7 @@ function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, o
     }
   };
 
-  // Vista previa liviana: normaliza los puntos caminados (lat/lng reales)
-  // a un cuadrado de 0 a 200 para poder dibujarlos, sin necesitar ninguna
-  // calibración — es solo para que quien está caminando vea que el
-  // recorrido tiene la forma esperada, no un plano en escala real.
+  // normaliza lat/lng a un cuadrado 0-200, solo para verificar la forma, no a escala real
   const previewPoints = useMemo(() => {
     if (points.length < 2) return null;
     const lats = points.map((p) => p.lat);
@@ -1722,11 +1618,8 @@ const ZONE_KIND_OPTIONS = [
   { value: 'building', label: 'Edificio/instalación (solo referencia)' },
 ];
 
-// Crea un patio nuevo: se define la identidad acá (clave/nombre/grupo/
-// tipo) y recién al cerrar este modal aparece dibujado como un cuadrado
-// por defecto en el centro del mapa, listo para arrastrar a su lugar
-// real — el alta de verdad (POST) pasa recién cuando se aprieta
-// "Guardar" en la barra de edición, junto con la forma final.
+// define la identidad acá; el POST real pasa recién al apretar "Guardar" en
+// la barra de edición, junto con la forma. hasta entonces es un cuadrado default
 function NuevaZonaModal({ existingKeys, onConfirm, onClose }) {
   const [zoneKey, setZoneKey] = useState('');
   const [label, setLabel] = useState('');
@@ -1785,11 +1678,8 @@ function NuevaZonaModal({ existingKeys, onConfirm, onClose }) {
   );
 }
 
-// Renombrar un patio cambia su clave real (lo que queda guardado en cada
-// material) — por eso pide confirmación explícita mostrando qué se va a
-// actualizar, no es solo cambiar un texto cosmético. onConfirm hace el
-// llamado real y solo cierra el modal si sale bien (si falla, showToast
-// ya avisó el motivo y el modal se queda abierto para reintentar).
+// renombrar cambia la clave real guardada en cada material, por eso pide
+// confirmación explícita — no es solo un texto cosmético
 function RenombrarZonaModal({ zone, existingKeys, showToast, onConfirm, onClose }) {
   const [newKey, setNewKey] = useState(zone?.key || '');
   const [label, setLabel] = useState(zone?.label || '');
@@ -1838,13 +1728,8 @@ function RenombrarZonaModal({ zone, existingKeys, showToast, onConfirm, onClose 
   );
 }
 
-// Diagnóstico de por qué el GPS te asigna un patio y no otro (admin).
-// Muestra, para tu posición actual, el puntaje de CADA patio trazado
-// (distancia al centro del trazado ÷ su radio) ordenado de mejor a peor,
-// más el tamaño de cada trazado. Sirve para ver de una si un trazado
-// quedó corrido (su centro cae lejos de donde está el patio de verdad) o
-// quedó demasiado grande (radio enorme que se come a los vecinos), en
-// vez de tener que adivinar caminando una y otra vez.
+// muestra el puntaje de cada patio trazado (distancia al centro / radio) para
+// tu posición actual — sirve para detectar un trazado corrido o demasiado grande
 function DiagnosticoGpsModal({ zonePolygons, showToast, onClose }) {
   const [pos, setPos] = useState(null);
   const [error, setError] = useState(null);

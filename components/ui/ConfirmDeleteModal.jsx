@@ -3,12 +3,8 @@ import { AlertTriangle, Trash2 } from 'lucide-react';
 import Modal from './Modal';
 import Button from './Button';
 
-// Modal de confirmación reutilizable para borrados destructivos —
-// reemplaza los `window.confirm` sueltos que no mostraban identificación
-// clara del registro ni un estado de carga mientras la eliminación
-// estaba en curso. `identificacion` es la lista de pares label/valor a
-// mostrar (código Noatum, TAG, Item Code, descripción, etc.) — el
-// llamador decide qué mostrar según el tipo de registro.
+// `identificacion` es la lista de pares label/valor a mostrar (código
+// Noatum, TAG, etc.) — cada llamador decide qué mostrar.
 export default function ConfirmDeleteModal({
   open,
   title = 'Eliminar registro',

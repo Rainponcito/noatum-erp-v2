@@ -3,9 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Borra un registro puntual de carga/descarga de camión — para corregir
-// un toque equivocado (el botón no pide confirmación al registrar, así
-// que esta es la única forma de deshacerlo).
+// única forma de deshacer un toque equivocado, el botón no pide confirmación
 export async function DELETE(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['historial-actividad']);
   if (!auth.ok) return auth.response;

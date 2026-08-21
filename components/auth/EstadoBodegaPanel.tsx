@@ -18,19 +18,10 @@ function textoTurno(letra: "A" | "B", t: { enTurno: boolean; dia?: number; deDia
   return `Turno ${letra} descansando · vuelve en ${t.diasParaVolver} día${t.diasParaVolver === 1 ? "" : "s"}`
 }
 
-// Panel izquierdo del login en desktop (ver noatum-spline-login.tsx): en
-// vez de ser solo una foto fija, muestra un vistazo real y en vivo de la
-// bodega — qué cuadrilla está en terreno hoy y cuántos movimientos van en
-// el día. En mobile ese panel izquierdo completo no existe (queda oculto
-// con lg:hidden), así que este mismo componente se reusa también ahí,
-// justo bajo el logo — por eso admite `theme`: el panel izquierdo de
-// desktop siempre es oscuro (fondo fijo), pero en mobile el panel derecho
-// sí cambia entre claro/oscuro, y el glass oscuro fijo se veía roto sobre
-// fondo blanco.
-//
-// Se pide SIN sesión (/api/public/estado-bodega, ver ese archivo para el
-// porqué es seguro exponerlo así) y nunca rompe el login si falla: si no
-// hay datos, el panel simplemente no se muestra.
+// panel del login (noatum-spline-login.tsx) con datos en vivo de la bodega: cuadrilla en terreno + movimientos del día.
+// se reusa en mobile bajo el logo, por eso el prop `theme` — en desktop el panel izquierdo es siempre oscuro,
+// pero en mobile cambia con el tema.
+// se pide sin sesión (/api/public/estado-bodega) y nunca rompe el login si falla
 export function EstadoBodegaPanel({ className, theme = "dark" }: { className?: string; theme?: "light" | "dark" }) {
   const [estado, setEstado] = useState<EstadoBodega | null>(null)
 
@@ -42,8 +33,7 @@ export function EstadoBodegaPanel({ className, theme = "dark" }: { className?: s
         const data = await res.json()
         if (!cancelled) setEstado(data)
       } catch {
-        // Silencioso a propósito: sin esto la pantalla de login no debe
-        // mostrar ningún error, solo se queda sin el panel vivo.
+        // silencioso a propósito, el login no debe romperse por esto
       }
     }
     cargar()
@@ -55,10 +45,7 @@ export function EstadoBodegaPanel({ className, theme = "dark" }: { className?: s
   }, [])
 
   if (!estado?.turno) return null
-  // En los 2 días de entrega compartida (el día 8 de un turno = día 1 del
-  // otro) estadoDeCuadrilla marca a AMBOS como "en terreno" — `activo` ya
-  // viene resuelto por hora desde el servidor (turnoDeEvento), no hay que
-  // volver a adivinar acá cuál de los dos es.
+  // ojo: en los días de entrega compartida ambos turnos marcan "en terreno" — `activo` ya viene resuelto del server
   const turnoEnTerreno = estado.turno.activo
   const estadoTurno = estado.turno[turnoEnTerreno]
 

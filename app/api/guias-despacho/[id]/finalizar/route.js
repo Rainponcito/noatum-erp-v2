@@ -4,9 +4,7 @@ import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { sendPushNotification } from '@/lib/push/webpush';
 
-// Cierra el chequeo de una guía — solo quien la tomó (o un Admin), y
-// solo si de verdad está EN_PROCESO (no se puede finalizar una guía que
-// nadie tomó todavía, ni una ya finalizada).
+// solo quien tomó la guía (o Admin), y solo si está EN_PROCESO
 export async function POST(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;
@@ -39,15 +37,8 @@ export async function POST(req, { params }) {
       .single();
     if (error) throw new Error(error.message);
 
-    // Sin el código interno (GD-######) acá tampoco: a esta altura ya
-    // existen el N° de guía real y el camión (son obligatorios para
-    // poder finalizar, ver validación arriba), que es lo que de verdad
-    // identifica la guía para quien trabaja en bodega.
     const mensaje = `✅ ${usuario} finalizó el chequeo — Guía N° ${data.numero_guia} · Camión ${data.camion}.`;
-    // after(): sin esto, la función serverless se puede congelar apenas
-    // se manda la respuesta, cortando el await pendiente dentro de
-    // sendPushNotification antes de que termine (ver
-    // app/api/guias-despacho/route.js).
+    // sin after() la función serverless se puede congelar antes de que termine el push (ver guias-despacho/route.js)
     after(() => {
       sendPushNotification(mensaje, { title: 'Chequeo finalizado', url: '/' })
         .catch((err) => console.error('[guias-despacho/finalizar] Error notificando por push:', err.message));

@@ -3,10 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Borra un registro puntual del historial de reubicaciones — solo afecta
-// el historial/el avance por turno, nunca la ubicación actual del
-// material (esa ya quedó aplicada en `items.ubicacion` al momento del
-// cambio, este borrado no la revierte).
+// borra solo el registro del historial, no revierte items.ubicacion
 export async function DELETE(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['historial-actividad']);
   if (!auth.ok) return auth.response;

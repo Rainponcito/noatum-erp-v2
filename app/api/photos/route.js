@@ -4,8 +4,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { savePhotos } from '@/lib/upload';
 import { EVIDENCE_UPLOAD_ROLES, EVIDENCE_DELETE_ROLES } from '@/lib/permissions';
 
-// Tabla que guarda el contador `fotoCount` para cada tipo de evidencia.
-// Se usa para mantener ese contador sincronizado tras subir/borrar fotos.
+// tabla con el contador fotoCount para cada tipo de evidencia
 const FOTO_COUNT_TABLE_BY_TIPO = {
   movimiento: 'movimientos',
   ejecucion: 'ejecuciones',
@@ -22,7 +21,6 @@ export async function GET(req) {
     const recordId = searchParams.get('recordId');
     const supabase = auth.supabase;
 
-    // Consultar evidencias (guardadas como archivo/key relativa, ahora en Cloudflare R2 privado)
     const { data: rows, error: rowsErr } = await supabase
       .from('evidencias')
       .select('id, ruta, nombre, tipo, recordId, usuario, fecha')
@@ -31,7 +29,6 @@ export async function GET(req) {
       .order('id', { ascending: true });
     if (rowsErr) throw new Error(rowsErr.message);
 
-    // Consultar evidencias de preservacion
     let presRows = [];
     if (tipo === 'ejecucion') {
       const { data, error: presErr } = await supabase
@@ -62,7 +59,7 @@ export async function GET(req) {
       return NextResponse.json(processedRows.filter((r) => r.ruta));
     }
 
-    // Tabla de fotos de legado (base64)
+    // tabla legado, fotos en base64
     const { data: legacyRows, error: legacyErr } = await supabase
       .from('fotos')
       .select('data')
@@ -82,24 +79,18 @@ export async function POST(req) {
   try {
     const supabase = auth.supabase;
     const { tipo, recordId, data } = await req.json();
-    // El autor de la evidencia viene de la sesión verificada, nunca del
-    // body — mismo criterio que el resto de la app (ver comentario en
-    // app/api/recepciones/route.js). Antes se aceptaba `usuario` tal cual
-    // lo mandara el navegador, así que cualquiera con permiso de subir
-    // evidencia podía firmarla con el nombre de otra persona.
+    // el usuario sale de la sesión, no del body — que nadie firme evidencia con otro nombre
     const usuario = auth.user.name || auth.user.username;
     if (!data) {
       return NextResponse.json({ error: 'Falta el contenido de la foto' }, { status: 400 });
     }
 
-    // 2. Limitar tamaño (Límite: 5MB)
     const limitBytes = 5 * 1024 * 1024;
     const approximateBytes = (data.length * 3) / 4;
     if (approximateBytes > limitBytes) {
       return NextResponse.json({ error: 'La imagen excede el límite de 5MB' }, { status: 400 });
     }
 
-    // 3. Validar Mime Type
     const { parseDataUrl } = await import('@/lib/storage/r2');
     const parsed = parseDataUrl(data);
     if (!parsed) {
@@ -110,22 +101,19 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Tipo de archivo no permitido (solo JPEG, PNG, WEBP)' }, { status: 400 });
     }
 
-    // 4. Máximo 15 fotos por recepción
     const { count: currentCount, error: countErr } = await supabase
       .from('evidencias')
       .select('*', { count: 'exact', head: true })
       .eq('tipo', tipo)
       .eq('recordId', recordId);
-    
+
     if (!countErr && currentCount >= 15) {
       return NextResponse.json({ error: 'Límite máximo de 15 fotos por recepción alcanzado' }, { status: 400 });
     }
 
-    // Guardar en R2 y registrar en la tabla evidencias (guardando objectKey en ruta)
-    // NOTA DE PRODUCCIÓN: Esta subida en Base64 es temporal y será sustituida por URLs PUT firmadas directamente desde el navegador a R2.
+    // TODO: esta subida en base64 es temporal, debería ser URL PUT firmada directo desde el navegador
     await savePhotos([data], tipo, recordId, usuario || 'sistema');
 
-    // 5. Recalcular fotoCount real usando COUNT(*) en base de datos
     const { count: realCount, error: realCountErr } = await supabase
       .from('evidencias')
       .select('*', { count: 'exact', head: true })
@@ -195,8 +183,7 @@ export async function DELETE(req) {
       return NextResponse.json({ success: true });
     }
 
-    // 2. Comprobar que la evidencia existe. Preservacion puede vivir en
-    // `evidencias_preservacion`; recepciones/despachos/items en `evidencias`.
+    // preservacion vive en evidencias_preservacion, el resto en evidencias
     const { data: evidenciaGeneral, error: fetchErr } = await supabase
       .from('evidencias')
       .select('*')
@@ -222,17 +209,14 @@ export async function DELETE(req) {
       recordId: evidenciaPreservacion.preservacion_id,
     };
 
-    // 3. Comprobar que el tipo de evidencia es uno de los soportados
-    // (recepción/despacho o chequeo de preservación).
     if (!FOTO_COUNT_TABLE_BY_TIPO[evidencia.tipo]) {
       return NextResponse.json({ error: 'Acceso denegado: Tipo de evidencia no soportado' }, { status: 400 });
     }
 
-    // 4. Borrar primero el objeto de Cloudflare R2
     const { deleteFromR2 } = await import('@/lib/storage/r2');
     const objectKey = evidencia.ruta;
-    
-    // Si la ruta guardada es una URL completa legacy, extraer el key
+
+    // por si la ruta guardada es una URL completa legacy
     let resolvedKey = objectKey;
     if (objectKey.startsWith('http://') || objectKey.startsWith('https://')) {
       try {
@@ -244,20 +228,15 @@ export async function DELETE(req) {
       }
     }
 
-    // Solo si R2 borra con éxito, eliminamos la fila de Supabase
+    // recién borramos la fila si R2 borró bien
     await deleteFromR2(resolvedKey);
 
-    // 5. Borrar la fila en Supabase
     const { error: deleteErr } = await supabase
       .from(evidenciaGeneral ? 'evidencias' : 'evidencias_preservacion')
       .delete()
       .eq('id', id);
     if (deleteErr) throw new Error(deleteErr.message);
 
-    // 6. Recalcular el fotoCount real usando COUNT(*) para el tipo que
-    // realmente corresponde a esta evidencia (antes quedaba fijo en
-    // "movimiento", así que borrar una evidencia de preservación nunca
-    // actualizaba el contador de la ejecución correspondiente).
     const { count: generalCount, error: generalCountErr } = await supabase
       .from('evidencias')
       .select('*', { count: 'exact', head: true })

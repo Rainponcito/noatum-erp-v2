@@ -7,12 +7,8 @@ import { generarCodigoOtp, generarTokenOtp, hashOtp, enmascararEmail } from '@/l
 import { enviarCorreoOtp } from '@/lib/email/mailer';
 import { notifySoporteOfNewAccount } from '@/lib/server/notificarCuentaNueva';
 
-// Autoregistro público desde la pantalla de login. A propósito el rol NO
-// se toma nunca del cliente: cualquier visitante sin sesión podía antes
-// elegir "administrador" en el formulario y el backend lo aceptaba tal
-// cual — un registro público solo puede crear cuentas de operador; un
-// administrador tiene que asignar los roles con más privilegio desde
-// Administración > Usuarios (requireRole ahí sí exige sesión de admin).
+// autoregistro público: el rol nunca sale del body, siempre operador.
+// roles con más privilegio se asignan desde Administración > Usuarios
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request) {
@@ -60,13 +56,8 @@ export async function POST(request) {
 
     await notifySoporteOfNewAccount(supabase, { name: cleanName, username: cleanUsername, email: cleanEmail });
 
-    // Mismo segundo paso que el login (ver app/api/auth/login/route.js):
-    // confirma que la cuenta realmente es dueña del correo antes de crear
-    // la sesión real. Antes esta ruta devolvía éxito y user directo, sin
-    // pasar por finalizarLogin() en ningún momento — la cuenta quedaba
-    // creada pero sin ninguna cookie de sesión válida, y el frontend
-    // igual la mostraba como "adentro" (una sesión fantasma del lado del
-    // cliente, sin nada real detrás en el servidor).
+    // mismo paso de OTP que el login, para confirmar que el correo es real
+    // antes de dejar entrar (ver app/api/auth/login/route.js)
     const codigo = generarCodigoOtp();
     const token = generarTokenOtp();
     const { error: otpInsertErr } = await supabase.from('login_otp').insert({

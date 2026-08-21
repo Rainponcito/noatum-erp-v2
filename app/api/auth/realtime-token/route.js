@@ -3,12 +3,9 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 import { signSupabaseRealtimeJwt } from '@/lib/auth/realtimeJwt';
 
-// Token de corta duración para que el navegador autentique el cliente de
-// Supabase Realtime (`supabase.realtime.setAuth(token)`). Cualquier rol
-// autenticado puede pedir el suyo — el rol real siempre sale de
-// requireRole() (que lo relee de la tabla `usuarios`), nunca de nada que
-// mande el cliente, así que el JWT firmado refleja el rol verdadero del
-// usuario y las políticas RLS de Realtime confían en eso.
+// token corto para supabase.realtime.setAuth(token). el rol viene de
+// requireRole() (relee la tabla usuarios), nunca del cliente, así que las
+// políticas RLS de Realtime pueden confiar en el JWT firmado
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

@@ -28,11 +28,7 @@ export default function ItemEditModal({ open, onClose, onSave, catalogos, onAddC
 
   if (!open || !form) return null;
 
-  // Sin esto, tocar afuera del modal (o la X, o Escape) mientras se
-  // escribe cerraba todo sin avisar — "se borra el progreso" reportado
-  // por un usuario. Mismo mecanismo que ya usa NuevaRecepcionModal.jsx:
-  // si hay algo distinto al item original, Modal.jsx pide confirmar
-  // antes de descartar en vez de cerrar directo.
+  // dirty check para que Modal pida confirmación antes de cerrar sin guardar
   const isDirty = item ? Object.keys(form).some((k) => (form[k] ?? '') !== (item[k] ?? '')) : false;
 
   const set = (k) => (v) => {

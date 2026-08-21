@@ -4,13 +4,9 @@ import { Search, ArrowUpDown } from 'lucide-react';
 
 const HIDE_ALL_SENTINEL = ' __NOATUM_HIDE_ALL__ ';
 
-// Menú de filtro/orden posicionado en coordenadas de pantalla exactas —
-// pensado para colgar del ícono nativo de encabezado de Glide Data Grid
-// (hasMenu + onHeaderMenuClick, que ya da el Rectangle real de esa
-// columna) en vez de vivir en una barra aparte. Misma lógica de checklist
-// que components/ui/HeaderFilter.jsx (que sigue usándose en tablas HTML
-// planas), pero controlada desde afuera: se abre/cierra por prop, no por
-// su propio botón.
+// se posiciona en coordenadas de pantalla exactas, colgado del ícono de
+// header de Glide Data Grid (onHeaderMenuClick da el Rectangle). misma
+// checklist que HeaderFilter.jsx pero controlada por prop, no por botón propio
 export default function GridFilterPopover({ anchor, label, uniqueValues = [], selectedValues = [], onChange, onSort, sortDir, onClose }) {
   const [search, setSearch] = useState('');
   const ref = useRef(null);

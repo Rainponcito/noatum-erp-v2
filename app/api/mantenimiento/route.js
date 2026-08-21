@@ -4,10 +4,8 @@ import { ONLY_SOPORTE } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { invalidarCacheMantenimiento } from '@/lib/server/mantenimiento';
 
-// Prender/apagar el modo mantenimiento — exclusivo Soporte, mismo criterio
-// de "llave maestra" que layout-config: es un cambio que afecta a todo el
-// equipo de una. El estado en sí lo lee todo el mundo desde
-// /api/status/mantenimiento (público).
+// prender/apagar mantenimiento, exclusivo Soporte. el estado lo lee
+// cualquiera desde /api/status/mantenimiento (público)
 export async function GET() {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;

@@ -6,11 +6,8 @@ import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { isValidUbicacion } from '@/lib/warehouseZones';
 import { getEffectiveZonesServer } from '@/lib/server/bodegaZonas';
 
-// GET: historial de cambios de ubicación, más reciente primero. Filtros
-// opcionales — ?itemId= para el timeline de un material puntual, ?zona=
-// para "ver historial de esta zona" desde el mapa (coincide contra
-// ubicacion_nueva U ubicacion_anterior, para no perder de vista los
-// cambios que sacaron material de esa zona).
+// historial de cambios de ubicación. ?zona= matchea contra nueva y anterior,
+// así no se pierden los cambios que sacaron material de esa zona
 export async function GET(req) {
   const auth = await requireRole(MODULE_ACCESS['mapa-bodega']);
   if (!auth.ok) return auth.response;
@@ -31,11 +28,8 @@ export async function GET(req) {
   }
 }
 
-// POST: reubica uno o varios materiales a una zona nueva. Recorre cada
-// id server-side (nunca un UPDATE masivo directo) — mismo criterio que
-// el borrado masivo de materiales (app/api/items/route.js DELETE):
-// resultado en 3 baldes (updated/omitted/errors), el éxito parcial es
-// un resultado válido, no un error general.
+// recorre id por id (nada de UPDATE masivo) y devuelve updated/omitted/errors,
+// igual que el DELETE masivo de items
 export async function POST(req) {
   const auth = await requireRole(MODULE_ACCESS['mapa-bodega']);
   if (!auth.ok) return auth.response;

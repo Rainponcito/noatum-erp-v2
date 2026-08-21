@@ -6,8 +6,7 @@ import { nowChile } from '@/lib/helpers';
 import { registrarAuditoria } from '@/lib/server/auditoria';
 import { notifyRequesterRejected } from '@/lib/server/soporteTemporal';
 
-// Rechaza una solicitud pendiente. Restringido a baseRole === SOPORTE,
-// mismo criterio que /otorgar.
+// rechaza una solicitud pendiente, mismo criterio de baseRole que /otorgar
 export async function POST(req) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

@@ -35,8 +35,7 @@ export async function GET(req, { params }) {
   }
 }
 
-// Genera (o regenera, como nueva versión) el PDF real del protocolo en el
-// servidor y lo sube a R2. No captura HTML: arma el documento con pdf-lib.
+// genera (o regenera como versión nueva) el PDF con pdf-lib y lo sube a R2 — no es captura de HTML
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -79,9 +78,7 @@ export async function POST(req, { params }) {
       if (pdfInsertErr) throw new Error(pdfInsertErr.message);
       pdfRow = data;
     } catch (storageErr) {
-      // Si el PDF sí se pudo construir pero falló R2 o el registro de la
-      // versión, igual devolvemos una descarga directa para no bloquear la
-      // operación en terreno. No queda versionado hasta corregir storage/DB.
+      // el PDF sí se generó pero falló R2/DB — devolvemos la descarga igual para no trabar a la gente en terreno
       return NextResponse.json({
         id: `local_${Date.now()}`,
         protocolo_id: id,
@@ -95,17 +92,12 @@ export async function POST(req, { params }) {
       }, { status: 201 });
     }
 
-    // El frontend descarga el PDF apenas se genera (flujo automático:
-    // guardar → generar → descargar → enviar → guardar copia → éxito), así
-    // que la URL firmada viaja en la misma respuesta — sin esto habría que
-    // pedirla aparte con un segundo viaje a /pdf (GET) antes de poder
-    // descargar.
+    // la URL firmada va en la misma respuesta porque el front descarga apenas se genera (sin esto sería un segundo GET)
     let url = publicUrl || null;
     try {
       url = await getSignedReadUrl(objectKey);
     } catch {
-      // Si falla la URL firmada, usamos la URL pública devuelta por R2 para
-      // no completar la generación sin descarga visible para el usuario.
+      // si falla, queda la URL pública como fallback
     }
 
     return NextResponse.json({ ...pdfRow, persisted: true, url }, { status: 201 });
@@ -114,10 +106,7 @@ export async function POST(req, { params }) {
   }
 }
 
-// Elimina una versión de PDF ya generada (ver PROTOCOLO_PDF_DELETE_ROLES).
-// Borra tanto el objeto en R2 como la fila en
-// protocolo_pdfs; si el objeto ya no existe en R2 igual se limpia la fila,
-// para no dejar entradas huérfanas en la lista de versiones.
+// borra el objeto en R2 y la fila en protocolo_pdfs; si R2 falla igual limpia la fila
 export async function DELETE(req, { params }) {
   const auth = await requireRole(PROTOCOLO_PDF_DELETE_ROLES);
   if (!auth.ok) return auth.response;

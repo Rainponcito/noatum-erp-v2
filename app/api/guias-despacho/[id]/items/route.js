@@ -3,8 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Solo quien tomó la guía (o un Admin) puede tocar su checklist — evita
-// que dos personas editen el mismo chequeo en paralelo sin darse cuenta.
+// solo quien tomó la guía (o Admin) puede tocar el checklist
 async function assertPuedeEditar(supabase, guiaId, user) {
   const { data: guia, error } = await supabase.from('guias_despacho').select('estado, tomada_por').eq('id', guiaId).maybeSingle();
   if (error) throw new Error(error.message);
@@ -19,7 +18,6 @@ async function assertPuedeEditar(supabase, guiaId, user) {
   return { ok: true };
 }
 
-// POST: agrega una fila al checklist de materiales de la guía.
 export async function POST(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;

@@ -8,10 +8,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import ProtocolBadge, { PROTOCOL_CONFIGS } from '@/components/ui/ProtocolBadge';
 import ProtocoloDigitalModal from './ProtocoloDigitalModal';
 
-// Punto de entrada al Protocolo Digital (arquitectura/prototipo, ver
-// ProtocoloDigitalModal.jsx) desde cualquier material con preservación
-// activa, más la tabla de referencia de nomenclatura de actividades ya
-// usada en el resto del sistema (ProtocolBadge).
+// Entrada al Protocolo Digital (ver ProtocoloDigitalModal.jsx) para materiales con preservación activa,
+// más la referencia de nomenclatura de actividades (ProtocolBadge).
 export default function CentroPreservacionProtocolos({ items = [], user, today, showToast }) {
   const [query, setQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState(null);

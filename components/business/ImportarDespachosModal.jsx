@@ -6,12 +6,8 @@ import { computeStock } from '@/lib/helpers';
 import { parseDespachosXlsx, downloadDespachoPlantillaXlsx } from '@/lib/excel/despachosExcel';
 import { movimientosService } from '@/lib/services/movimientosService';
 
-// Importar Despachos desde Excel: sube un archivo, cada fila se resuelve
-// contra el inventario (por Código Noatum) y se muestra acá para revisar
-// ANTES de crear nada — nunca se descuenta stock a ciegas desde una
-// planilla. Al confirmar, el servidor (app/api/movimientos/bulk-despacho)
-// recorre cada fila con la misma validación que el formulario manual
-// (stock, FMR, Picking Ticket según la configuración activa).
+// Sube el excel, resuelve cada fila contra el inventario por Código Noatum y muestra el preview
+// antes de crear nada. El servidor (bulk-despacho) valida de nuevo con las mismas reglas del form manual.
 export default function ImportarDespachosModal({ open, onClose, items = [], movimientos = [], validaciones = [], showToast, refreshData }) {
   const fileInputRef = useRef(null);
   const [rows, setRows] = useState([]);
@@ -55,9 +51,7 @@ export default function ImportarDespachosModal({ open, onClose, items = [], movi
     }
   };
 
-  // Resuelve cada fila contra el inventario cargado en pantalla, solo
-  // para mostrarle al usuario qué va a pasar — la validación que de
-  // verdad decide qué se crea corre en el servidor sobre datos frescos.
+  // solo preview visual, la validación real corre en el servidor con datos frescos
   const previewByStock = {};
   const preview = rows.map((row, idx) => {
     const codigo = (row.codigo || '').trim();

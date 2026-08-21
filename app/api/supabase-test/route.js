@@ -3,9 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Endpoint de diagnóstico manual (no lo usa ninguna pantalla de la app).
-// Bloqueado fuera de development y, aun ahí, exige sesión de admin — antes
-// no tenía ninguna guarda y devolvía filas crudas de la tabla de prueba.
+// diagnóstico manual, ninguna pantalla lo usa. Bloqueado fuera de development
+// y exige admin igual — ojo, esto expone filas crudas de la tabla de prueba
 export async function GET() {
   if (process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'No disponible en producción.' }, { status: 403 });

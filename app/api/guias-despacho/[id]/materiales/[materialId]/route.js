@@ -17,7 +17,6 @@ async function assertPuedeEditar(supabase, guiaId, user) {
   return { ok: true };
 }
 
-// PUT: completa/edita un material extra (descripción/observaciones).
 export async function PUT(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;
@@ -46,7 +45,6 @@ export async function PUT(req, { params }) {
   }
 }
 
-// DELETE: quita un material extra (se agregó por error, por ejemplo).
 export async function DELETE(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;

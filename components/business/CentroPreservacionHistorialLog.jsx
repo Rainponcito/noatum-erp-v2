@@ -30,12 +30,7 @@ function formatFechaHora(fecha, hora) {
   return hora ? `${fecha} ${hora.slice(0, 5)}` : fecha;
 }
 
-// Log general de Preservación: todos los movimientos (creación, edición
-// de encabezado/número, reapertura, finalización, autorización de
-// calibración vencida) de todos los protocolos, en una sola línea de
-// tiempo — antes "Historial" solo mostraba ejecuciones sueltas y el resto
-// de estos eventos se guardaba en protocolo_historial pero nunca se veía
-// en ningún lado.
+// Todos los eventos de todos los protocolos en una sola timeline (creación, edición, reapertura, finalización, etc).
 export default function CentroPreservacionHistorialLog({ showToast }) {
   const [entradas, setEntradas] = useState(null);
   const [query, setQuery] = useState('');

@@ -3,8 +3,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Mismo criterio que numeros/route.js: solo quien tomó la guía (o un
-// Admin) puede editar, y solo mientras sigue EN_PROCESO.
+// mismo criterio que numeros/route.js
 async function assertPuedeEditar(supabase, guiaId, user) {
   const { data: guia, error } = await supabase.from('guias_despacho').select('estado, tomada_por').eq('id', guiaId).maybeSingle();
   if (error) throw new Error(error.message);
@@ -19,10 +18,7 @@ async function assertPuedeEditar(supabase, guiaId, user) {
   return { ok: true };
 }
 
-// POST: agrega un material extra — un mismo chequeo masivo puede traer
-// varios materiales distintos juntos (ej. pernos + canaletas). Se crea
-// vacío para que quede editable en el acto, mismo patrón que "+
-// Agregar" en N° de guía.
+// se crea vacío y queda editable en el acto, mismo patrón que "+ Agregar" en N° de guía
 export async function POST(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;

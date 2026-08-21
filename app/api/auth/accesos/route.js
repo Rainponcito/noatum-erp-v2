@@ -7,14 +7,10 @@ import { bandera } from '@/lib/geoip';
 
 const LIMIT = 150;
 
-// Historial global de inicios de sesión: quién entró, desde qué IP y con
-// qué dispositivo — sin filtrar por cuenta, a diferencia de
-// /api/auth/users/[username]/sessions (esa es "sesiones de ESTA
-// persona"; esta es "quién entró, en general"). Reutiliza la misma
-// tabla sesiones_activas que ya se llena en cada login (ver
-// lib/auth/sessions.js). Se listan también las sesiones ya cerradas (no
-// solo revoked_at IS NULL): acá interesa el registro histórico de
-// accesos, no solo quién sigue conectado ahora mismo.
+// Historial global de logins (todas las cuentas), a diferencia de
+// /api/auth/users/[username]/sessions que es por persona. Usa la misma
+// tabla sesiones_activas. Incluye sesiones ya cerradas a propósito, no
+// solo las activas.
 export async function GET() {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;
@@ -25,10 +21,8 @@ export async function GET() {
       .order('created_at', { ascending: false })
       .limit(LIMIT);
 
-    // Ciudad/país (ver 2026_sesiones_activas_geo.sql) es una migración
-    // aparte de la tabla base — si todavía no se corrió, se cae de
-    // vuelta a la consulta sin esas 3 columnas en vez de mostrar el
-    // historial completo vacío.
+    // geo_* viene de una migración aparte (2026_sesiones_activas_geo.sql).
+    // si no está aplicada, cae a la query sin esas columnas.
     let { data: rows, error } = await baseQuery()
       .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at, geo_ciudad, geo_region, geo_pais, geo_pais_codigo');
     let geoMigrated = true;
@@ -37,7 +31,7 @@ export async function GET() {
       ({ data: rows, error } = await baseQuery()
         .select('id, username, dispositivo, user_agent, ip, created_at, last_active_at, revoked_at'));
     }
-    // Tabla base todavía no migrada en este ambiente: historial vacío, no un error.
+    // tabla sin migrar en este ambiente -> vacío, no error
     if (error) return NextResponse.json({ accesos: [], geoMigrated: false });
 
     const usernames = [...new Set((rows || []).map((r) => r.username))];

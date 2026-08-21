@@ -8,8 +8,7 @@ import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { nowChile } from '@/lib/helpers';
 import { crearConCodigo } from '@/lib/server/nextCode';
 
-// GET exige solo sesión válida: el historial de movimientos alimenta
-// vistas de más de un módulo (dashboard, stock, historial).
+// sin restricción de rol, alimenta varios módulos (dashboard, stock, historial)
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -29,7 +28,6 @@ export async function POST(req) {
     const form = await req.json();
     const supabase = getSupabaseAdmin();
 
-    // Revalidación en servidor — nunca confiar en el formulario.
     const cantidad = Number(form?.cantidad);
     if (!cantidad || isNaN(cantidad) || cantidad <= 0) {
       return NextResponse.json({ error: 'La cantidad debe ser un número mayor que cero' }, { status: 400 });
@@ -92,17 +90,12 @@ export async function POST(req) {
 
     const { hora } = nowChile();
     const fechaHora = `${form.fecha} ${hora}`;
-    // `movimientos` no tiene columna propia para observaciones — el
-    // textarea de DespachoFormModal se mandaba en el payload pero nunca
-    // se guardaba en ningún lado, se perdía en silencio. Se agrega al
-    // detalle (mismo lugar donde ya viajan FMR/Picking/Guía/OC) en vez
-    // de agregar una columna nueva para un solo campo de texto libre.
+    // no hay columna para observaciones, se agrega al detalle junto con FMR/Picking/Guía/OC
     const detalle = form.tipo === 'Salida'
       ? `Despacho · FMR ${form.fmr || '—'} · Picking ${form.pickingTicket || '—'}${form.observaciones ? ` · ${form.observaciones}` : ''}`
       : `Recepción · Guía ${form.guia || '—'} · OC ${form.ordenCompra || '—'}`;
 
-    // Función de Postgres que rellena huecos (reusa el número libre más
-    // bajo) — ver supabase/migrations/2026_numeracion_reutiliza_huecos.sql.
+    // rellena huecos, ver supabase/migrations/2026_numeracion_reutiliza_huecos.sql
     const { codigo: movId } = await crearConCodigo(supabase, 'siguiente_id_movimiento', (candidato) =>
       supabase.from('movimientos').insert({
         id: candidato,

@@ -5,14 +5,11 @@ import { Hourglass, X } from 'lucide-react';
 
 const AVISO_MINUTOS = 10;
 
-// Cartel global (visible en cualquier pantalla, no solo en Perfil) para
-// quien tiene un acceso temporal de Soporte activo — cuenta regresiva
-// flotante arriba de todo (estilo "isla dinámica"), y una ventana
-// emergente única cuando quedan 10 minutos o menos. Se apoya en el
-// polling que useAuth.js ya hace cada 5s (no arma un timer propio), así
-// que la precisión del aviso es esa misma ventana de ~5s. El popup se
-// rearma solo si aparece un `expiraEn` distinto (un acceso nuevo),
-// guardado en un ref — cerrarlo no vuelve a molestar por ESE mismo acceso.
+// Cartel global para accesos temporales de Soporte: cuenta regresiva
+// flotante + popup único cuando quedan 10 min o menos. Usa el polling de
+// useAuth.js (cada 5s) en vez de armar timer propio, así que el aviso
+// tiene esa misma precisión. El popup se rearma solo si expiraEn cambia
+// (acceso nuevo) — cerrarlo no vuelve a molestar por ese mismo acceso.
 export default function TempGrantWatcher({ user }) {
   const [avisado, setAvisado] = useState(null); // expiraEn del último aviso ya mostrado/descartado
   const [showPopup, setShowPopup] = useState(false);

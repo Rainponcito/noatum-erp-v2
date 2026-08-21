@@ -6,13 +6,9 @@ import TextInput from '@/components/ui/TextInput';
 import TextArea from '@/components/ui/TextArea';
 import Button from '@/components/ui/Button';
 
-// Ajustar stock a pedido de un usuario: el stock no se guarda como dato
-// propio (se calcula sumando movimientos, ver computeStock en
-// lib/helpers.js), así que "ajustarlo" en realidad crea un movimiento de
-// Entrada o Salida por la diferencia — el servidor decide la dirección y
-// la cantidad, acá solo se manda el número final que debería quedar. El
-// motivo es obligatorio: queda como el detalle de ese movimiento, para
-// que el porqué del ajuste no se pierda.
+// El stock no se guarda directo, se calcula sumando movimientos (computeStock en lib/helpers.js).
+// Ajustar acá en realidad manda el número final y el servidor crea el movimiento de Entrada/Salida.
+// Motivo obligatorio para que quede registrado el porqué.
 export default function AjusteStockModal({ open, onClose, item, stockActual, onConfirm }) {
   const [nuevoStock, setNuevoStock] = useState('');
   const [motivo, setMotivo] = useState('');

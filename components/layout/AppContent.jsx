@@ -64,10 +64,8 @@ function AppContent({
   activitySignal,
   onStartTour,
 }) {
-  // Guarda de acceso centralizada: cubre cualquier camino que cambie
-  // `view` (Sidebar, BottomNavBar, o llamadas directas como
-  // handleQuickCheck desde el Dashboard), no solo el clic del menú. Un
-  // rol sin permiso para el módulo actual nunca llega a renderizarlo.
+  // guarda centralizada: cubre cualquier cambio de `view` (sidebar, bottom nav,
+  // handleQuickCheck desde el dashboard), no solo el click del menú
   if (!canAccessModule(user?.role, view)) {
     return (
       <EmptyState
@@ -297,14 +295,7 @@ function AppContent({
   }
 }
 
-// AppContent no recibe `theme` como prop (los estilos de tema los
-// resuelve Tailwind vía la clase .theme-dark en un ancestro, en CSS
-// puro) — pero sin memo, cambiar el tema igual re-renderiza todo este
-// árbol (Dashboard, tablas grandes, gráficos) porque el estado `theme`
-// vive en el mismo componente padre (app/page.js) que el resto de los
-// datos. Eso es lo que se sentía "trabado" al cambiar de tema en
-// dispositivos con menos potencia (tablets Android) — no era un
-// problema de animación CSS, sino de recalcular un árbol pesado que no
-// tenía por qué cambiar. Con memo, un toggle de tema ya no fuerza este
-// re-render.
+// sin memo esto se re-renderiza entero al cambiar el theme (aunque no
+// reciba `theme` como prop) porque vive en el mismo padre que el estado
+// de theme. Se notaba lento en tablets Android con tablas grandes.
 export default React.memo(AppContent);

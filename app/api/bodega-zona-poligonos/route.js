@@ -3,10 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS, ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// GET: cualquier rol con acceso al Mapa de Bodega puede leer los
-// polígonos ya trazados — el cliente los usa para resolver en qué patio
-// está una lectura GPS (ver lib/geo/affineTransform.js,
-// resolveZoneFromGpsPolygons).
+// el cliente usa esto para resolver en qué patio cae una lectura GPS
+// (lib/geo/affineTransform.js, resolveZoneFromGpsPolygons)
 export async function GET() {
   const auth = await requireRole(MODULE_ACCESS['mapa-bodega']);
   if (!auth.ok) return auth.response;
@@ -22,10 +20,7 @@ export async function GET() {
   }
 }
 
-// POST: solo Admin guarda (o reemplaza) el polígono de un patio —
-// resultado de caminar su borde real con el GPS activo (ver
-// TrazarZonaModal en MapaBodegaView.jsx). Reemplaza cualquier trazado
-// anterior del mismo patio en vez de acumular versiones viejas.
+// reemplaza el trazado anterior del mismo patio, no acumula versiones
 export async function POST(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -62,9 +57,6 @@ export async function POST(req) {
   }
 }
 
-// DELETE: solo Admin — borra el trazado de un patio para volver a
-// caminarlo de cero (o para dejarlo sin trazar, si nunca se pudo hacer
-// bien la caminata).
 export async function DELETE(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

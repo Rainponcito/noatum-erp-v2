@@ -4,10 +4,8 @@ import { ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { registrarAuditoria } from '@/lib/server/auditoria';
 
-// GET exige solo sesión: las reglas activas (ej. picking ticket
-// obligatorio) las necesitan los formularios de cualquier rol. Las
-// mutaciones son exclusivas de administrador — estas reglas controlan
-// validaciones de negocio de todo el sistema.
+// GET solo pide sesión (cualquier rol necesita leer las reglas activas),
+// las mutaciones son solo admin
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

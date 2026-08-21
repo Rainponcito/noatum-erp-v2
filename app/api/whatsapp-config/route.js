@@ -3,10 +3,8 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { ROLES } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 
-// Configuración de destinatarios de WhatsApp (whatsapp_configuracion) —
-// solo Admin la ve/edita, mismo criterio que el resto de Administración.
-// Las credenciales de Twilio en sí (secretas) viven en variables de
-// entorno, nunca acá — ver lib/whatsapp/twilio.js.
+// destinatarios de WhatsApp, solo Admin. Las credenciales de Twilio están
+// en variables de entorno, no acá (lib/whatsapp/twilio.js)
 export async function GET() {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

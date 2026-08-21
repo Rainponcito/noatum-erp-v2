@@ -5,10 +5,8 @@ import { verifySession } from '@/lib/auth/session';
 import { getKnownSessions, SWITCH_WINDOW_MS } from '@/lib/auth/multiSession';
 import { serverError } from '@/lib/apiError';
 
-// Cuentas usadas recientemente en este navegador (para "Cambiar de
-// usuario" en Perfil), excluyendo la que ya está activa. Nunca expone
-// tokens — solo los datos que ya se muestran en la UI (nombre, rol,
-// avatar) y si el cambio puede ser instantáneo o va a pedir contraseña.
+// cuentas recientes en este navegador para "Cambiar de usuario", sin la activa.
+// no expone tokens, solo lo que ya se ve en la UI
 export async function GET() {
   try {
     const cookieStore = await cookies();

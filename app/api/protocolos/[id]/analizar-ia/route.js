@@ -3,12 +3,9 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { PROTOCOLO_ROLES } from '@/lib/permissions';
 import { isAIConfigured, analizarProtocolo, buildResumenProtocolo, AIServiceError } from '@/lib/ai/AIService';
 
-// Análisis de un protocolo por IA: detecta inconsistencias, actividades
-// faltantes, revisa observaciones y sugiere recomendaciones técnicas.
-// Los datos del protocolo se releen siempre desde Supabase (nunca se
-// aceptan del body) — la IA analiza lo que realmente está guardado, no
-// lo que el cliente diga que hay. Es de solo lectura: no persiste nada,
-// solo devuelve recomendaciones para que un humano las evalúe.
+// Analiza el protocolo con IA: inconsistencias, actividades faltantes, recomendaciones.
+// Los datos se releen de Supabase, no se aceptan del body (la IA analiza lo real, no lo que mande el cliente).
+// Solo lectura, no guarda nada.
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;

@@ -24,12 +24,8 @@ const TONES = {
   },
 };
 
-// Modal bloqueante único y reutilizable para explicaciones que requieren
-// que el usuario las lea y confirme antes de seguir (a diferencia de un
-// Toast, que desaparece solo). Pensado para casos como "no se puede
-// eliminar este material porque tiene protocolos asociados": el mensaje
-// debe quedar visible hasta que el usuario lo cierre, nunca un error
-// técnico crudo. Un solo botón "Entendido".
+// Modal bloqueante para mensajes que hay que leer y cerrar a mano, a
+// diferencia del Toast que desaparece solo. Un solo botón "Entendido".
 export default function AlertModal({
   open,
   tone = 'error',

@@ -5,11 +5,7 @@ import { serverError } from '@/lib/apiError';
 import { nowChile } from '@/lib/helpers';
 import { registrarAuditoria } from '@/lib/server/auditoria';
 
-// Guarda una copia completa de la fila de `movimientos` ANTES de editarla
-// o borrarla — es el respaldo real ("por si pasa cualquier cosa") del que
-// se podría reconstruir un movimiento borrado por error o mala intención,
-// ya que hoy DELETE lo elimina para siempre sin dejar rastro. Ver
-// supabase/migrations/2026_movimientos_backup.sql.
+// respaldo de la fila antes de editar/borrar, DELETE la elimina para siempre sin esto
 async function respaldarMovimiento(supabase, movimiento, accion, usuario) {
   const { fecha, hora } = nowChile();
   const { error } = await supabase.from('movimientos_backup').insert({
@@ -38,9 +34,6 @@ export async function PUT(req, { params }) {
       }
     }
 
-    // Corregir la fecha de un movimiento mal cargado — nunca se confía en
-    // el formato que ya validó el cliente (MovimientoTipoView.jsx), se
-    // vuelve a validar acá con la misma regla estricta AAAA-MM-DD.
     if (form.fecha !== undefined) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(form.fecha)) {
         return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 });
@@ -53,10 +46,7 @@ export async function PUT(req, { params }) {
       }
     }
 
-    // Actualización parcial de verdad: solo se tocan los campos que
-    // vinieron en la request. Antes, un update que no incluía `cantidad`
-    // (ej. editar solo la guía desde el modo Excel) la pisaba con 0 y
-    // corrompía el stock del material en silencio.
+    // ojo: solo se tocan los campos presentes en el body, si no cantidad queda en 0 y rompe el stock
     const updatePayload = {};
     for (const key of ['guia', 'ordenCompra', 'fmr', 'pickingTicket']) {
       if (form[key] !== undefined) updatePayload[key] = form[key] || null;
@@ -74,11 +64,7 @@ export async function PUT(req, { params }) {
     if (getErr) throw new Error(getErr.message);
     if (!actual) return NextResponse.json({ error: 'El movimiento no existe o ya fue eliminado' }, { status: 404 });
 
-    // Cambiar la cantidad de un despacho ya registrado saltaba todas las
-    // validaciones de stock que sí corren al CREAR uno (POST más abajo en
-    // este mismo archivo) — se podía editar un despacho de 5 a 5000 desde
-    // la grilla tipo Excel y el stock quedaba negativo sin ningún aviso,
-    // aunque "permitir stock negativo" estuviera desactivado.
+    // editar la cantidad de un despacho saltaba las validaciones de stock del POST
     if (updatePayload.cantidad !== undefined && actual.tipo === 'Salida') {
       const { data: rules, error: rulesErr } = await supabase.from('validaciones').select('id, valor, activo');
       if (rulesErr) throw new Error(rulesErr.message);
@@ -121,9 +107,7 @@ export async function PUT(req, { params }) {
   }
 }
 
-// Eliminar un movimiento es irreversible para el negocio (una recepción o
-// despacho real deja de existir) — a diferencia de editarlo, se restringe
-// a Administrador únicamente, no a todo el que tenga acceso a Movimientos.
+// borrar es irreversible para el negocio, por eso solo Admin (editar sí lo puede cualquiera con acceso)
 export async function DELETE(req, { params }) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
@@ -146,15 +130,8 @@ export async function DELETE(req, { params }) {
     const { error: evidErr } = await supabase.from('evidencias').delete().eq('recordId', id);
     if (evidErr) throw new Error(evidErr.message);
 
-    // Si esta Entrada era el único movimiento del material (nada más lo
-    // justifica: ni otra entrada que lo reabasteció, ni un despacho que ya
-    // se hizo con él), el material tampoco tiene motivo para seguir
-    // apareciendo en Materiales — se borra en cadena, igual que borrar el
-    // material desde Materiales ya borra sus movimientos. Si tiene un
-    // protocolo de preservación asociado (ON DELETE RESTRICT a propósito,
-    // ver items/[id]/route.js) se deja el material como está: ese registro
-    // de auditoría nunca debe desaparecer solo porque se borró un
-    // movimiento.
+    // si era la única Entrada del material, se borra también en cadena — salvo que
+    // tenga protocolo de preservación asociado (RESTRICT, ver items/[id]/route.js)
     let itemTambienEliminado = false;
     if (actual.tipo === 'Entrada' && actual.itemId) {
       const { count: movsRestantes, error: countErr } = await supabase

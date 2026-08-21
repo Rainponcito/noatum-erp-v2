@@ -7,16 +7,11 @@ const MOVE_CANCEL_PX = 10; // más que esto en cualquier eje cancela el long-pre
 const SWIPE_OPEN_PX = 76; // ancho del panel de acciones que queda revelado
 const SWIPE_COMMIT_PX = 40; // umbral para que quede abierto al soltar
 
-// Envuelve una fila/tarjeta y le agrega, sin tocar su contenido:
-// - Mantener presionado -> onLongPress (ej. entrar en modo selección).
-// - Deslizar a la izquierda -> revela acciones (ej. Eliminar), como en
-//   Mail/WhatsApp. Deslizar hacia la derecha nunca se usa: en esta app
-//   siempre lee de izquierda a derecha, así que solo una dirección evita
-//   confundir con el gesto de "volver atrás" del navegador.
-// Todo pasa por un único listener de touch (no dos hooks separados)
-// porque swipe y long-press compiten por el mismo toque: hay que
-// decidir cuál es cuál según cuánto se mueve el dedo, no se pueden
-// escuchar por separado sin que se pisen.
+// Envuelve una fila y agrega long-press (onLongPress) y swipe a la
+// izquierda para revelar acciones, sin tocar el contenido. Nunca hacia la
+// derecha: se confunde con el gesto de "volver atrás" del navegador.
+// Un solo listener de touch porque swipe y long-press compiten por el
+// mismo gesto — hay que decidir cuál es según cuánto se mueve el dedo.
 export default function SwipeableRow({ children, onLongPress, actions, disabled = false, className = '' }) {
   const [translateX, setTranslateX] = useState(0);
   const [open, setOpen] = useState(false);
@@ -107,9 +102,8 @@ export default function SwipeableRow({ children, onLongPress, actions, disabled 
     gestureRef.current = null;
   }, [clearLongPressTimer]);
 
-  // Si el gesto era long-press o el panel quedó abierto, el click que el
-  // navegador dispara después del touchend no debe abrir el detalle —
-  // se consume acá, antes de que llegue al onClick real del contenido.
+  // consume el click que dispara el navegador tras el touchend cuando el
+  // gesto fue long-press o el panel quedó abierto — no debe abrir el detalle
   const handleClickCapture = useCallback((e) => {
     if (longPressFiredRef.current) {
       e.stopPropagation();
@@ -131,10 +125,8 @@ export default function SwipeableRow({ children, onLongPress, actions, disabled 
           className="absolute inset-y-0 right-0 flex"
           style={{
             width: SWIPE_OPEN_PX * actions.length,
-            // Sin esto, el rojo se transparenta detrás de la tarjeta
-            // incluso cerrada — el fondo de Card en modo oscuro no es
-            // 100% opaco (bg-slate-900/90), así que un panel siempre
-            // presente ahí atrás se alcanza a ver como un "fantasma".
+            // sin esto el rojo se transparenta incluso cerrado — Card en
+            // dark mode no es 100% opaco (bg-slate-900/90)
             opacity: translateX < -1 ? 1 : 0,
             pointerEvents: translateX < -1 ? 'auto' : 'none',
             transition: dragging ? 'none' : 'opacity 180ms ease',
@@ -163,10 +155,7 @@ export default function SwipeableRow({ children, onLongPress, actions, disabled 
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
         onClickCapture={handleClickCapture}
-        // Sin esto, mantener presionado también dispara la selección de
-        // texto nativa del navegador (los "globitos" azules de iOS) al
-        // mismo tiempo que nuestro long-press — se ve y se siente como
-        // una página web, no como una app.
+        // sin esto, long-press también dispara la selección de texto nativa (los "globitos" de iOS)
         className="select-none [-webkit-touch-callout:none]"
         style={{
           transform: `translateX(${translateX}px)`,

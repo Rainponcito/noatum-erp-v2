@@ -10,16 +10,12 @@ export async function POST() {
     const cookieStore = await cookies();
     const currentToken = cookieStore.get('session_token')?.value;
     const session = currentToken ? verifySession(currentToken) : null;
-    // Cerrar sesión exige contraseña la próxima vez (se marca como usada
-    // hace mucho, así que canSwitchInstantly da false de inmediato) pero
-    // la cuenta sigue en la lista de "recientes" — si se borrara del
-    // todo, el flujo normal login → cerrar sesión → login con otra
-    // cuenta dejaría la lista siempre vacía.
+    // no borra la cuenta de "recientes", solo fuerza pedir contraseña de nuevo
+    // (si se borrara, login -> logout -> login con otra cuenta dejaría la lista vacía)
     if (session?.username) {
       markLoggedOut(cookieStore, session.username);
     }
-    // Best-effort: que la fila en "Sesiones" deje de figurar como activa
-    // apenas la propia persona cierra sesión desde este mismo dispositivo.
+    // best-effort, que la fila deje de figurar como activa en "Sesiones"
     if (session?.sid) {
       await revokeSessionById(session.sid);
     }

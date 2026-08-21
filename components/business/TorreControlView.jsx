@@ -25,9 +25,7 @@ function estadoTurnoTexto(estado) {
   return estado.enTurno ? `En turno · día ${estado.dia} de ${estado.deDias}` : `Descansando · vuelve en ${estado.diasParaVolver} días`;
 }
 
-// Tarjeta de KPI grande, pensada para leerse desde varios metros de
-// distancia — número enorme, etiqueta chica arriba, sin adornos que
-// compitan por atención (esto se mira de reojo al pasar, no se opera).
+// número grande, se lee de lejos, sin adornos
 function KpiTile({ icon: Icon, label, value, accent = 'text-white' }) {
   return (
     <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.03] p-5">
@@ -59,14 +57,10 @@ function TurnoBar({ turno, valor, max }) {
 
 const TIPO_ICONO = { Entrada: ArrowDownToLine, Salida: ArrowUpFromLine };
 
-// Torre de Control — pantalla de solo lectura pensada para quedar
-// colgada en un monitor de la bodega (ver AppShell.jsx: esta vista
-// renderiza sin Sidebar/Header/BottomNav, a pantalla completa). No
-// inventa ningún dato nuevo: reusa exactamente lo mismo que ya calculan
-// Avance por Turno (actividadService.getRanking), Guías a chequear y el
-// Dashboard (statuses/movimientos, pasados como prop desde AppContent),
-// solo que juntos y en letra grande. Se actualiza sola cada 20-30s —
-// nadie tiene que tocarla.
+// Pantalla de solo lectura para el monitor colgado en la bodega (AppShell la
+// renderiza sin Sidebar/Header/BottomNav). No calcula nada nuevo, reusa
+// actividadService.getRanking y statuses/movimientos que ya vienen de AppContent.
+// Se actualiza sola cada 20-30s.
 export default function TorreControlView({ statuses = [], movimientos = [], onExit }) {
   const [ranking, setRanking] = useState(null);
   const [guias, setGuias] = useState(null);
@@ -75,8 +69,7 @@ export default function TorreControlView({ statuses = [], movimientos = [], onEx
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
-  // Reloj en vivo — el único motivo de esta pantalla es poder mirarla de
-  // lejos sin tocar nada, así que la hora tiene que andar sola.
+  // reloj en vivo, nadie toca esta pantalla
   useEffect(() => {
     const id = setInterval(() => setAhora(nowChile()), 1000);
     return () => clearInterval(id);
@@ -87,8 +80,7 @@ export default function TorreControlView({ statuses = [], movimientos = [], onEx
       const res = await actividadService.getRanking('dia');
       if (mountedRef.current) setRanking(res);
     } catch {
-      // Best-effort: si falla, esta sección simplemente no actualiza —
-      // una pantalla colgada en la pared nunca debe mostrar un error.
+      // best-effort, si falla no actualiza y ya, no mostrar error en una pantalla de pared
     }
   };
   const cargarGuias = async () => {
@@ -107,9 +99,7 @@ export default function TorreControlView({ statuses = [], movimientos = [], onEx
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Pantalla completa real (API del navegador): oculta también la barra
-  // del navegador, no solo el chrome de la app — para dejar la pantalla
-  // 100% limpia en el monitor colgado en la bodega.
+  // fullscreen real del navegador, oculta también su propia barra
   useEffect(() => {
     const onChange = () => setPantallaCompleta(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onChange);
@@ -120,9 +110,7 @@ export default function TorreControlView({ statuses = [], movimientos = [], onEx
     else document.documentElement.requestFullscreen?.().catch(() => {});
   };
 
-  // Evita que el monitor se apague solo estando colgado en la bodega —
-  // best-effort: si el navegador no soporta Wake Lock, simplemente no
-  // hace nada, nunca rompe el resto de la pantalla.
+  // wake lock para que el monitor no se apague solo; si el navegador no lo soporta, no pasa nada
   useEffect(() => {
     let lock = null;
     const pedir = async () => {

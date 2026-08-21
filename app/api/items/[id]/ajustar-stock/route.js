@@ -6,20 +6,10 @@ import { nowChile } from '@/lib/helpers';
 import { crearConCodigo } from '@/lib/server/nextCode';
 import { registrarAuditoria } from '@/lib/server/auditoria';
 
-// "Ajustar stock" a pedido de un usuario: en vez de "editar" el stock
-// (un número calculado en vivo sumando movimientos — no existe una
-// columna así para pisar), esto crea un movimiento normal de Entrada o
-// Salida por la diferencia entre el stock actual y el que la persona
-// escribió, marcado como ajuste en el detalle. El stock, egreso y stock
-// inicial de ese material se recalculan solos apenas ese movimiento
-// existe — computeStock() ya sale de sumar/restar todos los movimientos
-// del material, no hace falta tocar nada más.
-//
-// A propósito NO reutiliza las validaciones de Despacho normales (FMR,
-// Picking Ticket, "no dejar stock negativo"): esas reglas son para un
-// despacho real, acá es una corrección puntual del conteo — la persona
-// elige el stock final directamente, nunca puede terminar en negativo
-// porque el número que escribe ya es el resultado.
+// el stock no es una columna, es un cálculo en vivo sobre movimientos — así que
+// "ajustar stock" crea un movimiento de Entrada/Salida por la diferencia, marcado
+// como ajuste. no valida contra FMR/Picking Ticket como un despacho normal: acá
+// la persona elige el stock final directo, nunca puede quedar negativo
 export async function POST(req, { params }) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

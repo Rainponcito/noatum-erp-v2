@@ -8,18 +8,12 @@ export const metadata = {
   icons: {
     icon: "/icon-192.png",
     shortcut: "/icon-192.png",
-    // apple-touch-icon aparte, sin transparencia: iOS no respeta el canal
-    // alfa acá y pinta cualquier zona transparente de negro — por eso el
-    // ícono se veía "roto" al agregar la app a la pantalla de inicio,
-    // aunque icon-192.png (con transparencia) se viera bien en todos
-    // lados donde el navegador SÍ maneja transparencia bien.
+    // apple-touch-icon sin transparencia a propósito: iOS pinta lo transparente de negro
     apple: "/apple-touch-icon.png",
   },
 };
 
-// `viewportFit: 'cover'` es lo que hace que env(safe-area-inset-*) deje
-// de valer 0 en un iPhone real — sin esto, todo el padding de safe-area
-// ya escrito en el código (BottomNavBar, Modal) no tenía ningún efecto.
+// viewportFit: 'cover' es necesario para que env(safe-area-inset-*) funcione en iPhone real
 export const viewport = {
   width: "device-width",
   initialScale: 1,

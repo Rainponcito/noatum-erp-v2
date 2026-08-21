@@ -6,45 +6,30 @@ import { mapaBodegaService } from '@/lib/services/mapaBodegaService';
 import { usePresenceContext } from '@/lib/context/PresenceContext';
 import { useZonasRealtime } from '@/lib/hooks/useZonasRealtime';
 
-// 2.5s / 2m: suficiente para que el punto siga a alguien caminando de
-// forma fluida (a paso normal ya se movió más de 2m entre lecturas) sin
-// spamear el canal de Presence con lecturas de alguien quieto.
+// 2.5s / 2m: sigue a alguien caminando sin spamear Presence si está quieto.
 const GPS_MIN_INTERVAL_MS = 1200;
 const GPS_MIN_DISTANCE_M = 1;
-// 2 lecturas buenas seguidas en el mismo patio para confirmar el cambio
-// (~2.5s a la cadencia actual) — con 3 el cambio de patio se sentía lento,
-// sobre todo con lecturas ruidosas intercaladas cerca de contenedores.
+// 2 lecturas seguidas para confirmar cambio de patio. Con 3 se sentía
+// lento, sobre todo con ruido cerca de contenedores.
 const GPS_HYSTERESIS_READINGS = 2;
-// Dos umbrales de precisión, estilo Google Maps: el punto se MUEVE con
-// cualquier lectura razonable (hasta 80m — aparece al instante con su
-// círculo de incertidumbre grande y se va afinando), pero CONFIRMAR en
-// qué patio estás exige una lectura buena (≤25m) — así el punto nunca
-// se siente congelado esperando señal perfecta, y a la vez una lectura
-// rebotada en un contenedor no te cambia de patio por error.
+// Dos umbrales: el punto se mueve con cualquier lectura razonable (<=80m),
+// pero confirmar el patio exige <=25m — así una lectura rebotada no te cambia de patio.
 const GPS_MAX_ACCURACY_M = 25;
 const GPS_POSITION_MAX_ACCURACY_M = 80;
-// iOS/Android cortan watchPosition EN SILENCIO cuando la pantalla se
-// apaga o la app pasa a segundo plano un rato — al volver, el punto
-// quedaba "pegado" para siempre en la última posición sin ningún error
-// visible. Si en este tiempo no llegó ninguna lectura estando el GPS
-// activo, se rearma el watch solo.
+// iOS/Android matan watchPosition en silencio al apagar pantalla o pasar
+// a segundo plano — el punto queda pegado sin ningún error visible. Si no
+// llega nada en este tiempo con el GPS activo, se rearma el watch solo.
 const GPS_WATCHDOG_STALE_MS = 20_000;
 const GPS_WATCHDOG_CHECK_MS = 10_000;
 
-// Mismo GPS en vivo que usa el Mapa de Bodega, pero levantado a nivel de
-// app — así Recepción/Chequeo/Despacho/Cambio de ubicación pueden
-// mostrar "en qué patio estás" y prender el GPS sin tener que ir a esa
-// pantalla. El Mapa de Bodega consume este mismo contexto en vez de
-// llevar su propia copia, para que nunca haya dos watchPosition
-// corriendo a la vez del mismo usuario.
+// GPS en vivo del Mapa de Bodega, levantado a nivel de app para que otras
+// pantallas (Recepción, Chequeo, Despacho...) también puedan mostrar el
+// patio actual sin ir al mapa. Un solo watchPosition por usuario.
 const LiveLocationContext = createContext(null);
 
-// Igual que noatum_data_snapshot en useAppData.js: guarda la última copia
-// real y exitosa de las zonas/polígonos/referencias GPS para que el Mapa
-// de Bodega se pueda abrir de cero sin conexión (dispositivo recién
-// reiniciado en una zona sin señal, como el "mapas sin conexión" de
-// Apple Maps) y siga mostrando el plano REAL editado por el admin, no
-// solo la semilla hardcodeada de WAREHOUSE_ZONES que ya trae el bundle.
+// Igual que noatum_data_snapshot en useAppData.js: cachea la última copia
+// buena de zonas/polígonos/refs GPS para poder abrir el mapa offline sin
+// caer en la semilla hardcodeada de WAREHOUSE_ZONES.
 const MAPA_SNAPSHOT_KEY = 'noatum_mapa_bodega_snapshot';
 
 function persistMapaSnapshot(patch) {
@@ -54,8 +39,7 @@ function persistMapaSnapshot(patch) {
     const prev = raw ? JSON.parse(raw) : {};
     localStorage.setItem(MAPA_SNAPSHOT_KEY, JSON.stringify({ ...prev, ...patch, savedAt: Date.now() }));
   } catch {
-    // Cuota de localStorage llena — no es crítico, el snapshot es solo
-    // una mejora de UX offline (ver mismo criterio en useAppData.js).
+    // localStorage lleno — no es crítico, el snapshot es solo UX offline.
   }
 }
 
@@ -65,19 +49,15 @@ export function LiveLocationProvider({ enabled, user, children }) {
   const [zonePolygons, setZonePolygons] = useState({}); // { [zoneKey]: [{lat,lng}, ...] }
   const [zonasList, setZonasList] = useState([]); // lista completa desde bodega_zonas, [] hasta el primer fetch (o si la tabla está vacía)
   const [gpsActive, setGpsActive] = useState(false);
-  // Última lectura GPS propia, seteada DIRECTO en handleGpsPosition — es
-  // la fuente para dibujar el punto de uno mismo en el mapa (ver más
-  // abajo por qué no se usa `online` para esto).
+  // Última lectura GPS propia — fuente del punto propio en el mapa (no `online`, ver abajo).
   const [myLiveLocation, setMyLiveLocation] = useState(null);
   const watchIdRef = useRef(null);
   const lastSentRef = useRef(null);
   const zoneHistoryRef = useRef([]);
   const lastConfirmedZoneRef = useRef(null);
 
-  // Hidrata con la última foto conocida ANTES de intentar la carga real
-  // por red — mismo criterio que useAppData.js: si no hay conexión (acá
-  // `enabled` directamente viene en false, ver LiveLocationProvider más
-  // abajo en app/page.js), esto es lo único que puebla el mapa.
+  // Hidrata con el snapshot antes de intentar la carga real por red — si
+  // no hay conexión (enabled=false), esto es lo único que puebla el mapa.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -104,11 +84,8 @@ export function LiveLocationProvider({ enabled, user, children }) {
     }
   }, [enabled]);
 
-  // Polígonos reales trazados caminando cada patio (ver
-  // TrazarZonaModal) — cuando existen, se usan en vez de la
-  // transformación por puntos de referencia para decidir en qué patio
-  // está una lectura GPS: no dependen de que esa calibración haya
-  // logrado cuadrar bien.
+  // Polígonos trazados caminando cada patio (ver TrazarZonaModal) — cuando
+  // existen, se usan en vez de la calibración por puntos para decidir el patio.
   const refreshZonePolygons = useCallback(async () => {
     if (!enabled) return;
     try {
@@ -124,14 +101,10 @@ export function LiveLocationProvider({ enabled, user, children }) {
     }
   }, [enabled]);
 
-  // bodega_zonas es la fuente de verdad EN VIVO de qué patios existen y
-  // su forma (creados/renombrados/borrados/redibujados desde el Mapa de
-  // Bodega, ver MapaBodegaView) — reemplaza a WAREHOUSE_ZONES para todo
-  // lo que sea 'material'/'no-material'/'building'. Si la tabla todavía
-  // está vacía (migración sin correr) se cae en la semilla hardcodeada,
-  // igual que el resto de los datos de este contexto. Los `landmark`
-  // (punto de encuentro, oficinas, etc.) siguen siendo solo del código
-  // — no forman parte de este CRUD.
+  // bodega_zonas es la fuente de verdad en vivo (creado/renombrado/borrado
+  // desde MapaBodegaView), reemplaza a WAREHOUSE_ZONES para
+  // material/no-material/building. Tabla vacía -> cae en la semilla
+  // hardcodeada. Los `landmark` siguen siendo solo del código, fuera de este CRUD.
   const refreshZonas = useCallback(async () => {
     if (!enabled) return;
     try {
@@ -157,11 +130,8 @@ export function LiveLocationProvider({ enabled, user, children }) {
   useEffect(() => { refreshZonePolygons(); }, [refreshZonePolygons]);
   useEffect(() => { refreshZonas(); }, [refreshZonas]);
 
-  // Varias personas pueden estar mapeando patios distintos a la vez desde
-  // dispositivos separados (ver "Editar mapa" en MapaBodegaView) — sin
-  // esto, cada quien solo veía lo que guardó otro recién al recargar la
-  // página. Con Realtime, en cuanto alguien guarda un patio (o termina
-  // de trazarlo caminando), aparece solo en la pantalla de los demás.
+  // Varias personas pueden mapear patios distintos a la vez desde
+  // dispositivos separados — sin Realtime, cada quien veía los cambios de otro recién al recargar.
   const handleZonasRealtimeChange = useCallback(() => {
     refreshZonas();
     refreshZonePolygons();
@@ -182,15 +152,12 @@ export function LiveLocationProvider({ enabled, user, children }) {
   const calibratedCount = gpsRefs.filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng)).length;
   const tracedZoneCount = Object.keys(zonePolygons).length;
 
-  // Calibración automática derivada de los patios trazados caminando:
-  // cada patio trazado aporta un par de correspondencia (centroide del
-  // polígono GPS real caminado ↔ centroide de su dibujo en el plano).
-  // Con 3+ patios trazados no colineales, eso alcanza para ajustar la
-  // misma transformación afín GPS→plano que la calibración por puntos —
-  // sin ese paso extra, quien solo trazó patios (sin marcar puntos de
-  // referencia) quedaba sin transformación continua: su punto en vivo
-  // solo podía "saltar" al centro del patio detectado en vez de seguirlo
-  // caminando, y desaparecía por completo fuera de los patios trazados.
+  // Calibración automática a partir de los patios trazados: cada trazado
+  // aporta un par centroide-GPS <-> centroide-dibujo. Con 3+ patios no
+  // colineales alcanza para la misma transformación afín que la
+  // calibración por puntos. Sin esto, quien solo trazó patios (sin marcar
+  // puntos de referencia) no tenía transformación continua: el punto solo
+  // saltaba al centro del patio y desaparecía fuera de los trazados.
   const derivedTransform = useMemo(() => {
     const refs = [];
     for (const [zoneKey, puntos] of Object.entries(zonePolygons)) {
@@ -205,19 +172,15 @@ export function LiveLocationProvider({ enabled, user, children }) {
     return fitAffineTransform(refs);
   }, [zonePolygons, effectiveZones]);
 
-  // La calibración por puntos explícita (parado en esquinas conocidas)
-  // sigue teniendo prioridad si existe — es una medición directa; la
-  // derivada de centroides es la red de respaldo automática.
+  // La calibración por puntos (esquinas conocidas) tiene prioridad si existe;
+  // la derivada de centroides es el respaldo automático.
   const transform = pointsTransform || derivedTransform;
 
   const handleGpsPosition = useCallback((pos) => {
     const { latitude: lat, longitude: lng, accuracy } = pos.coords;
 
-    // Solo se descarta la basura total (>80m) — el resto SIEMPRE mueve el
-    // punto, aunque sea impreciso, igual que Google Maps: mejor un punto
-    // al instante con círculo de incertidumbre grande que "buscando
-    // señal" eterno. La precisión de la lectura decide más abajo si
-    // además puede confirmar el patio o solo mover el punto.
+    // Solo se descarta la basura total (>80m); el resto siempre mueve el
+    // punto aunque sea impreciso — mejor eso que "buscando señal" eterno.
     if (Number.isFinite(accuracy) && accuracy > GPS_POSITION_MAX_ACCURACY_M) return;
     const goodForZone = !Number.isFinite(accuracy) || accuracy <= GPS_MAX_ACCURACY_M;
 
@@ -228,24 +191,16 @@ export function LiveLocationProvider({ enabled, user, children }) {
     }
     lastSentRef.current = { lat, lng, at: now };
 
-    // EN QUÉ PATIO estás: primero contra los polígonos reales caminados
-    // (comparación GPS directa, lo más confiable) y si no cae en ninguno,
-    // por posición proyectada en el plano.
-    // DÓNDE se dibuja el punto, en orden de precisión:
-    //   1. Si estás dentro de un patio trazado → mapeo local dentro del
-    //      dibujo de ESE patio (te sigue por dentro y nunca aparece
-    //      dibujado sobre el patio de al lado, aunque el layout dibujado
-    //      esté "a ojo" respecto al predio real).
-    //   2. Fuera de patios trazados → posición continua proyectada con la
-    //      transformación global (por puntos o derivada de los trazados).
-    //   3. Sin transformación → centro del patio detectado, último respaldo.
+    // Patio: primero contra los polígonos caminados (más confiable), si
+    // no cae en ninguno, por posición proyectada.
+    // Dónde se dibuja el punto, en orden:
+    //   1. Dentro de un patio trazado -> mapeo local dentro de ESE dibujo.
+    //   2. Fuera de trazados -> proyección con la transformación global.
+    //   3. Sin transformación -> centro del patio detectado.
     const zoneScores = scoreZonesFromGpsPolygons(lat, lng, zonePolygons);
     let resolved = zoneScores.length > 0 && zoneScores[0].score <= ZONE_SCORE_MAX ? zoneScores[0].key : null;
-    // Pegajosidad: si ya hay un patio confirmado y sigue siendo un
-    // candidato razonable, otro patio solo se lo puede quitar ganándole
-    // con claridad (20% mejor puntaje) — sin esto, parado justo entre
-    // dos trazados que se pisan, el patio mostrado va y viene con cada
-    // lectura ruidosa.
+    // Pegajosidad: el patio confirmado solo se pierde si otro gana con 20%
+    // mejor puntaje — si no, entre dos trazados que se pisan el patio salta con cada lectura.
     const currentZone = lastConfirmedZoneRef.current;
     if (resolved && currentZone && resolved !== currentZone) {
       const currentEntry = zoneScores.find((s) => s.key === currentZone);
@@ -274,14 +229,10 @@ export function LiveLocationProvider({ enabled, user, children }) {
       mapX = centroid.x;
       mapY = centroid.y;
     }
-    // Si acá `resolved` sigue null, la persona está parada fuera de
-    // todos los patios ya trazados/calibrados (ej. entre dos patios, o
-    // en un patio que todavía nadie trazó) — se manda igual la lectura
-    // (con la posición proyectada si hay transformación) en vez de
-    // cortar en silencio.
+    // resolved null acá = fuera de todos los patios trazados/calibrados —
+    // se manda igual la lectura en vez de cortar en silencio.
 
-    // El patio confirmado solo cambia con lecturas buenas — una lectura
-    // imprecisa mueve el punto pero no puede cambiarte de patio.
+    // El patio confirmado solo cambia con lecturas buenas; una imprecisa mueve el punto nomás.
     let consistent = false;
     if (goodForZone) {
       zoneHistoryRef.current = [...zoneHistoryRef.current, resolved].slice(-GPS_HYSTERESIS_READINGS);
@@ -298,21 +249,16 @@ export function LiveLocationProvider({ enabled, user, children }) {
       updatedAt: Date.now(),
     };
 
-    // El propio punto se pinta DIRECTO de este estado local — no depende
-    // de que el track() de Presence viaje a Supabase y vuelva por el
-    // canal de realtime (ida y vuelta de red, sujeto a latencia y a los
-    // límites de frecuencia de Presence) solo para que la persona se vea
-    // a sí misma moverse. updatePresence() sigue mandándose igual, para
-    // que el resto de la gente conectada te vea en su pantalla.
+    // El propio punto se pinta directo de este estado local, sin esperar
+    // el viaje ida-vuelta de Presence por Supabase. updatePresence() se
+    // manda igual para que el resto de la gente conectada te vea.
     setMyLiveLocation(locationPatch);
     updatePresence(locationPatch);
   }, [transform, zonePolygons, effectiveZones, getEffectiveZoneByKey, updatePresence]);
 
-  // El watch se registra UNA vez pero el callback real vive en un ref —
-  // así siempre corre la versión más nueva de handleGpsPosition (con los
-  // patios/calibración vigentes), en vez de la que existía al apretar el
-  // botón. Sin esto, trazar o guardar un patio con el GPS ya activo
-  // dejaba el watch enganchado a datos viejos.
+  // El watch se registra una vez pero el callback vive en un ref, así
+  // siempre corre la versión más nueva de handleGpsPosition — si no,
+  // trazar un patio con el GPS ya activo dejaba el watch con datos viejos.
   const gpsHandlerRef = useRef(null);
   gpsHandlerRef.current = handleGpsPosition;
   const lastReadingAtRef = useRef(0);
@@ -321,16 +267,10 @@ export function LiveLocationProvider({ enabled, user, children }) {
     if (watchIdRef.current != null) navigator.geolocation.clearWatch(watchIdRef.current);
     lastReadingAtRef.current = Date.now();
 
-    // Primero UN pedido rápido con maximumAge alto — puede devolver una
-    // posición de hasta 15s de antigüedad, pero eso es lo que hace que el
-    // punto aparezca AL TIRO en vez de esperar un fix satelital nuevo.
-    // El seguimiento de verdad es el watchPosition de abajo, que SIEMPRE
-    // pide fresco (maximumAge: 0): con maximumAge alto en el watch
-    // continuo, el navegador podía seguir devolviendo esa misma posición
-    // cacheada varias lecturas seguidas mientras la persona ya se había
-    // movido — el punto quedaba mostrando dónde estabas hace un rato
-    // (ej. caminaste de un patio a otro y el punto se quedó en el
-    // primero) en vez de dónde estás ahora.
+    // Primer pedido rápido con maximumAge alto (hasta 15s viejo) para que
+    // el punto aparezca al tiro. El watch de abajo pide siempre fresco
+    // (maximumAge: 0) — con maximumAge alto ahí, el navegador repetía la
+    // misma lectura cacheada mientras la persona ya había cambiado de patio.
     navigator.geolocation.getCurrentPosition(
       (pos) => { lastReadingAtRef.current = Date.now(); gpsHandlerRef.current?.(pos); },
       () => {}, // si falla, no pasa nada — el watch de abajo igual va a traer una lectura fresca
@@ -366,12 +306,9 @@ export function LiveLocationProvider({ enabled, user, children }) {
     setGpsActive(true);
   }, [gpsActive, startWatch]);
 
-  // Vigilante anti-"punto pegado": iOS/Android matan watchPosition en
-  // silencio al apagar la pantalla o mandar el navegador a segundo plano
-  // — sin error, sin evento, simplemente dejan de llegar lecturas y el
-  // punto queda congelado donde estaba. Se chequea periódicamente y al
-  // volver la pestaña a primer plano: si el GPS figura activo pero hace
-  // rato que no llega nada, se rearma el watch de cero.
+  // Vigilante anti-"punto pegado": mismo bug de iOS/Android de más arriba.
+  // Chequea cada rato y al volver a primer plano; si el GPS está activo
+  // pero no llegó nada hace rato, rearma el watch de cero.
   useEffect(() => {
     if (!gpsActive) return undefined;
     const restartIfStale = () => {
@@ -388,9 +325,7 @@ export function LiveLocationProvider({ enabled, user, children }) {
     };
   }, [gpsActive, startWatch]);
 
-  // El GPS nunca debe seguir corriendo de fondo más allá de la sesión —
-  // se apaga solo si la presencia se desconecta (logout, offline, etc.)
-  // o al desmontar el provider.
+  // Se apaga solo si la presencia se desconecta (logout, offline) o al desmontar el provider.
   useEffect(() => {
     if (!enabled && watchIdRef.current != null) {
       navigator.geolocation.clearWatch(watchIdRef.current);
@@ -404,10 +339,8 @@ export function LiveLocationProvider({ enabled, user, children }) {
   }, []);
 
   const myPresence = online.find((u) => u.username === user?.username) || null;
-  // La propia posición se lee de myLiveLocation (local, directa) mientras
-  // el GPS esté activo — myPresence sigue siendo la fuente para "marcar mi
-  // ubicación" a mano (source:'manual', eso sí pasa solo por Presence) y
-  // como respaldo si por lo que sea todavía no llegó ninguna lectura GPS.
+  // myLiveLocation manda mientras el GPS esté activo; myPresence es el
+  // respaldo (y la fuente de "marcar ubicación" manual, source:'manual').
   const myLocation = myLiveLocation || myPresence;
 
   const value = useMemo(() => ({

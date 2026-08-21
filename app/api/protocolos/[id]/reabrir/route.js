@@ -4,8 +4,7 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { PROTOCOLO_REOPEN_ROLES } from '@/lib/permissions';
 import { nowChile } from '@/lib/helpers';
 
-// Reabrir un protocolo FINALIZADO/APROBADO — exclusivo de Admin, motivo
-// obligatorio, queda registrado en el historial de auditoría.
+// exclusivo Admin, y solo si el protocolo está FINALIZADO o APROBADO
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_REOPEN_ROLES);
   if (!auth.ok) return auth.response;

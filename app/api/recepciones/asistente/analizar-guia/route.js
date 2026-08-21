@@ -6,8 +6,7 @@ import { isAIConfigured, analizarGuiaRecepcion, AIServiceError } from '@/lib/ai/
 const MAX_BYTES = 15 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
-// Traduce cada código de AIServiceError al status HTTP correspondiente —
-// mismo criterio que app/api/ia/consulta/route.js.
+// mismo criterio que app/api/ia/consulta/route.js
 function statusForError(err) {
   if (!(err instanceof AIServiceError)) return 500;
   switch (err.code) {

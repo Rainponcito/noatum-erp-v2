@@ -6,14 +6,9 @@ import { serverError } from '@/lib/apiError';
 import { nowChile } from '@/lib/helpers';
 import { crearConCodigo } from '@/lib/server/nextCode';
 
-// Creación masiva de Despachos desde la importación de Excel
-// (ImportarDespachosModal.jsx): igual que el borrado masivo de
-// materiales, se recorre cada fila server-side (nunca un INSERT masivo)
-// para poder validar cada una por separado y devolver un resultado por
-// fila. El stock disponible se descuenta en memoria a medida que se
-// procesan las filas para que dos filas del mismo material en el mismo
-// archivo no puedan sobregirarlo entre sí (cada una ve el saldo ya
-// descontado por la anterior, no el de antes de empezar el lote).
+// recorre cada fila server-side (nada de INSERT masivo) para validar una por una.
+// el stock se descuenta en memoria fila a fila, así dos filas del mismo material
+// en el mismo excel no se sobregiran entre sí
 export async function POST(req) {
   const auth = await requireRole(MODULE_ACCESS.despachos);
   if (!auth.ok) return auth.response;

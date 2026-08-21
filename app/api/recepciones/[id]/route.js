@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 
-// Detalle de una recepción: cabecera + líneas + los ítems que generó
-// cada línea (para la vista de trazabilidad "todo lo que llegó junto").
+// cabecera + líneas + ítems generados por cada línea, para la trazabilidad
 export async function GET(req, { params }) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

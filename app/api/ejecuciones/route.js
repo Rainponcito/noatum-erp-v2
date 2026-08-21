@@ -8,8 +8,7 @@ import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { diasDeFrecuencia } from '@/lib/helpers';
 import { crearConCodigo } from '@/lib/server/nextCode';
 
-// GET exige solo sesión válida: los chequeos alimentan el estado de
-// preservación que ven todas las vistas (dashboard incluido).
+// solo exige sesión válida, esto alimenta el dashboard también
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -70,7 +69,7 @@ export async function POST(req) {
     const { itemId, fecha, actividades, turno, estadoCheck, observaciones, photos } = data;
     const supabase = getSupabaseAdmin();
 
-    // Revalidación en servidor de lo que el formulario ya valida.
+    // revalida server-side lo que el form ya valida
     if (!itemId) {
       return NextResponse.json({ error: 'Debes indicar el material del chequeo' }, { status: 400 });
     }
@@ -90,7 +89,7 @@ export async function POST(req) {
       return NextResponse.json({ error: 'El material indicado no existe o fue eliminado' }, { status: 400 });
     }
 
-    // Check validation settings — mismo patrón que app/api/movimientos/route.js.
+    // mismo patrón de validaciones que app/api/movimientos/route.js
     const { data: rules, error: rulesErr } = await supabase
       .from('validaciones')
       .select('id, valor, activo');
@@ -103,14 +102,11 @@ export async function POST(req) {
       }
     }
 
-    // El usuario que firma el chequeo es el de la sesión, no el que diga
-    // el body.
+    // el usuario que firma es el de la sesión, no el del body
     const userDisplay = auth.user.name || auth.user.username;
 
-    // Función de Postgres que rellena huecos (reusa el número libre más
-    // bajo) — antes era MAX(id)+1 sobre una lectura de la tabla entera
-    // sin paginar (PostgREST corta en 1000 filas). Ver
-    // supabase/migrations/2026_numeracion_reutiliza_huecos.sql.
+    // función de Postgres que reusa el número libre más bajo, ver
+    // supabase/migrations/2026_numeracion_reutiliza_huecos.sql
     const { codigo: id } = await crearConCodigo(supabase, 'siguiente_id_ejecucion', (idCandidato) =>
       supabase.from('ejecuciones').insert({
         id: idCandidato,
@@ -129,7 +125,7 @@ export async function POST(req) {
       })
     );
 
-    // Retrieve item details to compute next date and get current location
+    // trae ubicación y frecuencia para calcular la próxima fecha
     const { data: itemRows, error: itemErr } = await supabase
       .from('items')
       .select('ubicacion, frecuencia')
@@ -138,8 +134,7 @@ export async function POST(req) {
     const itemUbicacion = itemRows[0]?.ubicacion || '';
     const itemFrecuencia = itemRows[0]?.frecuencia || '';
 
-    // itemFrecuencia guarda un NOMBRE ('MENSUAL', 'TRIMESTRAL'…), no un
-    // número — parseInt() de eso da NaN y con el || 0 quedaba siempre 0.
+    // ojo: itemFrecuencia es un nombre ('MENSUAL', 'TRIMESTRAL'), no un número
     const freqDays = diasDeFrecuencia(itemFrecuencia);
     let proximaFecha = null;
     if (freqDays > 0) {
@@ -148,7 +143,6 @@ export async function POST(req) {
       proximaFecha = d.toISOString().slice(0, 10);
     }
 
-    // Insert into the new preservaciones table
     const createdAt = new Date().toISOString();
     const { error: presInsertErr } = await supabase.from('preservaciones').insert({
       id,
@@ -163,12 +157,10 @@ export async function POST(req) {
     });
     if (presInsertErr) throw new Error(presInsertErr.message);
 
-    // Save uploaded images to Cloudflare R2
     if (photos && photos.length) {
       await saveEvidenciasPreservacion(photos, id, userDisplay);
     }
 
-    // Update or create entry in programas_preservacion
     const todayStr = new Date().toISOString().slice(0, 10);
     let status = 'En Plazo';
     if (proximaFecha) {

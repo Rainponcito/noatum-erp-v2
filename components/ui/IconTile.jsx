@@ -1,8 +1,6 @@
 import React from 'react';
 
-// Tinted square icon tile — el mismo patrón que ya usaba KpiCard, ahora
-// formalizado como pieza compartida para que KPIs, tarjetas de material y
-// bloques de resumen usen exactamente el mismo lenguaje visual.
+// icono en caja de color, compartido por KPIs, tarjetas de material y resúmenes
 const TONES = {
   blue: 'bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300',
   emerald: 'bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300',

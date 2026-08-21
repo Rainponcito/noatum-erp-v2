@@ -7,12 +7,10 @@ const LayoutConfigContext = createContext(null);
 
 const SAVE_DEBOUNCE_MS = 700;
 
-// Orden del menú y de los Accesos Rápidos del Inicio, compartido por
-// TODO el equipo — se pide una sola vez acá (mismo patrón que
-// PresenceContext.jsx) y Sidebar.jsx / bottom-nav-bar.tsx / Dashboard.jsx
-// lo consumen sin cada uno pedirlo por su cuenta. Solo Soporte puede
-// arrastrar para reordenar (ver canEdit); el resto de la app solo LEE
-// este orden, nunca lo cambia.
+// Orden del menú y de Accesos Rápidos, compartido por todo el equipo.
+// Se pide una vez acá (mismo patrón que PresenceContext.jsx) y
+// Sidebar/bottom-nav/Dashboard lo consumen de acá. Solo Soporte reordena
+// (canEdit); el resto solo lee.
 export function LayoutConfigProvider({ user, children }) {
   const [navOrder, setNavOrderState] = useState([]);
   const [quickAccessOrder, setQuickAccessOrderState] = useState([]);
@@ -34,9 +32,7 @@ export function LayoutConfigProvider({ user, children }) {
     return () => { cancelled = true; };
   }, [user?.username]);
 
-  // Guarda en el servidor con un pequeño debounce: mientras se arrastra,
-  // `onReorder` de framer-motion dispara seguido — sin esto sería un PUT
-  // por cada pixel de movimiento en vez de uno solo al soltar.
+  // Debounce antes de guardar — onReorder de framer-motion dispara seguido mientras se arrastra.
   const persist = useCallback((payload) => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {

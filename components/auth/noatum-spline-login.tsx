@@ -27,12 +27,7 @@ import { authService } from "@/lib/services/authService"
 
 type Franja = "amanecer" | "dia" | "atardecer" | "noche"
 
-// Degradado de fondo del panel izquierdo según la hora real en Chile —
-// el mismo panel se ve distinto si alguien entra a las 7am que a las
-// 11pm, en vez de mostrar siempre el mismo azul de noche fijo. Todos los
-// tonos se mantienen oscuros y cierran en el mismo negro-azulado
-// (#040e1c, donde se funde con la foto de la bodega) para no perder el
-// aire corporativo — solo cambia el tono de arriba.
+// degradado del panel izquierdo según la hora en Chile, todos cierran en el mismo #040e1c para no perder consistencia
 const FRANJA_GRADIENT: Record<Franja, string> = {
   amanecer: "from-[#3d2c4a] via-[#1c2140] to-[#040e1c]",
   dia: "from-[#0b3a63] via-[#082846] to-[#040e1c]",
@@ -63,9 +58,8 @@ export function NoatumSplineLogin({
   theme,
   toggleTheme,
   className,
-  showGoogleLogin = true, // Enabled as requested
+  showGoogleLogin = true,
 }: NoatumSplineLoginProps) {
-  // Form states (kept exactly intact to preserve original logic)
   const [isSignUp, setIsSignUp] = useState(false)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -80,11 +74,7 @@ export function NoatumSplineLogin({
   const [error, setError] = useState("")
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false)
 
-  // Se calcula en un efecto (no en el render inicial) para que el HTML
-  // que manda el servidor y el que arma el navegador al hidratar
-  // coincidan siempre — la hora "ahora" nunca es exactamente la misma en
-  // los dos lados. "noche" queda de arranque porque es el degradado
-  // original que ya tenía este panel.
+  // en efecto y no en el render inicial, para que coincida con el HTML del servidor (hidratación)
   const [franja, setFranja] = useState<Franja>("noche")
   useEffect(() => {
     setFranja(franjaHoraria())

@@ -14,10 +14,7 @@ function slugifyRol(rol) {
     .replace(/^-+|-+$/g, '');
 }
 
-// Guarda una firma trazada a mano (dedo/mouse, PNG desde un <canvas>) para
-// un rol del protocolo. No se guarda como una evidencia más — es su propio
-// campo en protocolo_aprobaciones, para no mezclarla con las categorías de
-// evidencia fotográfica (Antes/Durante/Después/Actividad/Documento).
+// firma dibujada a mano (PNG desde canvas), va en protocolo_aprobaciones, no como evidencia más
 export async function POST(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;
@@ -112,10 +109,7 @@ export async function POST(req, { params }) {
   }
 }
 
-// Borra la firma guardada de un rol ("Borrar firma" en el frontend) — a
-// diferencia de "Reemplazar" (que sube una nueva encima), esto vuelve el
-// rol al estado sin firmar. Se borra también el PNG en R2 para no dejar
-// archivos huérfanos.
+// deja el rol sin firmar de nuevo (distinto de "reemplazar", que sube una encima); borra el PNG en R2 también
 export async function DELETE(req, { params }) {
   const auth = await requireRole(PROTOCOLO_ROLES);
   if (!auth.ok) return auth.response;

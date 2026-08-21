@@ -5,12 +5,9 @@ import { serverError } from '@/lib/apiError';
 
 const ROW_ID = 'global';
 
-// Orden del menú lateral/inferior y de los Accesos Rápidos del Inicio —
-// UNA sola fila compartida por todo el equipo (no es una preferencia
-// personal): quien la edita es Soporte, pero todos la leen igual. Tabla
-// nueva (`layout_config`), ver migración en el mensaje de esta sesión —
-// si todavía no existe o la fila 'global' no está creada, GET devuelve
-// arrays vacíos y el frontend cae al orden por defecto sin romperse.
+// una sola fila compartida por todo el equipo, no preferencia personal.
+// si la tabla o la fila 'global' no existen, GET devuelve arrays vacíos
+// y el frontend cae al orden por defecto sin romperse.
 export async function GET() {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;
@@ -30,9 +27,7 @@ export async function GET() {
   }
 }
 
-// Exclusivo Soporte: es un cambio que afecta a todo el equipo de una,
-// así que queda con el mismo criterio de "llave maestra" que el resto de
-// lo exclusivo de Soporte (ver ONLY_SOPORTE en lib/permissions.js).
+// exclusivo Soporte: afecta a todo el equipo de una
 export async function PUT(req) {
   const auth = await requireRole(ONLY_SOPORTE);
   if (!auth.ok) return auth.response;

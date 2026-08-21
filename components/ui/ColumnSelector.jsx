@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ClipboardList } from 'lucide-react';
 import Button from './Button';
 
-// Lista de llaves de columnas que representan el "Código Noatum" o identificadores clave
+// estas nunca se pueden ocultar
 const ESSENTIAL_KEYS = ['id', 'itemId', 'codigoNoatum'];
 
 export default function ColumnSelector({ columns, visibleColumns = [], onChange }) {

@@ -31,11 +31,7 @@ export default function DespachoFormModal({ open, onClose, onSave, items = [], m
     }
   }
 
-  // `itemId` es un UUID interno, nunca texto libre — mayusculizarlo (como
-  // hacía antes esta función para TODO string) rompía la búsqueda
-  // `items.find(it => it.id === value)` justo después de elegir un
-  // material en el ItemPicker, dando la sensación de que la selección se
-  // perdía sola.
+  // ojo: itemId es UUID, no mayusculizar o rompe items.find(it => it.id === value) después de elegir en el ItemPicker
   const set = (k) => (v) => {
     const finalVal = (typeof v === 'string' && k !== 'itemId') ? v.toUpperCase() : v;
     setForm((f) => ({ ...f, [k]: finalVal }));
@@ -84,10 +80,7 @@ export default function DespachoFormModal({ open, onClose, onSave, items = [], m
     setSubmitting(true);
     try {
       await onSave({ ...form, cantidad: Number(form.cantidad), photos, fecha: today });
-      // addDespacho (useMovimientos) nunca rechaza la promesa: cualquier
-      // falla la resuelve internamente encolándola offline y avisando por
-      // Toast — por eso acá "terminó" siempre significa que corresponde
-      // cerrar, nunca hace falta un catch para decidir si cerrar o no.
+      // addDespacho nunca rechaza (falla se encola offline y avisa por Toast), por eso no hace falta catch acá
       onClose();
     } finally {
       setSubmitting(false);

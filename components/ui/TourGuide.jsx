@@ -19,10 +19,7 @@ const FIND_INTERVAL_MS = 100;
 const MARGIN = 14;
 const CARD_WIDTH = 400;
 
-// Marcas de esquina tipo visor de cámara sobre el recorte resaltado —
-// mismo truco visual que un HUD de videojuego o el foco de una cámara
-// profesional para decir "esto exacto" sin depender solo de un brillo
-// redondo genérico.
+// Marcas de esquina tipo HUD sobre el recorte resaltado — más "esto exacto" que un simple brillo redondo.
 const CORNER_POSITIONS = ['tl', 'tr', 'bl', 'br'];
 const CORNER_CLASS = {
   tl: '-left-1 -top-1 border-l-[3px] border-t-[3px] rounded-tl-lg',
@@ -31,25 +28,16 @@ const CORNER_CLASS = {
   br: '-right-1 -bottom-1 border-r-[3px] border-b-[3px] rounded-br-lg',
 };
 
-// Tutorial de bienvenida tipo videojuego (PS5/Xbox): un overlay oscuro
-// con un "recorte" (spotlight) sobre el elemento real de la pantalla que
-// se está explicando, más una tarjeta con el tip. Recorre TODA la app —
-// entre paso y paso puede cambiar de sección sola (onNavigate) antes de
-// buscar el siguiente elemento a resaltar.
+// Tutorial tipo videojuego: overlay oscuro con un recorte (spotlight)
+// sobre el elemento real, más una tarjeta con el tip. Recorre toda la app
+// y puede cambiar de sección sola (onNavigate) entre pasos.
 //
-// El "recorte" se logra con clip-path: un solo polígono que traza el
-// borde de toda la pantalla y, con una costura de ida y vuelta, entra y
-// sale del rectángulo del elemento — el resultado visual es un agujero
-// rectangular en el overlay oscuro, sin SVG ni canvas ni una segunda capa.
+// El recorte usa clip-path con un solo polígono (entra y sale del
+// rectángulo del elemento) — no hace falta SVG ni una segunda capa.
 //
-// `stepIndex` viaja CONTROLADO desde el padre (app/page.js), igual que
-// `active` y `view` — nunca como estado propio acá. Este componente vive
-// dentro de varios providers (AIAssistantProvider, QuickActionProvider,
-// etc.) que se remontan solos cuando `view` cambia de sección — con
-// stepIndex como useState local, cada paso que cambiaba de vista
-// reiniciaba el tutorial al paso 1 sin ningún aviso ("aprieto Siguiente
-// y no pasa nada"). app/page.js nunca se remonta, así que ahí el
-// progreso sí sobrevive.
+// stepIndex viaja controlado desde app/page.js, nunca como estado local:
+// los providers que envuelven este componente se remontan al cambiar de
+// vista, y con estado local eso reiniciaba el tutorial al paso 1.
 export default function TourGuide({ active, user, view, stepIndex, onStepChange, onNavigate, onFinish }) {
   const steps = React.useMemo(
     () => TOUR_STEPS.filter((s) => !s.view || canAccessModule(user?.role, s.view)),
@@ -66,9 +54,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
 
   const step = steps[stepIndex] || null;
 
-  // Si el paso pide otra vista y todavía no estamos ahí, navegar — la
-  // búsqueda del elemento arranca recién cuando `view` ya coincide (ver
-  // el próximo efecto), así no se busca en el DOM de la vista vieja.
+  // navega si el paso pide otra vista; la búsqueda del elemento espera a que view coincida (próximo efecto)
   useEffect(() => {
     if (!active || !step) return;
     if (step.view && step.view !== view) {
@@ -76,12 +62,9 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
     }
   }, [active, step, view, onNavigate]);
 
-  // Busca el elemento data-tour="..." del paso actual, reintentando cada
-  // 100ms hasta encontrarlo o hasta FIND_TIMEOUT_MS — la vista recién
-  // navegada puede tardar un instante en montar/cargar datos. Si nunca
-  // aparece (rol distinto, pantalla muy angosta, lo que sea), el paso
-  // sigue mostrándose igual pero centrado, sin spotlight, en vez de
-  // trabar el tutorial entero.
+  // Reintenta cada 100ms hasta encontrar el data-tour del paso o hasta
+  // FIND_TIMEOUT_MS. Si nunca aparece, el paso se muestra centrado sin
+  // spotlight en vez de trabar el tutorial.
   useEffect(() => {
     if (searchTimer.current) { clearInterval(searchTimer.current); searchTimer.current = null; }
     if (!active || !step) { setRect(null); setSearching(false); return; }
@@ -96,9 +79,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
       const el = document.querySelector(`[data-tour="${step.target}"]`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-        // Un frame extra para que el scroll suave termine de acomodar
-        // antes de medir — si se mide en el mismo tick, el rect todavía
-        // refleja la posición previa al scroll.
+        // frame extra para que el scroll suave termine antes de medir el rect
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             setRect(el.getBoundingClientRect());
@@ -121,10 +102,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
     return () => { if (searchTimer.current) clearInterval(searchTimer.current); };
   }, [active, step, view]);
 
-  // Recalcular el recorte si cambia el tamaño de ventana o se hace
-  // scroll manual mientras el paso ya está mostrado — sin esto, resaltar
-  // algo y después girar el celular o hacer scroll dejaba el agujero
-  // desalineado del elemento real.
+  // recalcula el recorte en resize/scroll — si no, rotar el celular deja el agujero desalineado
   useEffect(() => {
     if (!active || !step?.target || searching) return;
     const recompute = () => {
@@ -160,16 +138,10 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
 
   const Icon = ICONS[step.icon] || Sparkles;
 
-  // Posición de la tarjeta: pegada al costado del recorte con más lugar
-  // libre en la ventana; si no hay recorte (o todavía se está buscando),
-  // va centrada en pantalla como un modal común.
-  // maxHeight + overflow-y interno es la red de seguridad: con textos más
-  // largos (a pedido, "que explique más") la tarjeta puede ser más alta
-  // que el hueco disponible arriba/abajo del recorte, sobre todo en un
-  // celular en horizontal o con letra grande — sin este tope, el botón
-  // "Siguiente" quedaba literalmente fuera de la pantalla y no había
-  // forma de tocarlo. Con el tope, en el peor caso el texto scrollea
-  // adentro de la tarjeta, pero los botones nunca se van de la vista.
+  // Tarjeta pegada al lado del recorte con más espacio libre; sin recorte
+  // va centrada como un modal.
+  // maxHeight + overflow-y interno es la red de seguridad: sin tope, con
+  // texto largo el botón "Siguiente" puede quedar fuera de la pantalla.
   let cardStyle = {};
   let placement = 'center';
   if (rect) {
@@ -187,11 +159,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
 
   return createPortal(
     <div className="fixed inset-0 z-[95]">
-      {/* Overlay oscuro con el recorte del spotlight. pointer-events lo
-          traga todo a propósito (mismo criterio que un tutorial de
-          consola: mientras dura, no se interactúa con el juego de
-          fondo) — la única forma de avanzar es con los controles de la
-          tarjeta. */}
+      {/* Overlay oscuro con el recorte. Traga todos los pointer-events a propósito — solo se avanza con los controles de la tarjeta. */}
       <div
         className="absolute inset-0 bg-slate-950/70 transition-all duration-300"
         style={rect ? {
@@ -213,19 +181,14 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
             animate={{ opacity: [0.9, 0.25, 0.9] }}
             transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
           />
-          {/* "Ping" tipo radar: un anillo que crece y se desvanece hacia
-              afuera en loop, para que el ojo encuentre el recorte apenas
-              cambia de paso — mismo lenguaje visual que un tutorial de
-              consola marcando el próximo botón a apretar. */}
+          {/* ping tipo radar: anillo que crece y se desvanece en loop, para encontrar el recorte al cambiar de paso */}
           <motion.div
             className="absolute inset-0 rounded-2xl border-2 border-blue-300"
             initial={{ opacity: 0.6, scale: 1 }}
             animate={{ opacity: 0, scale: 1.12 }}
             transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
           />
-          {/* Corner brackets tipo visor de cámara/HUD de videojuego —
-              encima del anillo, refuerzan "esto exacto" con un lenguaje
-              más técnico/profesional que un simple resplandor redondo. */}
+          {/* corner brackets tipo HUD, encima del anillo */}
           {CORNER_POSITIONS.map((corner) => (
             <span key={corner} className={`absolute h-4 w-4 border-blue-300 ${CORNER_CLASS[corner]}`} />
           ))}
@@ -281,9 +244,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
 
             <p className="mt-4 text-sm font-semibold leading-relaxed text-slate-600 dark:text-slate-300">{step.body}</p>
 
-            {/* Tip corto y accionable, separado del cuerpo — nunca repite
-                lo que el body ya dice, mismo lenguaje que un "tip de
-                carga" de videojuego: un dato extra, de un vistazo. */}
+            {/* tip corto, separado del body — nunca repite lo que ya dice */}
             {step.tip && (
               <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-500/10 px-3 py-2.5 ring-1 ring-inset ring-amber-500/20">
                 <Lightbulb size={14} className="mt-0.5 shrink-0 text-amber-500 dark:text-amber-400" />
@@ -291,9 +252,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
               </div>
             )}
 
-            {/* Barra de progreso llena hasta el paso actual, más los
-                puntitos individuales debajo — tocar uno salta directo a
-                ese paso, mismo gesto que la paginación de fotos de iOS. */}
+            {/* progreso + puntitos; tocar uno salta directo a ese paso */}
             <div className="mt-5 h-1 w-full overflow-hidden rounded-full bg-slate-150 dark:bg-slate-800">
               <motion.div
                 className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400"
@@ -304,10 +263,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               {steps.map((s, i) => {
-                // Un hueco extra entre "bloques" de categoría (Uso diario /
-                // Preservación / Historial y control / etc.) en vez de una
-                // fila plana de puntitos idéntica — se nota de un vistazo
-                // en qué sección del recorrido va, sin leer nada.
+                // hueco extra entre bloques de categoría, para distinguir la sección sin leer nada
                 const nuevoBloque = i > 0 && s.category && s.category !== steps[i - 1].category;
                 return (
                   <button
@@ -358,10 +314,7 @@ export default function TourGuide({ active, user, view, stepIndex, onStepChange,
               </div>
             </div>
 
-            {/* Atajos de teclado — solo tiene sentido mostrarlos en un
-                dispositivo con teclado real, así que quedan ocultos en
-                celular/tablet táctil (mismo criterio md: que el resto de
-                la app usa para separar mobile de escritorio). */}
+            {/* atajos de teclado, ocultos en táctil (md: mismo criterio que el resto de la app) */}
             <p className="mt-3 hidden md:flex items-center justify-center gap-3 text-[10px] font-semibold text-slate-400 dark:text-slate-600">
               <span className="flex items-center gap-1"><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">←</kbd><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">→</kbd> moverte</span>
               <span className="flex items-center gap-1"><kbd className="rounded border border-slate-250 dark:border-slate-700 px-1.5 py-0.5 font-mono">Enter</kbd> siguiente</span>

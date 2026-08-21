@@ -4,9 +4,7 @@ import { MODULE_ACCESS, ROLES, hasAdminAccess } from '@/lib/permissions';
 import { serverError } from '@/lib/apiError';
 import { deleteFromR2, getSignedReadUrl } from '@/lib/storage/r2';
 
-// GET: detalle de una guía + su checklist de chequeo + URL firmada para
-// ver el archivo original (PDF/foto) — mismo criterio que /api/photos
-// (el objeto en R2 es privado, nunca una URL pública fija).
+// URL firmada para el archivo original, igual que /api/photos — el objeto en R2 es privado
 export async function GET(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;
@@ -80,12 +78,7 @@ const CAMPO_A_COLUMNA = {
   numeroParte: 'numero_parte',
 };
 
-// PUT: completa/edita los datos de la guía (N° de guía, camión, OC,
-// proveedor, fechas, N° de parte, observaciones) — a propósito los
-// llena quien la TOMÓ para chequearla, no quien subió el archivo (esa
-// persona muchas veces solo saca una foto rápido sin tener todos los
-// datos a mano). Mismo criterio de permiso que el checklist: solo
-// mientras está EN_PROCESO, y solo quien la tomó (o Admin).
+// a propósito lo completa quien TOMÓ la guía, no quien subió el archivo
 export async function PUT(req, { params }) {
   const auth = await requireRole(MODULE_ACCESS['guias-despacho']);
   if (!auth.ok) return auth.response;
@@ -140,8 +133,7 @@ export async function PUT(req, { params }) {
   }
 }
 
-// DELETE: solo Admin — borra el archivo original de R2 y la fila (los
-// items del checklist y las evidencias caen en cascada).
+// solo Admin. Items y evidencias caen en cascada
 export async function DELETE(req, { params }) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

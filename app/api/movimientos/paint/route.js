@@ -7,8 +7,7 @@ import { registrarAuditoria } from '@/lib/server/auditoria';
 
 const VALID_COLORS = new Set(PAINT_PALETTE.map((c) => c.key));
 
-// Bote de pintura de Recepciones/Despachos/Movimientos — mismo criterio
-// que /api/items/paint (ver ese archivo para el porqué).
+// mismo criterio que /api/items/paint
 export async function PATCH(req) {
   const auth = await requireRole(MODULE_ACCESS.movimientos);
   if (!auth.ok) return auth.response;
@@ -26,8 +25,6 @@ export async function PATCH(req) {
       .in('id', ids);
     if (error) throw new Error(error.message);
 
-    // Mismo motivo que /api/items/paint: sin esto, un color que
-    // desaparece no tiene forma de rastrearse después.
     const usuario = auth.user.name || auth.user.username;
     const accion = color === null ? 'Quitó el color de movimientos' : 'Pintó movimientos';
     await registrarAuditoria(auth.supabase, usuario, accion, `${ids.length} movimiento(s): ${ids.join(', ')}${color ? ` · color: ${color}` : ''}`).catch(() => {});

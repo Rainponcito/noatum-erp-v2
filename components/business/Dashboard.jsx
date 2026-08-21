@@ -97,9 +97,7 @@ const QUICK_ACCESS_TILES = [
   { key: 'movimientos', label: 'Reportes', hint: 'Ver análisis', icon: History },
 ];
 
-// Fila de una tarjeta mientras Soporte reordena los Accesos Rápidos:
-// mismo criterio que NavItemRow en Sidebar.jsx — agarradera propia con
-// dragListener={false}, así arrastrar nunca se confunde con navegar.
+// agarradera propia con dragListener={false} para no confundir drag con click, igual que Sidebar
 function QuickAccessRow({ tile }) {
   const controls = useDragControls();
   const Icon = tile.icon;
@@ -229,10 +227,7 @@ function Dashboard({
     }
   }, [onRetry]);
 
-  // Sin memoizar a propósito — ver mismo comentario en app/page.js:
-  // con dependencias vacías el dashboard quedaba mostrando "hoy" como el
-  // día en que se cargó la página, para siempre, aunque la tablet
-  // siguiera abierta al día siguiente.
+  // sin memoizar a propósito: con deps vacías quedaba pegado en el día que se cargó la página
   const today = todayISO();
   const { from, to } = useMemo(
     () => getPeriodRange(filters.period, today, filters.dateFrom, filters.dateTo),
@@ -390,13 +385,8 @@ function Dashboard({
     return new Date().toLocaleDateString('es-ES', options);
   }, []);
 
-  // El estado de error bloquea la pantalla solo cuando de verdad no hay
-  // nada que mostrar. Si falló la última carga por red (típico estando
-  // offline) pero ya hay materiales/movimientos en memoria — sea de una
-  // carga previa exitosa o del snapshot local hidratado al abrir la app
-  // sin conexión (ver useAppData.js) — se sigue viendo el dashboard con
-  // esos datos; el banner de "Modo offline" ya avisa que la conexión
-  // está caída, no hace falta duplicar el aviso tapando los KPIs.
+  // solo bloquea si de verdad no hay datos; si falló la red pero ya hay algo en memoria
+  // (snapshot offline incluido) se sigue mostrando, el banner de offline ya avisa
   if (loadError && items.length === 0) {
     return (
       <div className="space-y-6">

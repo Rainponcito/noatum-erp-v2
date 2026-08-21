@@ -45,9 +45,8 @@ export async function PATCH(req, { params }) {
   }
 }
 
-// Baja lógica (activo = false), nunca DELETE físico: un instrumento ya
-// usado en protocolos finalizados no puede desaparecer del historial —
-// solo dejar de aparecer como opción para protocolos nuevos.
+// baja lógica, no DELETE físico: un instrumento usado en protocolos
+// finalizados no puede desaparecer del historial
 export async function DELETE(req, { params }) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;

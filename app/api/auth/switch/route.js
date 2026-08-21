@@ -5,11 +5,9 @@ import { createSignedSession } from '@/lib/auth/sessions';
 import { getKnownSessions, touchKnownSession, SWITCH_WINDOW_MS } from '@/lib/auth/multiSession';
 import { serverError } from '@/lib/apiError';
 
-// Cambia la sesión activa a otra cuenta ya usada en este navegador, sin
-// pedir contraseña — solo si esa cuenta se usó hace menos de
-// SWITCH_WINDOW_MS (ver lib/auth/multiSession.js). Pasado ese plazo,
-// aunque la cuenta siga en la lista de "recientes", hay que volver a
-// iniciar sesión con contraseña (requiresPassword: true).
+// cambia a otra cuenta ya usada en este navegador sin pedir contraseña,
+// solo dentro de SWITCH_WINDOW_MS (lib/auth/multiSession.js). pasado ese
+// plazo pide contraseña de nuevo aunque siga en "recientes"
 export async function POST(req) {
   try {
     const { username } = await req.json();

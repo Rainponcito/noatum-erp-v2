@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/requireRole';
 import { serverError } from '@/lib/apiError';
 
-// Cierra remotamente UNA sesión puntual desde la lista de "Sesiones" — el
-// filtro `.eq('username', ...)` es lo que impide que alguien cierre la
-// sesión de otra persona adivinando o probando ids ajenos.
+// cierra una sesión puntual desde la lista "Sesiones" — el eq('username', ...)
+// evita cerrar la sesión de otro adivinando el id
 export async function DELETE(request, { params }) {
   const auth = await requireRole();
   if (!auth.ok) return auth.response;

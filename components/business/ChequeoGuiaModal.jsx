@@ -14,9 +14,7 @@ import { formatDisplay } from '@/lib/helpers';
 import LiveLocationBadge from '@/components/business/LiveLocationBadge';
 import { hasAdminAccess } from '@/lib/permissions';
 
-// Campo editable de "Datos de la guía" — no controlado a propósito
-// (defaultValue + onBlur): guarda solo al salir del campo, no en cada
-// tecla, para no disparar un PUT por letra escrita.
+// no controlado a propósito (defaultValue + onBlur): guarda al salir del campo, no en cada tecla
 function DatoField({ label, defaultValue, onSave, placeholder, type = 'text', textarea = false, icon: Icon, highlight = false }) {
   const commonProps = {
     defaultValue: defaultValue || '',
@@ -55,12 +53,8 @@ function normalizaPatente(s) {
   return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-// "La cámara no miente": lee la patente/identificación del camión desde
-// una foto (visión, ver /api/ia/leer-patente) y la compara contra lo que
-// ya está tipeado en el campo Camión — para atajar un error de tipeo
-// ANTES de que quede guardado, no seis meses después. El mismo tipo de
-// dato sucio ("CHOCO-KF-BK:60-/" y similares) que costó una sesión
-// entera desenredar a mano en el histórico de Camiones por Turno.
+// lee la patente desde una foto (/api/ia/leer-patente) y la compara contra lo tipeado en Camión.
+// Atajar el error de tipeo acá, no después — este tipo de dato sucio costó una sesión entera desenredar a mano.
 function PatenteScanner({ valorActual, onUsarValor, showToast }) {
   const inputRef = useRef(null);
   const [estado, setEstado] = useState('idle'); // idle | cargando | listo
