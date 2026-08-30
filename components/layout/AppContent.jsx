@@ -239,7 +239,7 @@ function AppContent({
       return <GuiasDespachoView user={user} showToast={showToast} />;
 
     case 'mapa-bodega':
-      return <MapaBodegaView user={user} statuses={statuses} showToast={showToast} />;
+      return <MapaBodegaView user={user} statuses={statuses} movimientos={movimientos} showToast={showToast} />;
 
     case 'carga-descarga':
       return <CargaDescargaView showToast={showToast} />;

@@ -5,11 +5,35 @@ import { serverError } from '@/lib/apiError';
 import { GROUP_COLORS, WAREHOUSE_ZONES, parsePoints } from '@/lib/warehouseZones';
 
 const ZONE_KEY_RE = /^[A-Z0-9_-]{1,30}$/;
-const KIND_VALUES = ['material', 'no-material', 'building'];
+const KIND_VALUES = ['material', 'no-material', 'building', 'contenedor'];
+const MAX_RACKS = 60;
 
 function validatePoints(points) {
   const parsed = parsePoints(points);
   return parsed.length >= 3 && parsed.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+}
+
+// valida racks/parentZoneKey de un contenedor contra la lista de zonas ya
+// existentes (para que el padre sea real y no sea a su vez otro contenedor —
+// un solo nivel de anidado). devuelve { error } o { racks, parentZoneKey }.
+async function validateContenedor(supabase, { kind, racks, parentZoneKey }, { excludeZoneKey } = {}) {
+  if (kind !== 'contenedor') return { racks: null, parentZoneKey: null };
+
+  const racksNum = Number(racks);
+  if (!Number.isInteger(racksNum) || racksNum < 1 || racksNum > MAX_RACKS) {
+    return { error: `La cantidad de racks debe ser un número entero entre 1 y ${MAX_RACKS}` };
+  }
+
+  const parentKey = String(parentZoneKey || '').trim().toUpperCase();
+  if (!parentKey) return { error: 'Un contenedor necesita el patio al que pertenece' };
+  if (parentKey === excludeZoneKey) return { error: 'Un contenedor no puede ser su propio padre' };
+
+  const { data: parent, error } = await supabase.from('bodega_zonas').select('zone_key, kind').eq('zone_key', parentKey).maybeSingle();
+  if (error) throw error;
+  if (!parent) return { error: `El patio padre "${parentKey}" no existe` };
+  if (parent.kind === 'contenedor') return { error: 'El padre de un contenedor tiene que ser un patio, no otro contenedor (un solo nivel de anidado)' };
+
+  return { racks: racksNum, parentZoneKey: parentKey };
 }
 
 // si falta correr la migración 2026_mapa_bodega_zonas.sql, toda escritura
@@ -41,7 +65,7 @@ export async function POST(req) {
   const auth = await requireRole([ROLES.ADMIN]);
   if (!auth.ok) return auth.response;
   try {
-    const { zoneKey, label, descripcion, group, kind, points } = await req.json();
+    const { zoneKey, label, descripcion, group, kind, points, racks, parentZoneKey } = await req.json();
     const key = String(zoneKey || '').trim().toUpperCase();
     if (!ZONE_KEY_RE.test(key)) {
       return NextResponse.json({ error: 'La clave del patio debe ser letras, números, "-" o "_" (máx 30 caracteres)' }, { status: 400 });
@@ -64,6 +88,11 @@ export async function POST(req) {
       return NextResponse.json({ error: `Ya existe un patio con la clave "${key}"` }, { status: 409 });
     }
 
+    const contenedor = await validateContenedor(auth.supabase, { kind, racks, parentZoneKey }, { excludeZoneKey: key });
+    if (contenedor.error) {
+      return NextResponse.json({ error: contenedor.error }, { status: 400 });
+    }
+
     const usuario = auth.user.name || auth.user.username;
     const { data, error } = await auth.supabase
       .from('bodega_zonas')
@@ -74,6 +103,8 @@ export async function POST(req) {
         group_key: group,
         kind,
         puntos: points,
+        racks: contenedor.racks,
+        parent_zone_key: contenedor.parentZoneKey,
         creado_por: usuario,
         editado_por: usuario,
       })
@@ -151,6 +182,22 @@ export async function PUT(req) {
     if (body.kind != null) {
       if (!KIND_VALUES.includes(body.kind)) return NextResponse.json({ error: 'Tipo de zona inválido' }, { status: 400 });
       patch.kind = body.kind;
+    }
+    // racks/parentZoneKey solo se tocan si vinieron en el body (mover un patio
+    // arrastrando su forma, por ejemplo, no manda ninguno de los dos)
+    if (body.kind === 'contenedor' || body.racks != null || body.parentZoneKey != null) {
+      const contenedor = await validateContenedor(
+        auth.supabase,
+        { kind: body.kind || 'contenedor', racks: body.racks, parentZoneKey: body.parentZoneKey },
+        { excludeZoneKey: effectiveKey }
+      );
+      if (contenedor.error) return NextResponse.json({ error: contenedor.error }, { status: 400 });
+      patch.racks = contenedor.racks;
+      patch.parent_zone_key = contenedor.parentZoneKey;
+    } else if (body.kind != null && body.kind !== 'contenedor') {
+      // pasar de contenedor a otro tipo limpia racks/padre, si no la constraint de la DB lo rechaza
+      patch.racks = null;
+      patch.parent_zone_key = null;
     }
     if (body.points != null) {
       if (!validatePoints(body.points)) return NextResponse.json({ error: 'La forma necesita al menos 3 puntos válidos' }, { status: 400 });

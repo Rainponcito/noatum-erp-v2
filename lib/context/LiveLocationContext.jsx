@@ -117,6 +117,8 @@ export function LiveLocationProvider({ enabled, user, children }) {
           group: row.group_key,
           kind: row.kind,
           points: row.puntos,
+          racks: row.racks,
+          parentZoneKey: row.parent_zone_key,
         }));
         setZonasList(mapped);
         persistMapaSnapshot({ zonasList: mapped });

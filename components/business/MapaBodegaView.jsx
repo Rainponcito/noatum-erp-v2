@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { PackageSearch, History, Search, MoveRight, MapPin, X, Satellite, Crosshair, Pencil, Save, Undo2, RotateCcw, Plus, Tag, Trash2, Compass, Navigation } from 'lucide-react';
+import { PackageSearch, History, Search, MoveRight, MapPin, X, Satellite, Crosshair, Pencil, Save, Undo2, RotateCcw, Plus, Tag, Trash2, Compass, Navigation, ZoomIn, ChevronLeft, FileText, Boxes } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -14,7 +14,7 @@ import TextArea from '@/components/ui/TextArea';
 import TextInput from '@/components/ui/TextInput';
 import SearchInput from '@/components/ui/SearchInput';
 import Table, { THead, TBody } from '@/components/ui/Table';
-import { GROUP_COLORS, VIEWBOX, zoneCentroid, getZoneByKey, zoneCells, parseUbicacion, parsePoints, serializePoints } from '@/lib/warehouseZones';
+import { GROUP_COLORS, VIEWBOX, zoneCentroid, getZoneByKey, zoneCells, zoneBounds, parseUbicacion, parsePoints, serializePoints } from '@/lib/warehouseZones';
 import { PAINT_PALETTE } from '@/lib/constants';
 import { metersToMapRadius, haversineMeters, scoreZonesFromGpsPolygons, ZONE_SCORE_MAX, mapNorthBearingDeg } from '@/lib/geo/affineTransform';
 import { displayNoatumCode } from '@/lib/helpers';
@@ -29,10 +29,13 @@ function normalizedUbicacion(item) {
   return String(item?.ubicacion || '').trim().toUpperCase();
 }
 
-function formatUbicacion(value) {
-  const { zoneKey, cellIndex } = parseUbicacion(value);
+// materialZoneKeys opcional: sin él, cae en la semilla estática (WAREHOUSE_ZONES)
+// y un patio/contenedor creado desde la app no separa bien su celda/rack —
+// pasalo siempre que lo tengas a mano (ver RelocateModal)
+function formatUbicacion(value, materialZoneKeys, isContenedor) {
+  const { zoneKey, cellIndex } = parseUbicacion(value, materialZoneKeys);
   if (!zoneKey) return 'Sin definir';
-  return cellIndex ? `${zoneKey} · Celda ${cellIndex}` : zoneKey;
+  return cellIndex ? `${zoneKey} · ${isContenedor ? 'Rack' : 'Celda'} ${cellIndex}` : zoneKey;
 }
 
 // para no apilar los puntitos si hay varias personas en la misma zona
@@ -48,11 +51,13 @@ const PAINT_SWATCH = Object.fromEntries(PAINT_PALETTE.map((c) => [c.key, c.swatc
 // mapa clickeable de la bodega (plano vectorial propio) + cambio de ubicación
 // de materiales + personas marcadas a mano (vía el mismo Presence del Header).
 // el punto que se mueve solo con GPS necesita calibración de un admin primero.
-export default function MapaBodegaView({ user, statuses, showToast }) {
+export default function MapaBodegaView({ user, statuses, movimientos, showToast }) {
   const items = useMemo(() => (statuses || []).map((s) => s.item).filter(Boolean), [statuses]);
   const { online, updatePresence } = usePresenceContext();
   const [markMode, setMarkMode] = useState(false);
-  const [relocateScope, setRelocateScope] = useState(null); // null=cerrado; { zoneKey } — zoneKey null es el selector global
+  const [relocateScope, setRelocateScope] = useState(null); // null=cerrado; { zoneKey, cellIndex? } — zoneKey null es el selector global
+  // pila de zoom: [] = mapa completo; [patio] = patio agrandado; [patio, contenedor] = contenedor agrandado (sus racks)
+  const [zoomStack, setZoomStack] = useState([]);
   const [historialOpen, setHistorialOpen] = useState(false);
   const [calibracionOpen, setCalibracionOpen] = useState(false);
   const [trazarOpen, setTrazarOpen] = useState(false);
@@ -66,7 +71,18 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     myGpsAccuracy, myGpsWeakSignal, myLiveLocation,
   } = useLiveLocation();
 
-  const materialZoneKeys = useMemo(() => effectiveZones.filter((z) => z.kind === 'material').map((z) => z.key), [effectiveZones]);
+  // 'contenedor' cuenta como destino válido igual que 'material' — solo cambia
+  // en que vive anidado dentro de un patio y su grilla es de racks exactos
+  const materialZoneKeys = useMemo(
+    () => effectiveZones.filter((z) => z.kind === 'material' || z.kind === 'contenedor').map((z) => z.key),
+    [effectiveZones]
+  );
+  // solo los patios de primer nivel (sin padre) se ven en el mapa completo —
+  // los contenedores aparecen recién al zoomear su patio
+  const topLevelZoneKeys = useMemo(
+    () => effectiveZones.filter((z) => z.kind !== 'contenedor').map((z) => z.key),
+    [effectiveZones]
+  );
 
   const handleToggleGps = useCallback(() => {
     toggleGps((msg) => showToast?.(msg, 'error'));
@@ -115,12 +131,14 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
   }, [compassMode, editMode, startHeading, stopHeading, showToast]);
 
   // brújula se apaga sola al entrar a editar: con el mapa rotado, arrastrar
-  // vértices calcularía mal la posición
+  // vértices calcularía mal la posición. mismo motivo para el zoom: arrastrar
+  // un vértice mientras el patio está agrandado calcularía mal la posición
   useEffect(() => {
     if (editMode && compassMode) {
       stopHeading();
       setCompassMode(false);
     }
+    if (editMode) setZoomStack([]);
   }, [editMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => stopHeading(), [stopHeading]);
@@ -178,14 +196,59 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
   const renderZones = useMemo(() => {
     const extra = Object.entries(newZonesMeta)
       .filter(([key]) => !effectiveZones.some((z) => z.key === key))
-      .map(([key, meta]) => ({ key, label: meta.label, descripcion: '', group: meta.group, kind: meta.kind, points: serializePoints(draftZones[key] || []) }));
+      .map(([key, meta]) => ({
+        key, label: meta.label, descripcion: '', group: meta.group, kind: meta.kind,
+        points: serializePoints(draftZones[key] || []), racks: meta.racks || null, parentZoneKey: meta.parentZoneKey || null,
+      }));
     return [...effectiveZones, ...extra];
   }, [effectiveZones, newZonesMeta, draftZones]);
 
+  const zoneByKey = useMemo(() => Object.fromEntries(renderZones.map((z) => [z.key, z])), [renderZones]);
+
   const zoneCellsByKey = useMemo(
-    () => Object.fromEntries(renderZones.filter((z) => z.kind === 'material').map((z) => [z.key, zoneCells(z)])),
+    () => Object.fromEntries(renderZones.filter((z) => z.kind === 'material' || z.kind === 'contenedor').map((z) => [z.key, zoneCells(z)])),
     [renderZones]
   );
+
+  const containersByParent = useMemo(() => {
+    const map = {};
+    for (const z of renderZones) {
+      if (z.kind !== 'contenedor' || !z.parentZoneKey) continue;
+      if (!map[z.parentZoneKey]) map[z.parentZoneKey] = [];
+      map[z.parentZoneKey].push(z);
+    }
+    return map;
+  }, [renderZones]);
+
+  // pila de zoom -> objetos de zona reales (o null si algo se borró mientras estaba zoomeado)
+  const zoomedZones = useMemo(() => zoomStack.map((k) => zoneByKey[k]).filter(Boolean), [zoomStack, zoneByKey]);
+  const zoomedZone = zoomedZones[zoomedZones.length - 1] || null;
+  // el zoom se cae solo si la zona que se estaba mirando ya no existe (borrada por otro admin)
+  useEffect(() => {
+    if (zoomStack.length > 0 && zoomedZones.length !== zoomStack.length) setZoomStack(zoomedZones.map((z) => z.key));
+  }, [zoomStack, zoomedZones]);
+
+  // encuadra el SVG a los límites de la zona zoomeada, en las mismas
+  // coordenadas VIEWBOX que todo lo demás — mismo criterio que zoneCentroid
+  const zoomTransform = useMemo(() => {
+    if (!zoomedZone) return null;
+    const draftPts = draftZones[zoomedZone.key];
+    const bounds = draftPts
+      ? { minX: Math.min(...draftPts.map((p) => p.x)), maxX: Math.max(...draftPts.map((p) => p.x)), minY: Math.min(...draftPts.map((p) => p.y)), maxY: Math.max(...draftPts.map((p) => p.y)) }
+      : zoneBounds(zoomedZone);
+    if (!bounds) return null;
+    const pad = 50;
+    const w = (bounds.maxX - bounds.minX) + pad * 2;
+    const h = (bounds.maxY - bounds.minY) + pad * 2;
+    const scale = Math.min(VIEWBOX.width / w, VIEWBOX.height / h);
+    const cx = (bounds.minX + bounds.maxX) / 2;
+    const cy = (bounds.minY + bounds.maxY) / 2;
+    return { scale, tx: VIEWBOX.width / 2 - cx * scale, ty: VIEWBOX.height / 2 - cy * scale };
+  }, [zoomedZone, draftZones]);
+
+  const handleZoomIn = useCallback((zoneKey) => setZoomStack((prev) => [...prev, zoneKey]), []);
+  const handleZoomBack = useCallback(() => setZoomStack((prev) => prev.slice(0, -1)), []);
+  const handleZoomReset = useCallback(() => setZoomStack([]), []);
 
   const pointerToViewBox = useCallback((e) => {
     const rect = svgRef.current.getBoundingClientRect();
@@ -254,7 +317,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
         const pts = serializePoints(draftZones[zoneKey]);
         const meta = newZonesMeta[zoneKey];
         if (meta) {
-          await mapaBodegaService.crearZona({ zoneKey, label: meta.label, group: meta.group, kind: meta.kind, points: pts });
+          await mapaBodegaService.crearZona({ zoneKey, label: meta.label, group: meta.group, kind: meta.kind, points: pts, racks: meta.racks, parentZoneKey: meta.parentZoneKey });
         } else {
           await mapaBodegaService.guardarFormaZona(zoneKey, pts);
         }
@@ -270,10 +333,13 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     }
   };
 
-  const handleConfirmNuevaZona = ({ zoneKey, label, group, kind }) => {
-    const cx = VIEWBOX.width / 2;
-    const cy = VIEWBOX.height / 2;
-    const size = 140;
+  const handleConfirmNuevaZona = ({ zoneKey, label, group, kind, racks, parentZoneKey }) => {
+    // un contenedor nace chico y centrado DENTRO de su patio padre (así ya
+    // arranca en el lugar correcto, en vez de en el medio del mapa entero)
+    const parentBounds = kind === 'contenedor' ? zoneBounds(renderZones.find((z) => z.key === parentZoneKey)) : null;
+    const cx = parentBounds ? (parentBounds.minX + parentBounds.maxX) / 2 : VIEWBOX.width / 2;
+    const cy = parentBounds ? (parentBounds.minY + parentBounds.maxY) / 2 : VIEWBOX.height / 2;
+    const size = kind === 'contenedor' ? 45 : 140;
     setDraftZones((prev) => ({
       ...prev,
       [zoneKey]: [
@@ -281,7 +347,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
         { x: cx + size, y: cy + size }, { x: cx - size, y: cy + size },
       ],
     }));
-    setNewZonesMeta((prev) => ({ ...prev, [zoneKey]: { label, group, kind } }));
+    setNewZonesMeta((prev) => ({ ...prev, [zoneKey]: { label, group, kind, racks: racks || null, parentZoneKey: parentZoneKey || null } }));
     setSelectedEditZone(zoneKey);
     setNuevaZonaOpen(false);
     showToast?.(`"${zoneKey}" agregado — arrástralo a su lugar y presiona Guardar.`, 'success');
@@ -378,15 +444,28 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     return others;
   }, [online, myLiveLocation, user?.username, user?.name]);
 
-  const handleZoneClick = useCallback((zoneKey) => {
+  // tocar un patio (mapa completo) o un contenedor (patio zoomeado) agranda esa
+  // zona en vez de abrir el modal directo — ver handleZoomedBackgroundClick /
+  // handleRackClick para dónde termina abriéndose el modal de verdad
+  const handleZoneTap = useCallback((zoneKey) => {
     if (markMode) {
       updatePresence({ zone: zoneKey, source: 'manual', lat: null, lng: null, mapX: null, mapY: null });
       setMarkMode(false);
       showToast?.(`Marcaste tu ubicación en ${zoneKey}.`, 'success');
       return;
     }
+    handleZoomIn(zoneKey);
+  }, [markMode, updatePresence, showToast, handleZoomIn]);
+
+  // fondo del patio ya zoomeado (no un contenedor encima): "todo el patio", como antes del zoom
+  const handleZoomedBackgroundClick = useCallback((zoneKey) => {
     setRelocateScope({ zoneKey });
-  }, [markMode, updatePresence, showToast]);
+  }, []);
+
+  // rack puntual dentro de un contenedor zoomeado
+  const handleRackClick = useCallback((zoneKey, cellIndex) => {
+    setRelocateScope({ zoneKey, cellIndex });
+  }, []);
 
   const zoneCounts = useMemo(() => {
     const counts = {};
@@ -398,6 +477,25 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
     }
     return counts;
   }, [items, materialZoneKeys]);
+
+  // conteo por rack puntual ("CONTENEDOR-3"), no solo por contenedor — para
+  // saber de un vistazo qué racks tienen algo cuando se zoomea un contenedor
+  const rackCounts = useMemo(() => {
+    const counts = {};
+    for (const it of items) {
+      const { zoneKey: key, cellIndex } = parseUbicacion(normalizedUbicacion(it), materialZoneKeys);
+      if (!key || cellIndex == null) continue;
+      const k = `${key}-${cellIndex}`;
+      counts[k] = (counts[k] || 0) + 1;
+    }
+    return counts;
+  }, [items, materialZoneKeys]);
+
+  // qué zonas dibujar en el nivel de zoom actual — ver zoomStack más arriba
+  const visibleZones = useMemo(() => {
+    if (zoomStack.length === 0) return renderZones.filter((z) => z.points && z.kind !== 'contenedor');
+    return zoomedZone ? [zoomedZone] : [];
+  }, [zoomStack, renderZones, zoomedZone]);
 
   return (
     <div className="space-y-5 font-sans animate-fade-in w-full">
@@ -581,6 +679,27 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
               />
             </div>
           )}
+          {zoomStack.length > 0 && (
+            <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleZoomBack}
+                className="flex items-center gap-1 rounded-full bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700 shadow-md px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-white dark:hover:bg-slate-800"
+              >
+                <ChevronLeft size={15} />
+                {zoomStack.length > 1 ? zoomStack[zoomStack.length - 2] : 'Todo el mapa'}
+              </button>
+              {zoomStack.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleZoomReset}
+                  className="rounded-full bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700 shadow-md px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 cursor-pointer hover:bg-white dark:hover:bg-slate-800"
+                >
+                  Todo el mapa
+                </button>
+              )}
+            </div>
+          )}
           <div
             className={`rounded-xl overflow-hidden ${markMode ? 'ring-2 ring-amber-400' : ''}`}
             style={{
@@ -598,8 +717,15 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
             role="img"
             aria-label="Mapa de la bodega"
           >
-            {renderZones.filter((z) => z.points).map((zone) => {
-              const isMaterial = zone.kind === 'material';
+            {/* zoom: agranda un patio (o un contenedor dentro de un patio) dentro del
+                mismo mapa, en vez de navegar a otra pantalla. mismo patrón que ya usan
+                los puntitos GPS (transform + transición CSS) más abajo */}
+            <g
+              transform={zoomTransform ? `translate(${zoomTransform.tx}, ${zoomTransform.ty}) scale(${zoomTransform.scale})` : undefined}
+              style={{ transition: 'transform 300ms ease' }}
+            >
+            {visibleZones.map((zone) => {
+              const isSelectable = zone.kind === 'material' || zone.kind === 'contenedor';
               const count = zoneCounts[zone.key] || 0;
               const people = peopleByZone[zone.key] || [];
               const draftPts = draftZones[zone.key];
@@ -608,19 +734,25 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
                 ? { x: draftPts.reduce((s, p) => s + p.x, 0) / draftPts.length, y: draftPts.reduce((s, p) => s + p.y, 0) / draftPts.length }
                 : zoneCentroid(zone);
               const colors = GROUP_COLORS[zone.group] || GROUP_COLORS.OTRO;
+              // en el mapa completo, tocar agranda el patio; ya zoomeado, tocar su
+              // propio fondo abre el modal con "todo el patio/contenedor" (como antes del zoom)
+              const onPolygonClick = editMode
+                ? undefined
+                : (zoomStack.length === 0 ? () => handleZoneTap(zone.key) : () => handleZoomedBackgroundClick(zone.key));
+              const showClickableRacks = zoomStack.length === 2 && zone.kind === 'contenedor' && zone.key === zoomedZone?.key;
               return (
                 <g key={zone.key}>
                   <polygon
                     points={pointsStr}
-                    onClick={isMaterial && !editMode ? () => handleZoneClick(zone.key) : undefined}
-                    className={isMaterial && !editMode ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}
-                    fill={isMaterial ? (count > 0 ? colors.fill : colors.fillEmpty) : colors.fill}
+                    onClick={isSelectable ? onPolygonClick : undefined}
+                    className={isSelectable && !editMode ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}
+                    fill={isSelectable ? (count > 0 ? colors.fill : colors.fillEmpty) : colors.fill}
                     stroke={editMode ? '#f59e0b' : colors.stroke}
-                    strokeWidth={isMaterial ? 2.5 : 1.5}
-                    strokeDasharray={editMode ? '5 3' : (isMaterial ? undefined : '6 4')}
+                    strokeWidth={isSelectable ? 2.5 : 1.5}
+                    strokeDasharray={editMode ? '5 3' : (isSelectable ? undefined : '6 4')}
                   >
-                    {isMaterial && (
-                      <title>{`${zone.key} — ${zone.descripcion} (${count} material${count === 1 ? '' : 'es'}${people.length ? `, ${people.length} persona(s)` : ''})`}</title>
+                    {isSelectable && (
+                      <title>{`${zone.key} — ${zone.descripcion || (zone.kind === 'contenedor' ? `Contenedor, ${zone.racks} racks` : '')} (${count} material${count === 1 ? '' : 'es'}${people.length ? `, ${people.length} persona(s)` : ''})`}</title>
                     )}
                   </polygon>
                   {editMode && (
@@ -634,21 +766,27 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
                       onInsertStart={beginInsertVertexDrag}
                     />
                   )}
-                  {isMaterial && !editMode && <ZoneGridOverlay grid={zoneCellsByKey[zone.key]} color={colors.stroke} />}
-                  <text
-                    x={centroid.x}
-                    y={centroid.y}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    className="pointer-events-none select-none"
-                    fontSize={isMaterial ? 20 : 13}
-                    fontWeight={800}
-                    fill={colors.text}
-                    style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}
-                  >
-                    {zone.label}
-                  </text>
-                  {isMaterial && count > 0 && (
+                  {showClickableRacks ? (
+                    <RackGrid zone={zone} grid={zoneCellsByKey[zone.key]} rackCounts={rackCounts} color={colors.stroke} onRackClick={(idx) => handleRackClick(zone.key, idx)} />
+                  ) : (
+                    isSelectable && !editMode && <ZoneGridOverlay grid={zoneCellsByKey[zone.key]} color={colors.stroke} />
+                  )}
+                  {!showClickableRacks && (
+                    <text
+                      x={centroid.x}
+                      y={centroid.y}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      className="pointer-events-none select-none"
+                      fontSize={isSelectable ? 20 : 13}
+                      fontWeight={800}
+                      fill={colors.text}
+                      style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}
+                    >
+                      {zone.label}
+                    </text>
+                  )}
+                  {!showClickableRacks && isSelectable && count > 0 && (
                     <text
                       x={centroid.x}
                       y={centroid.y + 24}
@@ -679,12 +817,42 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
                 </g>
               );
             })}
-            {effectiveZones.filter((z) => z.kind === 'landmark' && z.marker).map((zone) => (
+            {zoomStack.length === 1 && zoomedZone && (containersByParent[zoomedZone.key] || []).map((cont) => {
+              const contCount = zoneCounts[cont.key] || 0;
+              const draftPts = draftZones[cont.key];
+              const pointsStr = draftPts ? serializePoints(draftPts) : cont.points;
+              const centroid = draftPts
+                ? { x: draftPts.reduce((s, p) => s + p.x, 0) / draftPts.length, y: draftPts.reduce((s, p) => s + p.y, 0) / draftPts.length }
+                : zoneCentroid(cont);
+              const colors = GROUP_COLORS[cont.group] || GROUP_COLORS.OTRO;
+              return (
+                <g key={cont.key}>
+                  <polygon
+                    points={pointsStr}
+                    onClick={!editMode ? () => handleZoneTap(cont.key) : undefined}
+                    className={!editMode ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}
+                    fill={contCount > 0 ? colors.fill : colors.fillEmpty}
+                    stroke={colors.stroke}
+                    strokeWidth={2.5}
+                    strokeDasharray="2 2"
+                  >
+                    <title>{`${cont.key} — Contenedor, ${cont.racks} racks (${contCount} material${contCount === 1 ? '' : 'es'})`}</title>
+                  </polygon>
+                  <text x={centroid.x} y={centroid.y} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none select-none" fontSize={16} fontWeight={800} fill={colors.text} style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}>
+                    {cont.label}
+                  </text>
+                  <text x={centroid.x} y={centroid.y + 20} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none select-none" fontSize={11} fontWeight={700} fill={colors.text} style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}>
+                    {cont.racks} racks{contCount > 0 ? ` · ${contCount} material${contCount === 1 ? '' : 'es'}` : ''}
+                  </text>
+                </g>
+              );
+            })}
+            {zoomStack.length === 0 && effectiveZones.filter((z) => z.kind === 'landmark' && z.marker).map((zone) => (
               <circle key={zone.key} cx={zone.marker.x} cy={zone.marker.y} r={8} fill={zone.markerColor || '#10b981'} stroke="#ffffff" strokeWidth={2}>
                 <title>{zone.label}</title>
               </circle>
             ))}
-            {gpsPeople.map((p) => {
+            {zoomStack.length === 0 && gpsPeople.map((p) => {
               const isMe = p.username === user?.username;
               const stale = p.updatedAt && Date.now() - p.updatedAt > 60000;
               const color = isMe ? '#f59e0b' : '#2563eb';
@@ -714,13 +882,18 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
                 </g>
               );
             })}
+            </g>
           </svg>
           </div>
         </div>
         <p className="text-[11px] font-semibold text-slate-450 dark:text-slate-500 text-center">
           {markMode
             ? 'Toca el patio donde estás parado ahora para confirmar tu ubicación.'
-            : 'Toca un patio de color para ver sus materiales o cambiarlos de lugar. Las zonas grises (Gasco, Syncore, Maniobras) son solo de referencia.'}
+            : zoomStack.length === 0
+              ? 'Toca un patio de color para agrandarlo y ver sus materiales o cambiarlos de lugar. Las zonas grises (Gasco, Syncore, Maniobras) son solo de referencia.'
+              : zoomStack.length === 1
+                ? 'Toca un contenedor para ver sus racks, o el resto del patio para cambiar materiales de lugar ahí.'
+                : 'Toca un rack para ver o mover los materiales que tiene.'}
         </p>
       </Card>
 
@@ -728,6 +901,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
         <RelocateModal
           scope={relocateScope}
           items={items}
+          movimientos={movimientos}
           zones={effectiveZones}
           materialZoneKeys={materialZoneKeys}
           zoneCellsByKey={zoneCellsByKey}
@@ -769,6 +943,7 @@ export default function MapaBodegaView({ user, statuses, showToast }) {
       {nuevaZonaOpen && (
         <NuevaZonaModal
           existingKeys={renderZones.filter((z) => z.points).map((z) => z.key)}
+          parentOptions={renderZones.filter((z) => z.kind === 'material').map((z) => z.key)}
           onConfirm={handleConfirmNuevaZona}
           onClose={() => setNuevaZonaOpen(false)}
         />
@@ -821,6 +996,61 @@ function ZoneGridOverlay({ grid, color }) {
           {cell.index}
         </text>
       ))}
+    </g>
+  );
+}
+
+// grilla de racks de un contenedor zoomeado — a diferencia de ZoneGridOverlay
+// (solo visual) cada rack es clickeable: toca uno para ver/mover lo que tiene
+function RackGrid({ zone, grid, rackCounts, color, onRackClick }) {
+  if (!grid || grid.cells.length === 0) return null;
+  return (
+    <g>
+      {grid.cells.map((cell) => {
+        const count = rackCounts[`${zone.key}-${cell.index}`] || 0;
+        return (
+          <g key={cell.key}>
+            <polygon
+              points={cell.points}
+              onClick={() => onRackClick(cell.index)}
+              className="cursor-pointer hover:opacity-70 transition-opacity"
+              fill={count > 0 ? 'rgba(37,99,235,0.28)' : 'rgba(148,163,184,0.10)'}
+              stroke={color}
+              strokeWidth={2}
+            >
+              <title>{`Rack ${cell.index}${count ? ` — ${count} material${count === 1 ? '' : 'es'}` : ' — vacío'}`}</title>
+            </polygon>
+            <text
+              x={cell.cx}
+              y={count > 0 ? cell.cy - 10 : cell.cy}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              className="pointer-events-none select-none"
+              fontSize={18}
+              fontWeight={800}
+              fill={color}
+              style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}
+            >
+              Rack {cell.index}
+            </text>
+            {count > 0 && (
+              <text
+                x={cell.cx}
+                y={cell.cy + 14}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                className="pointer-events-none select-none"
+                fontSize={12}
+                fontWeight={700}
+                fill={color}
+                style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: 4 }}
+              >
+                {count} material{count === 1 ? '' : 'es'}
+              </text>
+            )}
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -888,11 +1118,12 @@ function ZoneShapeEditor({ zoneKey, points, centroid, onDragStart, onDragMove, o
 }
 
 // grilla clickeable en vez de una lista plana con 70+ opciones
-function CellPicker({ zoneKey, value, onChange, zoneCellsByKey }) {
+function CellPicker({ zoneKey, value, onChange, zoneCellsByKey, zones }) {
   const grid = zoneCellsByKey[zoneKey];
   if (!grid || grid.cells.length <= 1) return null;
+  const isContenedor = zones?.find((z) => z.key === zoneKey)?.kind === 'contenedor';
   return (
-    <Field label="Celda dentro del patio" hint="Opcional — para ubicar el material con más detalle dentro de la zona.">
+    <Field label={isContenedor ? 'Rack dentro del contenedor' : 'Celda dentro del patio'} hint={isContenedor ? 'Opcional — para dejar el material en un rack puntual.' : 'Opcional — para ubicar el material con más detalle dentro de la zona.'}>
       <div className="flex flex-wrap items-start gap-3">
         <button
           type="button"
@@ -903,7 +1134,7 @@ function CellPicker({ zoneKey, value, onChange, zoneCellsByKey }) {
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:border-blue-400'
           }`}
         >
-          Todo el patio
+          {isContenedor ? 'Todo el contenedor' : 'Todo el patio'}
         </button>
         <div
           className="grid gap-1 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-700"
@@ -914,7 +1145,7 @@ function CellPicker({ zoneKey, value, onChange, zoneCellsByKey }) {
               key={cell.key}
               type="button"
               onClick={() => onChange(cell.index)}
-              title={`Celda ${cell.index}`}
+              title={isContenedor ? `Rack ${cell.index}` : `Celda ${cell.index}`}
               className={`aspect-square flex items-center justify-center text-xs font-bold border transition-colors ${
                 value === cell.index
                   ? 'bg-blue-600 text-white border-blue-600'
@@ -930,8 +1161,23 @@ function CellPicker({ zoneKey, value, onChange, zoneCellsByKey }) {
   );
 }
 
-function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, showToast, onClose }) {
+// última recepción (Entrada) de cada ítem -> guía/OC/fecha, mismo criterio de
+// "más reciente gana" que computeStock (lib/helpers.js) usa para el stock
+function useUltimaRecepcionPorItem(movimientos) {
+  return useMemo(() => {
+    const map = new Map();
+    for (const m of movimientos || []) {
+      if (m.tipo !== 'Entrada') continue;
+      const prev = map.get(m.itemId);
+      if (!prev || String(m.fechaHora || '') > String(prev.fechaHora || '')) map.set(m.itemId, m);
+    }
+    return map;
+  }, [movimientos]);
+}
+
+function RelocateModal({ scope, items, movimientos, zones, materialZoneKeys, zoneCellsByKey, showToast, onClose }) {
   const zone = scope.zoneKey ? getZoneByKey(scope.zoneKey, zones) : null;
+  const ultimaRecepcionPorItem = useUltimaRecepcionPorItem(movimientos);
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [destZone, setDestZone] = useState('');
@@ -941,11 +1187,23 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
   const [saving, setSaving] = useState(false);
 
   const nuevaUbicacion = destZone ? (destCell ? `${destZone}-${destCell}` : destZone) : '';
+  const fmtUbicacion = (value) => {
+    const { zoneKey: k } = parseUbicacion(value, materialZoneKeys);
+    const isCont = zones.find((z) => z.key === k)?.kind === 'contenedor';
+    return formatUbicacion(value, materialZoneKeys, isCont);
+  };
 
   const scoped = useMemo(() => {
     if (!scope.zoneKey) return items;
-    return items.filter((it) => parseUbicacion(normalizedUbicacion(it), materialZoneKeys).zoneKey === scope.zoneKey);
-  }, [items, scope.zoneKey, materialZoneKeys]);
+    return items.filter((it) => {
+      const parsed = parseUbicacion(normalizedUbicacion(it), materialZoneKeys);
+      if (parsed.zoneKey !== scope.zoneKey) return false;
+      // scope.cellIndex viene de tocar un rack puntual dentro de un contenedor
+      // zoomeado (RackGrid) — sin esto se mostrarían todos los racks del contenedor
+      if (scope.cellIndex != null && parsed.cellIndex !== scope.cellIndex) return false;
+      return true;
+    });
+  }, [items, scope.zoneKey, scope.cellIndex, materialZoneKeys]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -986,7 +1244,7 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
       const omittedDetails = (result.omitted || []).map((o) => `${o.code} (${o.reason})`);
       const errorDetails = (result.errors || []).map((e) => `${e.code || e.id} (${e.reason})`);
       const summary = [];
-      if (updatedCodes.length) summary.push(`Movidos a ${formatUbicacion(nuevaUbicacion)}: [${updatedCodes.join(', ')}]`);
+      if (updatedCodes.length) summary.push(`Movidos a ${fmtUbicacion(nuevaUbicacion)}: [${updatedCodes.join(', ')}]`);
       if (omittedDetails.length) summary.push(`Omitidos: [${omittedDetails.join(', ')}]`);
       if (errorDetails.length) summary.push(`Errores: [${errorDetails.join(', ')}]`);
       showToast?.(summary.join(' | ') || 'Cambio de ubicación procesado.', errorDetails.length ? 'warning' : 'success');
@@ -1005,8 +1263,8 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
         open
         onClose={onClose}
         size="lg"
-        title={zone ? `${zone.key} — ${zone.descripcion}` : 'Cambiar ubicación de materiales'}
-        subtitle={zone ? `${scoped.length} material(es) en esta zona` : 'Busca los materiales que quieres mover y elige la zona de destino.'}
+        title={zone ? (scope.cellIndex != null ? `${zone.key} — Rack ${scope.cellIndex}` : `${zone.key} — ${zone.descripcion || (zone.kind === 'contenedor' ? `Contenedor, ${zone.racks} racks` : '')}`) : 'Cambiar ubicación de materiales'}
+        subtitle={zone ? `${scoped.length} material(es) ${scope.cellIndex != null ? 'en este rack' : 'en esta zona'}` : 'Busca los materiales que quieres mover y elige la zona de destino.'}
       >
         <div className="space-y-4">
           <LiveLocationBadge showToast={showToast} />
@@ -1055,8 +1313,19 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">{displayNoatumCode(it)} — {it.descripcion}</p>
                     <p className="text-[11px] text-slate-450 dark:text-slate-500 truncate">
-                      {it.proveedor || 'Sin proveedor'} · Ubicación actual: {formatUbicacion(it.ubicacion)}
+                      {it.proveedor || 'Sin proveedor'} · Ubicación actual: {fmtUbicacion(it.ubicacion)}
                     </p>
+                    {(() => {
+                      const recepcion = ultimaRecepcionPorItem.get(it.id);
+                      if (!recepcion) return null;
+                      return (
+                        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-450">
+                          <span className="inline-flex items-center gap-1"><FileText size={11} className="shrink-0" /> Guía: {recepcion.guia || '—'}</span>
+                          <span className="inline-flex items-center gap-1"><Boxes size={11} className="shrink-0" /> OC: {recepcion.ordenCompra || '—'}</span>
+                          <span>Recibido: {recepcion.fecha ? new Date(`${recepcion.fecha}T00:00:00`).toLocaleDateString('es-CL') : '—'}</span>
+                        </p>
+                      );
+                    })()}
                   </div>
                 </label>
               ))}
@@ -1072,7 +1341,7 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
             />
           </Field>
 
-          {destZone && <CellPicker zoneKey={destZone} value={destCell} onChange={setDestCell} zoneCellsByKey={zoneCellsByKey} />}
+          {destZone && <CellPicker zoneKey={destZone} value={destCell} onChange={setDestCell} zoneCellsByKey={zoneCellsByKey} zones={zones} />}
 
           <Field label="Observaciones" hint="Opcional">
             <TextArea value={observaciones} onChange={(e) => setObservaciones(e.target.value)} placeholder="Ej: se movió a contenedor por reordenamiento de patio." />
@@ -1096,7 +1365,7 @@ function RelocateModal({ scope, items, zones, materialZoneKeys, zoneCellsByKey, 
         open={confirmOpen}
         tone="info"
         title="Confirmar cambio de ubicación"
-        description={`Se moverán ${selectedIds.length} material(es) a ${formatUbicacion(nuevaUbicacion)}.${observaciones ? ` Observación: ${observaciones}` : ''}`}
+        description={`Se moverán ${selectedIds.length} material(es) a ${fmtUbicacion(nuevaUbicacion)}.${observaciones ? ` Observación: ${observaciones}` : ''}`}
         confirmLabel={`Mover ${selectedIds.length} material(es)`}
         loading={saving}
         onConfirm={handleConfirm}
@@ -1612,26 +1881,36 @@ function TrazarZonaModal({ zonePolygons, materialZoneKeys, showToast, onSaved, o
 }
 
 const ZONE_KEY_RE = /^[A-Z0-9_-]{1,30}$/;
+const MAX_RACKS = 60;
 const ZONE_KIND_OPTIONS = [
   { value: 'material', label: 'Patio de material (destino de materiales)' },
+  { value: 'contenedor', label: 'Contenedor con racks (adentro de un patio)' },
   { value: 'no-material', label: 'Área de terceros (solo referencia, ej. Gasco)' },
   { value: 'building', label: 'Edificio/instalación (solo referencia)' },
 ];
 
 // define la identidad acá; el POST real pasa recién al apretar "Guardar" en
 // la barra de edición, junto con la forma. hasta entonces es un cuadrado default
-function NuevaZonaModal({ existingKeys, onConfirm, onClose }) {
+function NuevaZonaModal({ existingKeys, parentOptions, onConfirm, onClose }) {
   const [zoneKey, setZoneKey] = useState('');
   const [label, setLabel] = useState('');
   const [labelTouched, setLabelTouched] = useState(false);
   const [group, setGroup] = useState('OTRO');
   const [kind, setKind] = useState('material');
+  const [parentZoneKey, setParentZoneKey] = useState('');
+  const [racks, setRacks] = useState('');
 
+  const isContenedor = kind === 'contenedor';
   const keyUpper = zoneKey.trim().toUpperCase();
   const keyError = keyUpper && !ZONE_KEY_RE.test(keyUpper)
     ? 'Solo letras, números, "-" o "_" (máx 30 caracteres)'
     : (existingKeys.includes(keyUpper) ? 'Ya existe un patio con esa clave' : null);
-  const canSubmit = keyUpper && !keyError && (label.trim() || keyUpper);
+  const racksNum = Number(racks);
+  const racksError = isContenedor && racks !== '' && (!Number.isInteger(racksNum) || racksNum < 1 || racksNum > MAX_RACKS)
+    ? `Tiene que ser un número entero entre 1 y ${MAX_RACKS}`
+    : null;
+  const canSubmit = keyUpper && !keyError && (label.trim() || keyUpper)
+    && (!isContenedor || (parentZoneKey && racks !== '' && !racksError));
 
   return (
     <Modal open onClose={onClose} size="md" title="Agregar patio" subtitle="Elige una clave única y un nombre — después lo arrastras a su lugar en el mapa.">
@@ -1662,13 +1941,26 @@ function NuevaZonaModal({ existingKeys, onConfirm, onClose }) {
             {ZONE_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
+        {isContenedor && (
+          <>
+            <Field label="Patio al que pertenece" required hint="El contenedor aparece recién cuando se zoomea este patio en el mapa.">
+              <Select value={parentZoneKey} onChange={(e) => setParentZoneKey(e.target.value)} options={parentOptions} placeholder="Elige el patio…" />
+            </Field>
+            <Field label="Cantidad de racks" required error={racksError} hint="El número exacto de racks que tiene este contenedor de verdad — no se adivina por la forma.">
+              <TextInput type="number" min="1" max={MAX_RACKS} step="1" value={racks} onChange={(e) => setRacks(e.target.value)} placeholder="Ej: 8" />
+            </Field>
+          </>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button
             variant="primary"
             icon={Plus}
             disabled={!canSubmit}
-            onClick={() => onConfirm({ zoneKey: keyUpper, label: label.trim() || keyUpper, group, kind })}
+            onClick={() => onConfirm({
+              zoneKey: keyUpper, label: label.trim() || keyUpper, group, kind,
+              racks: isContenedor ? racksNum : null, parentZoneKey: isContenedor ? parentZoneKey : null,
+            })}
           >
             Agregar al mapa
           </Button>
