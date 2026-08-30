@@ -13,10 +13,23 @@ function validatePoints(points) {
   return parsed.length >= 3 && parsed.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
 }
 
-// valida racks/parentZoneKey de un contenedor contra la lista de zonas ya
-// existentes (para que el padre sea real y no sea a su vez otro contenedor —
-// un solo nivel de anidado). devuelve { error } o { racks, parentZoneKey }.
-async function validateContenedor(supabase, { kind, racks, parentZoneKey }, { excludeZoneKey } = {}) {
+// valida racks/parentZoneKey según el kind: en 'contenedor' ambos son
+// obligatorios (y el padre se valida contra la lista de zonas ya existentes,
+// para que sea real y no sea a su vez otro contenedor — un solo nivel de
+// anidado); en 'material' racks es opcional (celdas manuales en vez de la
+// grilla automática) y parentZoneKey no aplica; en cualquier otro kind,
+// ninguno de los dos aplica. Devuelve { error } o { racks, parentZoneKey }.
+async function resolveCeldas(supabase, { kind, racks, parentZoneKey }, { excludeZoneKey } = {}) {
+  if (kind === 'material') {
+    if (parentZoneKey) return { error: 'Un patio de material no puede tener un patio padre (eso es solo para contenedores)' };
+    if (racks == null || racks === '') return { racks: null, parentZoneKey: null };
+    const racksNum = Number(racks);
+    if (!Number.isInteger(racksNum) || racksNum < 1 || racksNum > MAX_RACKS) {
+      return { error: `La cantidad de celdas debe ser un número entero entre 1 y ${MAX_RACKS}` };
+    }
+    return { racks: racksNum, parentZoneKey: null };
+  }
+
   if (kind !== 'contenedor') return { racks: null, parentZoneKey: null };
 
   const racksNum = Number(racks);
@@ -88,9 +101,9 @@ export async function POST(req) {
       return NextResponse.json({ error: `Ya existe un patio con la clave "${key}"` }, { status: 409 });
     }
 
-    const contenedor = await validateContenedor(auth.supabase, { kind, racks, parentZoneKey }, { excludeZoneKey: key });
-    if (contenedor.error) {
-      return NextResponse.json({ error: contenedor.error }, { status: 400 });
+    const celdas = await resolveCeldas(auth.supabase, { kind, racks, parentZoneKey }, { excludeZoneKey: key });
+    if (celdas.error) {
+      return NextResponse.json({ error: celdas.error }, { status: 400 });
     }
 
     const usuario = auth.user.name || auth.user.username;
@@ -103,8 +116,8 @@ export async function POST(req) {
         group_key: group,
         kind,
         puntos: points,
-        racks: contenedor.racks,
-        parent_zone_key: contenedor.parentZoneKey,
+        racks: celdas.racks,
+        parent_zone_key: celdas.parentZoneKey,
         creado_por: usuario,
         editado_por: usuario,
       })
@@ -184,16 +197,28 @@ export async function PUT(req) {
       patch.kind = body.kind;
     }
     // racks/parentZoneKey solo se tocan si vinieron en el body (mover un patio
-    // arrastrando su forma, por ejemplo, no manda ninguno de los dos)
-    if (body.kind === 'contenedor' || body.racks != null || body.parentZoneKey != null) {
-      const contenedor = await validateContenedor(
+    // arrastrando su forma, por ejemplo, no manda ninguno de los dos). ojo:
+    // "racks: null" explícito (volver a la grilla automática) sí cuenta como
+    // "vino en el body" — por eso 'in' y no != null
+    const racksTouched = 'racks' in body || 'parentZoneKey' in body;
+    if (body.kind === 'contenedor' || racksTouched) {
+      // sin kind nuevo en este PUT, hay que saber el kind actual (un patio de
+      // material editando solo sus celdas no manda kind) para no exigirle
+      // parentZoneKey de contenedor por error
+      let effectiveKind = body.kind;
+      if (!effectiveKind) {
+        const { data: current, error: curErr } = await auth.supabase.from('bodega_zonas').select('kind').eq('zone_key', effectiveKey).maybeSingle();
+        if (curErr) throw curErr;
+        effectiveKind = current?.kind;
+      }
+      const resolved = await resolveCeldas(
         auth.supabase,
-        { kind: body.kind || 'contenedor', racks: body.racks, parentZoneKey: body.parentZoneKey },
+        { kind: effectiveKind, racks: body.racks, parentZoneKey: body.parentZoneKey },
         { excludeZoneKey: effectiveKey }
       );
-      if (contenedor.error) return NextResponse.json({ error: contenedor.error }, { status: 400 });
-      patch.racks = contenedor.racks;
-      patch.parent_zone_key = contenedor.parentZoneKey;
+      if (resolved.error) return NextResponse.json({ error: resolved.error }, { status: 400 });
+      patch.racks = resolved.racks;
+      patch.parent_zone_key = resolved.parentZoneKey;
     } else if (body.kind != null && body.kind !== 'contenedor') {
       // pasar de contenedor a otro tipo limpia racks/padre, si no la constraint de la DB lo rechaza
       patch.racks = null;
