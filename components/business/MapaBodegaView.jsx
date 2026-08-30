@@ -103,6 +103,7 @@ export default function MapaBodegaView({ user, statuses, movimientos, showToast 
   const [confirmDeleteZone, setConfirmDeleteZone] = useState(false);
   const [nuevaZonaOpen, setNuevaZonaOpen] = useState(false);
   const [renombrarZonaOpen, setRenombrarZonaOpen] = useState(false);
+  const [celdasZonaOpen, setCeldasZonaOpen] = useState(false);
 
   // brújula: rota el plano según hacia dónde mira la persona (estilo GPS de
   // auto). combina heading del sensor + norte real dentro del plano dibujado
@@ -392,6 +393,21 @@ export default function MapaBodegaView({ user, statuses, movimientos, showToast 
     }
   };
 
+  const handleConfirmCeldasZona = async (racks) => {
+    const zoneKey = selectedEditZone;
+    try {
+      await mapaBodegaService.actualizarCeldas(zoneKey, racks);
+      showToast?.(
+        racks ? `"${zoneKey}" ahora tiene ${racks} celda${racks === 1 ? '' : 's'}.` : `"${zoneKey}" volvió a la grilla automática.`,
+        'success'
+      );
+      setCeldasZonaOpen(false);
+      await refreshZonas();
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    }
+  };
+
   const handleEliminarZona = async () => {
     if (!selectedEditZone) return;
     setDeletingZone(true);
@@ -622,6 +638,20 @@ export default function MapaBodegaView({ user, statuses, movimientos, showToast 
                 onClick={() => setRenombrarZonaOpen(true)}
               >
                 Renombrar
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Boxes}
+                disabled={
+                  !selectedEditZone ||
+                  !!newZonesMeta[selectedEditZone] ||
+                  !['material', 'contenedor'].includes(renderZones.find((z) => z.key === selectedEditZone)?.kind)
+                }
+                title={newZonesMeta[selectedEditZone] ? 'Todavía no se guardó — guardalo primero para poder editar sus celdas' : undefined}
+                onClick={() => setCeldasZonaOpen(true)}
+              >
+                Celdas
               </Button>
               <Button
                 variant="secondary"
@@ -956,6 +986,14 @@ export default function MapaBodegaView({ user, statuses, movimientos, showToast 
           showToast={showToast}
           onConfirm={handleConfirmRenombrarZona}
           onClose={() => setRenombrarZonaOpen(false)}
+        />
+      )}
+
+      {celdasZonaOpen && selectedEditZone && (
+        <EditarCeldasModal
+          zone={renderZones.find((z) => z.key === selectedEditZone)}
+          onConfirm={handleConfirmCeldasZona}
+          onClose={() => setCeldasZonaOpen(false)}
         />
       )}
 
@@ -2013,6 +2051,61 @@ function RenombrarZonaModal({ zone, existingKeys, showToast, onConfirm, onClose 
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button variant="primary" icon={Tag} disabled={!canSubmit} loading={saving} onClick={handleSubmit}>
             {keyChanged ? 'Renombrar y actualizar materiales' : 'Guardar nombre'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// deja fijar (o borrar, volviendo a la grilla automática) la cantidad exacta
+// de celdas/racks de un patio o contenedor ya existente
+function EditarCeldasModal({ zone, onConfirm, onClose }) {
+  const isContenedor = zone?.kind === 'contenedor';
+  const [racks, setRacks] = useState(zone?.racks ? String(zone.racks) : '');
+  const [saving, setSaving] = useState(false);
+
+  const racksNum = Number(racks);
+  const racksError = racks !== '' && (!Number.isInteger(racksNum) || racksNum < 1 || racksNum > MAX_RACKS)
+    ? `Tiene que ser un número entero entre 1 y ${MAX_RACKS}`
+    : null;
+  // en un contenedor los racks son obligatorios — no hay grilla automática a la que volver
+  const canSubmit = !racksError && (!isContenedor || racks !== '');
+
+  const handleSubmit = async () => {
+    setSaving(true);
+    try {
+      await onConfirm(racks === '' ? null : racksNum);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} size="md" title={`Celdas de "${zone?.key}"`}>
+      <div className="space-y-4">
+        <Field
+          label={isContenedor ? 'Cantidad de racks' : 'Cantidad exacta de celdas'}
+          required={isContenedor}
+          error={racksError}
+          hint={isContenedor
+            ? 'Cuántos racks tiene este contenedor.'
+            : 'Dejalo vacío para volver a la grilla automática (según la forma del patio).'}
+        >
+          <TextInput
+            type="number"
+            min="1"
+            max={MAX_RACKS}
+            step="1"
+            value={racks}
+            onChange={(e) => setRacks(e.target.value)}
+            placeholder={isContenedor ? 'Ej: 8' : 'Ej: 10 (vacío = automático)'}
+          />
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" icon={Boxes} disabled={!canSubmit} loading={saving} onClick={handleSubmit}>
+            Guardar
           </Button>
         </div>
       </div>
