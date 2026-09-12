@@ -4,6 +4,9 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
+// Vercel rechaza (413) cualquier request de más de ~4.5 MB antes de que
+// llegue al servidor — este límite es de la plataforma, no del código.
+const MAX_BYTES = 4 * 1024 * 1024;
 
 // mismo orden y nombres que las columnas del Excel de Salidas del usuario,
 // para que "Copiar tabla" calce de una al pegar. Cada fila ya trae mezclados
@@ -103,7 +106,7 @@ function UploadStep({ files, setFiles, onAnalyze, loading, error, progress }) {
       >
         <FileUp size={34} className="text-blue-600 dark:text-blue-300" />
         <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100">Tomar foto o elegir archivo(s)</span>
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">PDF, JPG, PNG o WEBP · máximo 15 MB c/u · podés elegir varios juntos</span>
+        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">PDF, JPG, PNG o WEBP · máximo 4 MB c/u · podés elegir varios juntos</span>
       </button>
       <input ref={inputRef} type="file" accept={ACCEPT} capture="environment" multiple className="hidden" onChange={(e) => { addFiles(e.target.files || []); e.target.value = ''; }} />
 
@@ -197,9 +200,17 @@ function ResultStep({ draft, onBack }) {
 }
 
 async function analizarUnArchivo(file) {
+  // chequeo previo: Vercel rechaza (413) el pedido entero si pesa más de
+  // ~4.5 MB, antes de que la IA lo vea — mejor avisar de una que subirlo igual
+  if (file.size > MAX_BYTES) {
+    throw new Error(`"${file.name}" pesa ${(file.size / 1024 / 1024).toFixed(1)} MB — el máximo es 4 MB. Sacá la foto con menos resolución o subí menos páginas por archivo.`);
+  }
   const form = new FormData();
   form.append('file', file);
   const res = await fetch('/api/despachos/asistente/analizar-picking-ticket', { method: 'POST', body: form });
+  if (res.status === 413) {
+    throw new Error(`"${file.name}" pesa demasiado para el servidor (máximo 4 MB). Sacá la foto con menos resolución o subí menos páginas por archivo.`);
+  }
   let sinJson = false;
   const data = await res.json().catch(() => { sinJson = true; return {}; });
   if (!res.ok) {
