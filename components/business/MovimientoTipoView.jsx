@@ -29,6 +29,7 @@ function MovimientoTipoView({
   onImportRecepcionExcel,
   onOpenImportarRecepcionesLote,
   onOpenImportarDespachos,
+  onOpenPickingTicketAssistant,
   emptyIcon: EmptyIcon,
   user, 
   customHeaders = {}, 
@@ -534,10 +535,13 @@ function MovimientoTipoView({
     if (tipo === 'Salida' && onOpenImportarDespachos) {
       actions.push({ label: 'Importar Excel', icon: Upload, tone: 'primary', onClick: onOpenImportarDespachos });
     }
+    if (tipo === 'Salida' && onOpenPickingTicketAssistant) {
+      actions.push({ label: 'Asistente de Picking Ticket', icon: Bot, tone: 'primary', onClick: onOpenPickingTicketAssistant });
+    }
     actions.push({ label: 'Exportar a Excel', icon: ArrowDownToLine, tone: 'primary', onClick: handleExport });
     setQuickAction({ key: tipo === 'Entrada' ? 'recepciones' : 'despachos', actions });
     return () => setQuickAction(null);
-  }, [tipo, onOpenForm, onOpenNuevaRecepcion, onOpenRecepcionAssistant, onImportRecepcionExcel, onOpenImportarRecepcionesLote, onOpenImportarDespachos, handleExport, setQuickAction, user?.role]);
+  }, [tipo, onOpenForm, onOpenNuevaRecepcion, onOpenRecepcionAssistant, onImportRecepcionExcel, onOpenImportarRecepcionesLote, onOpenImportarDespachos, onOpenPickingTicketAssistant, handleExport, setQuickAction, user?.role]);
 
   const thresholdRule = (validaciones || []).find(r => r.id === 'stock_minimo_alerta');
   const threshold = thresholdRule ? Number(thresholdRule.valor) : 5;
@@ -603,6 +607,19 @@ function MovimientoTipoView({
             <span className="flex flex-col leading-tight">
               <span className="text-sm font-extrabold text-blue-700 dark:text-blue-200">Asistente IA de Recepción</span>
               <span className="hidden sm:inline text-[10px] font-semibold text-blue-600/80 dark:text-blue-300/80">Escanea guías, detecta materiales y prepara una recepción editable.</span>
+            </span>
+          </button>
+        )}
+        {tipo === 'Salida' && onOpenPickingTicketAssistant && (
+          <button
+            type="button"
+            onClick={onOpenPickingTicketAssistant}
+            className="hidden md:flex min-h-[44px] items-center gap-2 rounded-md border-2 border-blue-200 bg-blue-50 px-4 py-2 text-left shadow-sm transition-colors hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/30 dark:hover:bg-blue-900/40"
+          >
+            <Bot size={18} strokeWidth={2.5} className="shrink-0 text-blue-600 dark:text-blue-300" />
+            <span className="flex flex-col leading-tight">
+              <span className="text-sm font-extrabold text-blue-700 dark:text-blue-200">Asistente de Picking Ticket</span>
+              <span className="hidden sm:inline text-[10px] font-semibold text-blue-600/80 dark:text-blue-300/80">Escanea el ticket y copiá la tabla directo al Excel.</span>
             </span>
           </button>
         )}

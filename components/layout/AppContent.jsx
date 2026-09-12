@@ -49,6 +49,7 @@ function AppContent({
   handleOpenImportarRecepcionesLote,
   handleOpenDespachoForm,
   handleOpenImportarDespachos,
+  handleOpenPickingTicketAssistant,
   editMovimiento,
   paintMovimientos,
   deleteMovimiento,
@@ -153,6 +154,7 @@ function AppContent({
           items={statuses.map(s => s.item)} 
           onOpenForm={handleOpenDespachoForm}
           onOpenImportarDespachos={handleOpenImportarDespachos}
+          onOpenPickingTicketAssistant={handleOpenPickingTicketAssistant}
           emptyIcon={PackageMinus}
           user={user}
           customHeaders={customHeaders}
