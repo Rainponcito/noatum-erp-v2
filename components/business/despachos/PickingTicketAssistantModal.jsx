@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Bot, FileUp, Loader2, Copy, Check, ArrowLeft } from 'lucide-react';
+import { Bot, FileUp, Loader2, Copy, Check, ArrowLeft, Circle } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 
@@ -30,8 +30,23 @@ function val(field) {
   return field ?? '';
 }
 
+function conf(field) {
+  if (field && typeof field === 'object' && 'confidence' in field) return Number(field.confidence) || 0;
+  return 0;
+}
+
+// semáforo por celda: rojo si está vacía (aunque la IA diga que confía) o si
+// la confianza es baja, amarillo si es dudosa, verde si está bien segura
+function semaforo(value, confidence) {
+  if (!value) return 'rojo';
+  if (confidence >= 0.75) return 'verde';
+  if (confidence >= 0.4) return 'amarillo';
+  return 'rojo';
+}
+
 // aplana la respuesta ({tickets:[{header,lineas}]}) a filas listas para la
-// tabla/TSV, y junta los números de ticket encontrados para el resumen
+// tabla/TSV, guardando también la confianza de cada dato (para el semáforo)
+// y junta los números de ticket encontrados para el resumen
 function normalize(data) {
   const filas = [];
   const numeros = [];
@@ -41,17 +56,24 @@ function normalize(data) {
     const fecha = String(val(header.fecha) || '');
     const frm = String(val(header.frm) || '');
     const retiradoPor = String(val(header.retiradoPor) || '');
+    const headerConf = {
+      ticketNumber: conf(header.ticketNumber),
+      fecha: conf(header.fecha),
+      frm: conf(header.frm),
+      retiradoPor: conf(header.retiradoPor),
+    };
     if (ticketNumber) numeros.push(ticketNumber);
     for (const linea of t.lineas || []) {
       filas.push({
-        fecha,
-        itemCode: String(val(linea.itemCode) || '').toUpperCase(),
-        descripcion: String(val(linea.descripcion) || ''),
-        cantidad: val(linea.cantidad) ?? '',
-        ticketNumber,
-        frm,
-        ubicacion: String(val(linea.ubicacion) || '').toUpperCase(),
-        retiradoPor,
+        fecha, itemCode: String(val(linea.itemCode) || '').toUpperCase(), descripcion: String(val(linea.descripcion) || ''),
+        cantidad: val(linea.cantidad) ?? '', ticketNumber, frm, ubicacion: String(val(linea.ubicacion) || '').toUpperCase(), retiradoPor,
+        confianza: {
+          ...headerConf,
+          itemCode: conf(linea.itemCode),
+          descripcion: conf(linea.descripcion),
+          cantidad: conf(linea.cantidad),
+          ubicacion: conf(linea.ubicacion),
+        },
       });
     }
   }
@@ -132,6 +154,22 @@ function UploadStep({ files, setFiles, onAnalyze, loading, error, progress }) {
   );
 }
 
+const SEMAFORO_COLOR = {
+  verde: 'text-emerald-500 fill-emerald-500',
+  amarillo: 'text-amber-500 fill-amber-500',
+  rojo: 'text-rose-500 fill-rose-500',
+};
+
+function CeldaConSemaforo({ value, confidence }) {
+  const color = semaforo(value, confidence);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Circle size={7} className={`shrink-0 ${SEMAFORO_COLOR[color]}`} />
+      <span>{value || '—'}</span>
+    </span>
+  );
+}
+
 function ResultStep({ draft, onBack }) {
   const [copied, setCopied] = useState(false);
 
@@ -159,6 +197,12 @@ function ResultStep({ draft, onBack }) {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5"><Circle size={7} className="fill-emerald-500 text-emerald-500" /> Segura</span>
+        <span className="inline-flex items-center gap-1.5"><Circle size={7} className="fill-amber-500 text-amber-500" /> Revisar</span>
+        <span className="inline-flex items-center gap-1.5"><Circle size={7} className="fill-rose-500 text-rose-500" /> Dudosa o vacía</span>
+      </div>
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
         <table className="w-full text-xs">
           <thead className="bg-slate-100 dark:bg-slate-800">
@@ -175,7 +219,9 @@ function ResultStep({ draft, onBack }) {
             {draft.filas.map((fila, i) => (
               <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                 {COLUMNAS.map((c) => (
-                  <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">{fila[c.key] || '—'}</td>
+                  <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">
+                    <CeldaConSemaforo value={fila[c.key]} confidence={fila.confianza?.[c.key] ?? 0} />
+                  </td>
                 ))}
               </tr>
             ))}
