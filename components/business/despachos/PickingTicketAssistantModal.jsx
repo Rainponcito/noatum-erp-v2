@@ -5,11 +5,19 @@ import Button from '@/components/ui/Button';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
+// mismo orden y nombres que las columnas del Excel de Salidas del usuario,
+// para que "Copiar tabla" calce de una al pegar. "fecha"/"ticketNumber"/
+// "frm"/"retiradoPor" son del ticket entero (from: 'header') y se repiten
+// en cada fila; el resto es por Item Code (from: 'linea').
 const COLUMNAS = [
-  { key: 'itemCode', label: 'Item Code' },
-  { key: 'descripcion', label: 'Descripción' },
-  { key: 'cantidad', label: 'Cantidad' },
-  { key: 'ubicacion', label: 'Ubicación' },
+  { key: 'fecha', label: 'FECHA DE ENTREGA', from: 'header' },
+  { key: 'itemCode', label: 'ITEM CODE', from: 'linea' },
+  { key: 'descripcion', label: 'DESCRIPCION', from: 'linea' },
+  { key: 'cantidad', label: 'CANTIDAD DESPACHADA', from: 'linea' },
+  { key: 'ticketNumber', label: 'PT NUMBER', from: 'header' },
+  { key: 'frm', label: 'FRM', from: 'header' },
+  { key: 'ubicacion', label: 'UBICACIÓN', from: 'linea' },
+  { key: 'retiradoPor', label: 'RETIRADO POR', from: 'header' },
 ];
 
 function val(field) {
@@ -28,15 +36,21 @@ function normalize(data) {
   return {
     ticketNumber: String(val(header.ticketNumber) || ''),
     fecha: String(val(header.fecha) || ''),
+    frm: String(val(header.frm) || ''),
+    retiradoPor: String(val(header.retiradoPor) || ''),
     lineas,
     warnings: data.warnings || [],
   };
 }
 
-function buildTsv(lineas) {
+function celda(draft, linea, col) {
+  return col.from === 'header' ? draft[col.key] : linea[col.key];
+}
+
+function buildTsv(draft) {
   const filas = [COLUMNAS.map((c) => c.label).join('\t')];
-  for (const linea of lineas) {
-    filas.push(COLUMNAS.map((c) => String(linea[c.key] ?? '')).join('\t'));
+  for (const linea of draft.lineas) {
+    filas.push(COLUMNAS.map((c) => String(celda(draft, linea, c) ?? '')).join('\t'));
   }
   return filas.join('\n');
 }
@@ -83,7 +97,7 @@ function ResultStep({ draft, onBack }) {
 
   async function copiarTabla() {
     try {
-      await navigator.clipboard.writeText(buildTsv(draft.lineas));
+      await navigator.clipboard.writeText(buildTsv(draft));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -93,9 +107,11 @@ function ResultStep({ draft, onBack }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
-        <div><span className="text-slate-500 dark:text-slate-400">Ticket:</span> {draft.ticketNumber || '—'}</div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-4">
+        <div><span className="text-slate-500 dark:text-slate-400">PT Number:</span> {draft.ticketNumber || '—'}</div>
         <div><span className="text-slate-500 dark:text-slate-400">Fecha:</span> {draft.fecha || '—'}</div>
+        <div><span className="text-slate-500 dark:text-slate-400">FRM:</span> {draft.frm || '—'}</div>
+        <div><span className="text-slate-500 dark:text-slate-400">Retirado por:</span> {draft.retiradoPor || '—'}</div>
       </div>
 
       {draft.warnings.length > 0 && (
@@ -120,7 +136,7 @@ function ResultStep({ draft, onBack }) {
             {draft.lineas.map((linea, i) => (
               <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                 {COLUMNAS.map((c) => (
-                  <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">{linea[c.key] || '—'}</td>
+                  <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">{celda(draft, linea, c) || '—'}</td>
                 ))}
               </tr>
             ))}
