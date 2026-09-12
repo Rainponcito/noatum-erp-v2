@@ -43,6 +43,22 @@ function normalize(data) {
   };
 }
 
+// varias fotos/páginas del mismo (o distintos) ticket: junta todas las
+// líneas en una sola tabla. El header lo toma del primer archivo que traiga
+// cada dato — si la página 1 no tiene "frm" pero la página 2 sí, lo completa.
+function mergeDrafts(drafts) {
+  const merged = { ticketNumber: '', fecha: '', frm: '', retiradoPor: '', lineas: [], warnings: [] };
+  for (const d of drafts) {
+    merged.ticketNumber ||= d.ticketNumber;
+    merged.fecha ||= d.fecha;
+    merged.frm ||= d.frm;
+    merged.retiradoPor ||= d.retiradoPor;
+    merged.lineas.push(...d.lineas);
+    merged.warnings.push(...d.warnings);
+  }
+  return merged;
+}
+
 function celda(draft, linea, col) {
   return col.from === 'header' ? draft[col.key] : linea[col.key];
 }
@@ -57,8 +73,17 @@ function buildTsv(draft) {
   return filas.join('\n');
 }
 
-function UploadStep({ file, setFile, onAnalyze, loading, error }) {
+function UploadStep({ files, setFiles, onAnalyze, loading, error, progress }) {
   const inputRef = useRef(null);
+
+  function addFiles(newFiles) {
+    setFiles((prev) => [...prev, ...Array.from(newFiles)]);
+  }
+
+  function quitarArchivo(idx) {
+    setFiles((prev) => prev.filter((_, i) => i !== idx));
+  }
+
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border-2 border-blue-100 bg-blue-50 p-5 dark:border-blue-900/50 dark:bg-blue-950/20">
@@ -66,7 +91,7 @@ function UploadStep({ file, setFile, onAnalyze, loading, error }) {
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-sm"><Bot size={22} /></div>
           <div>
             <h4 className="text-base font-extrabold text-slate-900 dark:text-white">Asistente de Picking Ticket</h4>
-            <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">Escaneá o subí una foto del ticket. Te arma la tabla lista para copiar y pegar en el Excel — no guarda nada en la app.</p>
+            <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">Escaneá o subí una o varias fotos/PDF del ticket (por ejemplo, sus distintas páginas). Te arma una sola tabla lista para copiar y pegar en el Excel — no guarda nada en la app.</p>
           </div>
         </div>
       </div>
@@ -77,17 +102,27 @@ function UploadStep({ file, setFile, onAnalyze, loading, error }) {
         className="flex min-h-[180px] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 text-center transition-colors hover:border-blue-500 hover:bg-blue-50/40 dark:border-slate-700 dark:bg-slate-950 dark:hover:border-blue-600 dark:hover:bg-blue-950/20"
       >
         <FileUp size={34} className="text-blue-600 dark:text-blue-300" />
-        <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100">Tomar foto o elegir archivo</span>
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">PDF, JPG, PNG o WEBP · máximo 15 MB</span>
-        {file && <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700 dark:bg-blue-900/40 dark:text-blue-200">{file.name}</span>}
+        <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100">Tomar foto o elegir archivo(s)</span>
+        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">PDF, JPG, PNG o WEBP · máximo 15 MB c/u · podés elegir varios juntos</span>
       </button>
-      <input ref={inputRef} type="file" accept={ACCEPT} capture="environment" className="hidden" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+      <input ref={inputRef} type="file" accept={ACCEPT} capture="environment" multiple className="hidden" onChange={(e) => { addFiles(e.target.files || []); e.target.value = ''; }} />
+
+      {files.length > 0 && (
+        <ul className="space-y-1.5">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <span className="truncate">{f.name}</span>
+              <button type="button" onClick={() => quitarArchivo(i)} className="shrink-0 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400">Quitar</button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-300">{error}</div>}
 
       <div className="flex justify-end gap-3">
-        <Button type="button" variant="primary" icon={loading ? Loader2 : Bot} loading={loading} disabled={!file || loading} onClick={onAnalyze}>
-          {loading ? 'Leyendo…' : 'Analizar ticket'}
+        <Button type="button" variant="primary" icon={loading ? Loader2 : Bot} loading={loading} disabled={files.length === 0 || loading} onClick={onAnalyze}>
+          {loading ? (progress || 'Leyendo…') : `Analizar ${files.length > 1 ? `${files.length} archivos` : 'ticket'}`}
         </Button>
       </div>
     </div>
@@ -162,33 +197,54 @@ function ResultStep({ draft, onBack }) {
   );
 }
 
+async function analizarUnArchivo(file) {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch('/api/despachos/asistente/analizar-picking-ticket', { method: 'POST', body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `No se pudo analizar "${file.name}".`);
+  return normalize(data);
+}
+
 export default function PickingTicketAssistantModal({ open, onClose }) {
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [progress, setProgress] = useState('');
   const [draft, setDraft] = useState(null);
 
   async function analyze() {
-    if (!file || loading) return;
+    if (files.length === 0 || loading) return;
     setLoading(true);
     setError('');
+    const drafts = [];
+    const fallidos = [];
     try {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/despachos/asistente/analizar-picking-ticket', { method: 'POST', body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'No se pudo analizar el ticket.');
-      setDraft(normalize(data));
+      for (let i = 0; i < files.length; i++) {
+        if (files.length > 1) setProgress(`Leyendo ${i + 1} de ${files.length}…`);
+        try {
+          drafts.push(await analizarUnArchivo(files[i]));
+        } catch (err) {
+          fallidos.push(`${files[i].name}: ${err.message}`);
+        }
+      }
+      if (drafts.length === 0) throw new Error(fallidos[0] || 'No se pudo analizar ningún archivo.');
+      const merged = mergeDrafts(drafts);
+      if (fallidos.length > 0) {
+        merged.warnings = [...merged.warnings, ...fallidos.map((msg) => ({ message: `No se pudo leer ${msg}` }))];
+      }
+      setDraft(merged);
     } catch (err) {
       setError(err.message || 'No se pudo analizar el ticket.');
     } finally {
       setLoading(false);
+      setProgress('');
     }
   }
 
   function resetUpload() {
     setDraft(null);
-    setFile(null);
+    setFiles([]);
     setError('');
   }
 
@@ -197,7 +253,7 @@ export default function PickingTicketAssistantModal({ open, onClose }) {
       {draft ? (
         <ResultStep draft={draft} onBack={resetUpload} />
       ) : (
-        <UploadStep file={file} setFile={setFile} onAnalyze={analyze} loading={loading} error={error} />
+        <UploadStep files={files} setFiles={setFiles} onAnalyze={analyze} loading={loading} error={error} progress={progress} />
       )}
     </Modal>
   );
