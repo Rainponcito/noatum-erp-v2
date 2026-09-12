@@ -47,8 +47,10 @@ function celda(draft, linea, col) {
   return col.from === 'header' ? draft[col.key] : linea[col.key];
 }
 
+// sin fila de encabezados: se pega directo debajo de las columnas que ya
+// existen en el Excel, no hace falta repetirlas
 function buildTsv(draft) {
-  const filas = [COLUMNAS.map((c) => c.label).join('\t')];
+  const filas = [];
   for (const linea of draft.lineas) {
     filas.push(COLUMNAS.map((c) => String(celda(draft, linea, c) ?? '')).join('\t'));
   }
