@@ -6,18 +6,20 @@ import Button from '@/components/ui/Button';
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
 // mismo orden y nombres que las columnas del Excel de Salidas del usuario,
-// para que "Copiar tabla" calce de una al pegar. "fecha"/"ticketNumber"/
-// "frm"/"retiradoPor" son del ticket entero (from: 'header') y se repiten
-// en cada fila; el resto es por Item Code (from: 'linea').
+// para que "Copiar tabla" calce de una al pegar. Cada fila ya trae mezclados
+// los datos del ticket al que pertenece (fecha/ticketNumber/frm/retiradoPor)
+// con los del material (itemCode/descripcion/cantidad/ubicacion) — así un
+// archivo con varios tickets adentro no cruza el header de uno con las
+// líneas de otro.
 const COLUMNAS = [
-  { key: 'fecha', label: 'FECHA DE ENTREGA', from: 'header' },
-  { key: 'itemCode', label: 'ITEM CODE', from: 'linea' },
-  { key: 'descripcion', label: 'DESCRIPCION', from: 'linea' },
-  { key: 'cantidad', label: 'CANTIDAD DESPACHADA', from: 'linea' },
-  { key: 'ticketNumber', label: 'PT NUMBER', from: 'header' },
-  { key: 'frm', label: 'FRM', from: 'header' },
-  { key: 'ubicacion', label: 'UBICACIÓN', from: 'linea' },
-  { key: 'retiradoPor', label: 'RETIRADO POR', from: 'header' },
+  { key: 'fecha', label: 'FECHA DE ENTREGA' },
+  { key: 'itemCode', label: 'ITEM CODE' },
+  { key: 'descripcion', label: 'DESCRIPCION' },
+  { key: 'cantidad', label: 'CANTIDAD DESPACHADA' },
+  { key: 'ticketNumber', label: 'PT NUMBER' },
+  { key: 'frm', label: 'FRM' },
+  { key: 'ubicacion', label: 'UBICACIÓN' },
+  { key: 'retiradoPor', label: 'RETIRADO POR' },
 ];
 
 function val(field) {
@@ -25,52 +27,50 @@ function val(field) {
   return field ?? '';
 }
 
+// aplana la respuesta ({tickets:[{header,lineas}]}) a filas listas para la
+// tabla/TSV, y junta los números de ticket encontrados para el resumen
 function normalize(data) {
-  const header = data.header || {};
-  const lineas = (data.lineas || []).map((linea) => ({
-    itemCode: String(val(linea.itemCode) || '').toUpperCase(),
-    descripcion: String(val(linea.descripcion) || ''),
-    cantidad: val(linea.cantidad) ?? '',
-    ubicacion: String(val(linea.ubicacion) || '').toUpperCase(),
-  }));
-  return {
-    ticketNumber: String(val(header.ticketNumber) || ''),
-    fecha: String(val(header.fecha) || ''),
-    frm: String(val(header.frm) || ''),
-    retiradoPor: String(val(header.retiradoPor) || ''),
-    lineas,
-    warnings: data.warnings || [],
-  };
+  const filas = [];
+  const numeros = [];
+  for (const t of data.tickets || []) {
+    const header = t.header || {};
+    const ticketNumber = String(val(header.ticketNumber) || '');
+    const fecha = String(val(header.fecha) || '');
+    const frm = String(val(header.frm) || '');
+    const retiradoPor = String(val(header.retiradoPor) || '');
+    if (ticketNumber) numeros.push(ticketNumber);
+    for (const linea of t.lineas || []) {
+      filas.push({
+        fecha,
+        itemCode: String(val(linea.itemCode) || '').toUpperCase(),
+        descripcion: String(val(linea.descripcion) || ''),
+        cantidad: val(linea.cantidad) ?? '',
+        ticketNumber,
+        frm,
+        ubicacion: String(val(linea.ubicacion) || '').toUpperCase(),
+        retiradoPor,
+      });
+    }
+  }
+  return { filas, ticketNumbers: numeros, warnings: data.warnings || [] };
 }
 
-// varias fotos/páginas del mismo (o distintos) ticket: junta todas las
-// líneas en una sola tabla. El header lo toma del primer archivo que traiga
-// cada dato — si la página 1 no tiene "frm" pero la página 2 sí, lo completa.
+// varios archivos (más páginas, o más tickets sueltos) subidos juntos: junta
+// todas las filas y números de ticket en un solo resultado
 function mergeDrafts(drafts) {
-  const merged = { ticketNumber: '', fecha: '', frm: '', retiradoPor: '', lineas: [], warnings: [] };
+  const merged = { filas: [], ticketNumbers: [], warnings: [] };
   for (const d of drafts) {
-    merged.ticketNumber ||= d.ticketNumber;
-    merged.fecha ||= d.fecha;
-    merged.frm ||= d.frm;
-    merged.retiradoPor ||= d.retiradoPor;
-    merged.lineas.push(...d.lineas);
+    merged.filas.push(...d.filas);
+    merged.ticketNumbers.push(...d.ticketNumbers);
     merged.warnings.push(...d.warnings);
   }
   return merged;
 }
 
-function celda(draft, linea, col) {
-  return col.from === 'header' ? draft[col.key] : linea[col.key];
-}
-
 // sin fila de encabezados: se pega directo debajo de las columnas que ya
 // existen en el Excel, no hace falta repetirlas
 function buildTsv(draft) {
-  const filas = [];
-  for (const linea of draft.lineas) {
-    filas.push(COLUMNAS.map((c) => String(celda(draft, linea, c) ?? '')).join('\t'));
-  }
-  return filas.join('\n');
+  return draft.filas.map((fila) => COLUMNAS.map((c) => String(fila[c.key] ?? '')).join('\t')).join('\n');
 }
 
 function UploadStep({ files, setFiles, onAnalyze, loading, error, progress }) {
@@ -144,11 +144,10 @@ function ResultStep({ draft, onBack }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-4">
-        <div><span className="text-slate-500 dark:text-slate-400">PT Number:</span> {draft.ticketNumber || '—'}</div>
-        <div><span className="text-slate-500 dark:text-slate-400">Fecha:</span> {draft.fecha || '—'}</div>
-        <div><span className="text-slate-500 dark:text-slate-400">FRM:</span> {draft.frm || '—'}</div>
-        <div><span className="text-slate-500 dark:text-slate-400">Retirado por:</span> {draft.retiradoPor || '—'}</div>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+        {draft.ticketNumbers.length > 0
+          ? `${draft.ticketNumbers.length} ticket${draft.ticketNumbers.length === 1 ? '' : 's'} encontrado${draft.ticketNumbers.length === 1 ? '' : 's'}: ${draft.ticketNumbers.join(', ')}`
+          : 'No se detectó ningún número de ticket.'}
       </div>
 
       {draft.warnings.length > 0 && (
@@ -167,13 +166,13 @@ function ResultStep({ draft, onBack }) {
             </tr>
           </thead>
           <tbody>
-            {draft.lineas.length === 0 && (
+            {draft.filas.length === 0 && (
               <tr><td colSpan={COLUMNAS.length} className="px-2 py-4 text-center font-semibold text-slate-400">No se detectaron líneas.</td></tr>
             )}
-            {draft.lineas.map((linea, i) => (
+            {draft.filas.map((fila, i) => (
               <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                 {COLUMNAS.map((c) => (
-                  <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">{celda(draft, linea, c) || '—'}</td>
+                  <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">{fila[c.key] || '—'}</td>
                 ))}
               </tr>
             ))}
@@ -187,7 +186,7 @@ function ResultStep({ draft, onBack }) {
           type="button"
           variant={copied ? 'confirm' : 'primary'}
           icon={copied ? Check : Copy}
-          disabled={draft.lineas.length === 0}
+          disabled={draft.filas.length === 0}
           onClick={copiarTabla}
         >
           {copied ? 'Copiado — pegalo en el Excel' : 'Copiar tabla'}
