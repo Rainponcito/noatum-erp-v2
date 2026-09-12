@@ -54,21 +54,20 @@ function normalize(data) {
     const header = t.header || {};
     const ticketNumber = String(val(header.ticketNumber) || '');
     const fecha = String(val(header.fecha) || '');
-    const frm = String(val(header.frm) || '');
     const retiradoPor = String(val(header.retiradoPor) || '');
     const headerConf = {
       ticketNumber: conf(header.ticketNumber),
       fecha: conf(header.fecha),
-      frm: conf(header.frm),
       retiradoPor: conf(header.retiradoPor),
     };
     if (ticketNumber) numeros.push(ticketNumber);
     for (const linea of t.lineas || []) {
       filas.push({
         fecha, itemCode: String(val(linea.itemCode) || '').toUpperCase(), descripcion: String(val(linea.descripcion) || ''),
-        cantidad: val(linea.cantidad) ?? '', ticketNumber, frm, ubicacion: String(val(linea.ubicacion) || '').toUpperCase(), retiradoPor,
+        cantidad: val(linea.cantidad) ?? '', ticketNumber, frm: String(val(linea.frm) || ''), ubicacion: String(val(linea.ubicacion) || '').toUpperCase(), retiradoPor,
         confianza: {
           ...headerConf,
+          frm: conf(linea.frm),
           itemCode: conf(linea.itemCode),
           descripcion: conf(linea.descripcion),
           cantidad: conf(linea.cantidad),
