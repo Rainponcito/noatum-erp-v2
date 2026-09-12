@@ -8,10 +8,7 @@ const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 const COLUMNAS = [
   { key: 'itemCode', label: 'Item Code' },
   { key: 'descripcion', label: 'Descripción' },
-  { key: 'uom', label: 'UOM' },
-  { key: 'cantidadSolicitada', label: 'Solicitada' },
-  { key: 'cantidadAEmitir', label: 'A Emitir' },
-  { key: 'cantidadEmitida', label: 'Emitida' },
+  { key: 'cantidad', label: 'Cantidad' },
   { key: 'ubicacion', label: 'Ubicación' },
 ];
 
@@ -25,17 +22,12 @@ function normalize(data) {
   const lineas = (data.lineas || []).map((linea) => ({
     itemCode: String(val(linea.itemCode) || '').toUpperCase(),
     descripcion: String(val(linea.descripcion) || ''),
-    uom: String(val(linea.uom) || '').toUpperCase(),
-    cantidadSolicitada: val(linea.cantidadSolicitada) ?? '',
-    cantidadAEmitir: val(linea.cantidadAEmitir) ?? '',
-    cantidadEmitida: val(linea.cantidadEmitida) ?? '',
+    cantidad: val(linea.cantidad) ?? '',
     ubicacion: String(val(linea.ubicacion) || '').toUpperCase(),
   }));
   return {
     ticketNumber: String(val(header.ticketNumber) || ''),
     fecha: String(val(header.fecha) || ''),
-    contrato: String(val(header.contrato) || ''),
-    descripcion: String(val(header.descripcion) || ''),
     lineas,
     warnings: data.warnings || [],
   };
@@ -101,11 +93,9 @@ function ResultStep({ draft, onBack }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900">
         <div><span className="text-slate-500 dark:text-slate-400">Ticket:</span> {draft.ticketNumber || '—'}</div>
         <div><span className="text-slate-500 dark:text-slate-400">Fecha:</span> {draft.fecha || '—'}</div>
-        <div><span className="text-slate-500 dark:text-slate-400">Contrato:</span> {draft.contrato || '—'}</div>
-        <div className="col-span-2 sm:col-span-1"><span className="text-slate-500 dark:text-slate-400">Descripción:</span> {draft.descripcion || '—'}</div>
       </div>
 
       {draft.warnings.length > 0 && (
