@@ -11,6 +11,7 @@ import DespachoFormModal from '@/components/business/DespachoFormModal';
 import ImportarDespachosModal from '@/components/business/ImportarDespachosModal';
 import ImportarRecepcionesLoteModal from '@/components/business/ImportarRecepcionesLoteModal';
 import RecepcionAssistantModal from '@/components/business/recepciones/RecepcionAssistantModal';
+import PickingTicketAssistantModal from '@/components/business/despachos/PickingTicketAssistantModal';
 import AppShell from '@/components/layout/AppShell';
 import AppContent from '@/components/layout/AppContent';
 import AIAssistantWidget from '@/components/ui/AIAssistantWidget';
@@ -228,6 +229,7 @@ export default function App() {
   const [recepcionInitialData, setRecepcionInitialData] = useState(null);
   const [despachoFormOpen, setDespachoFormOpen] = useState(false);
   const [importarDespachosOpen, setImportarDespachosOpen] = useState(false);
+  const [pickingTicketAssistantOpen, setPickingTicketAssistantOpen] = useState(false);
   const [importarRecepcionesLoteOpen, setImportarRecepcionesLoteOpen] = useState(false);
   const [forceDeleteChecked, setForceDeleteChecked] = useState(false);
   const [forceDeleting, setForceDeleting] = useState(false);
@@ -299,6 +301,8 @@ export default function App() {
   const handleCloseNuevaRecepcion = useCallback(() => setNuevaRecepcionOpen(false), []);
   const handleOpenRecepcionAssistant = useCallback(() => setRecepcionAssistantOpen(true), []);
   const handleCloseRecepcionAssistant = useCallback(() => setRecepcionAssistantOpen(false), []);
+  const handleOpenPickingTicketAssistant = useCallback(() => setPickingTicketAssistantOpen(true), []);
+  const handleClosePickingTicketAssistant = useCallback(() => setPickingTicketAssistantOpen(false), []);
   const handleUseAssistantDraft = useCallback((draft) => {
     setRecepcionAssistantOpen(false);
     setRecepcionInitialData(draft);
@@ -440,6 +444,7 @@ export default function App() {
         handleOpenImportarRecepcionesLote={handleOpenImportarRecepcionesLote}
         handleOpenDespachoForm={handleOpenDespachoForm}
         handleOpenImportarDespachos={handleOpenImportarDespachos}
+        handleOpenPickingTicketAssistant={handleOpenPickingTicketAssistant}
         editMovimiento={editMovimiento}
         paintMovimientos={paintMovimientos}
         deleteMovimiento={deleteMovimiento}
@@ -536,6 +541,13 @@ export default function App() {
           open={recepcionAssistantOpen}
           onClose={handleCloseRecepcionAssistant}
           onUseDraft={handleUseAssistantDraft}
+        />
+      )}
+
+      {pickingTicketAssistantOpen && (
+        <PickingTicketAssistantModal
+          open={pickingTicketAssistantOpen}
+          onClose={handleClosePickingTicketAssistant}
         />
       )}
 
