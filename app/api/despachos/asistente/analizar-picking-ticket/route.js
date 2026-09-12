@@ -3,6 +3,12 @@ import { requireRole } from '@/lib/auth/requireRole';
 import { MODULE_ACCESS } from '@/lib/permissions';
 import { isAIConfigured, analizarPickingTicket, AIServiceError } from '@/lib/ai/AIService';
 
+// un PDF con varias páginas/tickets puede tardar más que el límite por
+// defecto de la función serverless (10s) — sin esto, Vercel corta la
+// respuesta antes de que termine y el cliente recibe un error genérico
+// sin JSON, aunque la IA todavía esté procesando
+export const maxDuration = 90;
+
 const MAX_BYTES = 15 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 

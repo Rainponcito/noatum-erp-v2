@@ -200,8 +200,14 @@ async function analizarUnArchivo(file) {
   const form = new FormData();
   form.append('file', file);
   const res = await fetch('/api/despachos/asistente/analizar-picking-ticket', { method: 'POST', body: form });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `No se pudo analizar "${file.name}".`);
+  let sinJson = false;
+  const data = await res.json().catch(() => { sinJson = true; return {}; });
+  if (!res.ok) {
+    // sin cuerpo JSON = el servidor cortó la respuesta antes de tiempo (timeout de
+    // la plataforma, no de la IA) — el mensaje genérico de arriba no aplica acá
+    if (sinJson) throw new Error(`"${file.name}" tardó demasiado y el servidor cortó la respuesta. Probá de nuevo, o con menos páginas por archivo.`);
+    throw new Error(data.error || `No se pudo analizar "${file.name}".`);
+  }
   return normalize(data);
 }
 
