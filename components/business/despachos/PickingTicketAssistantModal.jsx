@@ -35,10 +35,28 @@ function conf(field) {
   return 0;
 }
 
-// semáforo por celda: rojo si está vacía (aunque la IA diga que confía) o si
-// la confianza es baja, amarillo si es dudosa, verde si está bien segura
-function semaforo(value, confidence) {
+// la "confidence" que devuelve la IA es una autoevaluación del modelo, no una
+// medición real — puede decir que confía y estar mal igual. Estas validaciones
+// son objetivas (por código, no por lo que la IA "cree") y bajan el semáforo
+// aunque venga con confidence alta, para no depender solo de su honestidad.
+const VALIDADORES = {
+  fecha: (v) => /\d/.test(v) && v.trim().length >= 6,
+  ticketNumber: (v) => /^\d+$/.test(v.trim()),
+  cantidad: (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0;
+  },
+  itemCode: (v) => v.trim().length >= 3,
+  descripcion: (v) => v.trim().length >= 4,
+};
+
+// semáforo por celda: rojo si está vacía, si no pasa la validación objetiva
+// del campo (aunque la IA diga que confía), o si la confianza es baja;
+// amarillo si es dudosa, verde solo si además de confianza alta pasa la validación
+function semaforo(key, value, confidence) {
   if (!value) return 'rojo';
+  const validador = VALIDADORES[key];
+  if (validador && !validador(String(value))) return 'rojo';
   if (confidence >= 0.75) return 'verde';
   if (confidence >= 0.4) return 'amarillo';
   return 'rojo';
@@ -159,8 +177,8 @@ const SEMAFORO_COLOR = {
   rojo: 'text-rose-500 fill-rose-500',
 };
 
-function CeldaConSemaforo({ value, confidence }) {
-  const color = semaforo(value, confidence);
+function CeldaConSemaforo({ colKey, value, confidence }) {
+  const color = semaforo(colKey, value, confidence);
   return (
     <span className="inline-flex items-center gap-1.5">
       <Circle size={7} className={`shrink-0 ${SEMAFORO_COLOR[color]}`} />
@@ -219,7 +237,7 @@ function ResultStep({ draft, onBack }) {
               <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                 {COLUMNAS.map((c) => (
                   <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                    <CeldaConSemaforo value={fila[c.key]} confidence={fila.confianza?.[c.key] ?? 0} />
+                    <CeldaConSemaforo colKey={c.key} value={fila[c.key]} confidence={fila.confianza?.[c.key] ?? 0} />
                   </td>
                 ))}
               </tr>
