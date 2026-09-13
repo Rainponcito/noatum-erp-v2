@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
-import { Bot, FileUp, Loader2, Copy, Check, ArrowLeft, Circle } from 'lucide-react';
+import React, { useRef, useState, useCallback } from 'react';
+import { Bot, FileUp, Loader2, Copy, Check, ArrowLeft, Circle, ScanLine } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import BarcodeScannerModal from './BarcodeScannerModal';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 // Vercel rechaza (413) cualquier request de más de ~4.5 MB antes de que
@@ -115,7 +116,7 @@ function buildTsv(draft) {
   return draft.filas.map((fila) => COLUMNAS.map((c) => String(fila[c.key] ?? '')).join('\t')).join('\n');
 }
 
-function UploadStep({ files, setFiles, onAnalyze, loading, error, progress }) {
+function UploadStep({ files, setFiles, onAnalyze, loading, error, progress, scannedTicketNumber, onOpenScanner }) {
   const inputRef = useRef(null);
 
   function addFiles(newFiles) {
@@ -149,6 +150,17 @@ function UploadStep({ files, setFiles, onAnalyze, loading, error, progress }) {
       </button>
       <input ref={inputRef} type="file" accept={ACCEPT} capture="environment" multiple className="hidden" onChange={(e) => { addFiles(e.target.files || []); e.target.value = ''; }} />
 
+      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+        <Button type="button" variant="secondary" size="sm" icon={ScanLine} onClick={onOpenScanner}>
+          Escanear código de barras
+        </Button>
+        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          {scannedTicketNumber
+            ? <>PT Number confirmado: <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{scannedTicketNumber}</span></>
+            : 'Opcional: el código de barras del ticket confirma el PT Number exacto, sin depender de la IA.'}
+        </span>
+      </div>
+
       {files.length > 0 && (
         <ul className="space-y-1.5">
           {files.map((f, i) => (
@@ -177,7 +189,15 @@ const SEMAFORO_COLOR = {
   rojo: 'text-rose-500 fill-rose-500',
 };
 
-function CeldaConSemaforo({ colKey, value, confidence }) {
+function CeldaConSemaforo({ colKey, value, confidence, verificado }) {
+  if (verificado) {
+    return (
+      <span className="inline-flex items-center gap-1.5" title="Confirmado escaneando el código de barras del ticket">
+        <Check size={11} strokeWidth={3} className="shrink-0 text-blue-600 dark:text-blue-400" />
+        <span>{value || '—'}</span>
+      </span>
+    );
+  }
   const color = semaforo(colKey, value, confidence);
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -187,7 +207,7 @@ function CeldaConSemaforo({ colKey, value, confidence }) {
   );
 }
 
-function ResultStep({ draft, onBack }) {
+function ResultStep({ draft, onBack, onOpenScanner }) {
   const [copied, setCopied] = useState(false);
 
   async function copiarTabla() {
@@ -202,10 +222,15 @@ function ResultStep({ draft, onBack }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-        {draft.ticketNumbers.length > 0
-          ? `${draft.ticketNumbers.length} ticket${draft.ticketNumbers.length === 1 ? '' : 's'} encontrado${draft.ticketNumbers.length === 1 ? '' : 's'}: ${draft.ticketNumbers.join(', ')}`
-          : 'No se detectó ningún número de ticket.'}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+        <span>
+          {draft.ticketNumbers.length > 0
+            ? `${draft.ticketNumbers.length} ticket${draft.ticketNumbers.length === 1 ? '' : 's'} encontrado${draft.ticketNumbers.length === 1 ? '' : 's'}: ${draft.ticketNumbers.join(', ')}`
+            : 'No se detectó ningún número de ticket.'}
+        </span>
+        <Button type="button" variant="secondary" size="sm" icon={ScanLine} onClick={onOpenScanner}>
+          Confirmar con código de barras
+        </Button>
       </div>
 
       {draft.warnings.length > 0 && (
@@ -215,6 +240,7 @@ function ResultStep({ draft, onBack }) {
       )}
 
       <div className="flex flex-wrap items-center gap-4 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5"><Check size={11} strokeWidth={3} className="text-blue-600 dark:text-blue-400" /> Confirmado por código de barras</span>
         <span className="inline-flex items-center gap-1.5"><Circle size={7} className="fill-emerald-500 text-emerald-500" /> Segura</span>
         <span className="inline-flex items-center gap-1.5"><Circle size={7} className="fill-amber-500 text-amber-500" /> Revisar</span>
         <span className="inline-flex items-center gap-1.5"><Circle size={7} className="fill-rose-500 text-rose-500" /> Dudosa o vacía</span>
@@ -237,7 +263,7 @@ function ResultStep({ draft, onBack }) {
               <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                 {COLUMNAS.map((c) => (
                   <td key={c.key} className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                    <CeldaConSemaforo colKey={c.key} value={fila[c.key]} confidence={fila.confianza?.[c.key] ?? 0} />
+                    <CeldaConSemaforo colKey={c.key} value={fila[c.key]} confidence={fila.confianza?.[c.key] ?? 0} verificado={fila.verificado?.includes(c.key)} />
                   </td>
                 ))}
               </tr>
@@ -285,12 +311,36 @@ async function analizarUnArchivo(file) {
   return normalize(data);
 }
 
+// pisa el ticketNumber de todas las filas con el valor exacto del código de
+// barras (un código de barras se decodifica bien o no se decodifica, no hay
+// término medio como con la IA) y lo marca "verificado" para que la tabla
+// muestre el check en vez del semáforo en esa columna
+function aplicarEscaneo(draft, scanned) {
+  return {
+    ...draft,
+    ticketNumbers: [scanned],
+    filas: draft.filas.map((fila) => ({
+      ...fila,
+      ticketNumber: scanned,
+      verificado: [...(fila.verificado || []).filter((k) => k !== 'ticketNumber'), 'ticketNumber'],
+    })),
+  };
+}
+
 export default function PickingTicketAssistantModal({ open, onClose }) {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
   const [draft, setDraft] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannedTicketNumber, setScannedTicketNumber] = useState('');
+
+  const handleScan = useCallback((text) => {
+    setScannedTicketNumber(text);
+    setScannerOpen(false);
+    setDraft((prev) => (prev ? aplicarEscaneo(prev, text) : prev));
+  }, []);
 
   async function analyze() {
     if (files.length === 0 || loading) return;
@@ -308,10 +358,11 @@ export default function PickingTicketAssistantModal({ open, onClose }) {
         }
       }
       if (drafts.length === 0) throw new Error(fallidos[0] || 'No se pudo analizar ningún archivo.');
-      const merged = mergeDrafts(drafts);
+      let merged = mergeDrafts(drafts);
       if (fallidos.length > 0) {
         merged.warnings = [...merged.warnings, ...fallidos.map((msg) => ({ message: `No se pudo leer ${msg}` }))];
       }
+      if (scannedTicketNumber) merged = aplicarEscaneo(merged, scannedTicketNumber);
       setDraft(merged);
     } catch (err) {
       setError(err.message || 'No se pudo analizar el ticket.');
@@ -325,14 +376,27 @@ export default function PickingTicketAssistantModal({ open, onClose }) {
     setDraft(null);
     setFiles([]);
     setError('');
+    setScannedTicketNumber('');
   }
 
   return (
     <Modal open={open} onClose={onClose} title="Asistente de Picking Ticket" subtitle="Escanea el ticket y copiá la tabla directo al Excel." size="xxl" isDirty={!!draft}>
       {draft ? (
-        <ResultStep draft={draft} onBack={resetUpload} />
+        <ResultStep draft={draft} onBack={resetUpload} onOpenScanner={() => setScannerOpen(true)} />
       ) : (
-        <UploadStep files={files} setFiles={setFiles} onAnalyze={analyze} loading={loading} error={error} progress={progress} />
+        <UploadStep
+          files={files}
+          setFiles={setFiles}
+          onAnalyze={analyze}
+          loading={loading}
+          error={error}
+          progress={progress}
+          scannedTicketNumber={scannedTicketNumber}
+          onOpenScanner={() => setScannerOpen(true)}
+        />
+      )}
+      {scannerOpen && (
+        <BarcodeScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} onScan={handleScan} />
       )}
     </Modal>
   );
