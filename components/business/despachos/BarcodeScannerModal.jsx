@@ -21,8 +21,12 @@ export default function BarcodeScannerModal({ open, onClose, onScan }) {
       try {
         const { BrowserMultiFormatReader } = await import('@zxing/browser');
         const reader = new BrowserMultiFormatReader();
+        // facingMode "ideal" (no exacto): en el celular prioriza la cámara
+        // trasera, pero en notebook/PC (sin cámara trasera) no falla — usa la
+        // que haya. Con el valor exacto de antes, en desktop tiraba
+        // OverconstrainedError y no arrancaba nunca, sin avisar bien por qué.
         const controls = await reader.decodeFromConstraints(
-          { video: { facingMode: 'environment' } },
+          { video: { facingMode: { ideal: 'environment' } } },
           videoRef.current,
           (result) => {
             if (result && !cancelled) {
@@ -36,7 +40,14 @@ export default function BarcodeScannerModal({ open, onClose, onScan }) {
           controlsRef.current = controls;
         }
       } catch (err) {
-        if (!cancelled) setError('No se pudo acceder a la cámara. Revisá los permisos del navegador.');
+        if (cancelled) return;
+        const mensajes = {
+          NotAllowedError: 'Le negaste el permiso de cámara al navegador. Dale permiso y volvé a intentar.',
+          NotFoundError: 'No se encontró ninguna cámara en este dispositivo.',
+          NotReadableError: 'La cámara está siendo usada por otra aplicación.',
+          OverconstrainedError: 'No se pudo configurar la cámara disponible.',
+        };
+        setError(mensajes[err?.name] || `No se pudo acceder a la cámara (${err?.message || err?.name || 'error desconocido'}).`);
       }
     }
     start();
