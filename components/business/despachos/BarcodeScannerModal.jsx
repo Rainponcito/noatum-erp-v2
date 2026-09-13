@@ -11,6 +11,7 @@ export default function BarcodeScannerModal({ open, onClose, onScan }) {
   const videoRef = useRef(null);
   const controlsRef = useRef(null);
   const [error, setError] = useState('');
+  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -18,6 +19,7 @@ export default function BarcodeScannerModal({ open, onClose, onScan }) {
 
     async function start() {
       setError('');
+      setPlaying(false);
       try {
         const { BrowserMultiFormatReader } = await import('@zxing/browser');
         const reader = new BrowserMultiFormatReader();
@@ -59,13 +61,37 @@ export default function BarcodeScannerModal({ open, onClose, onScan }) {
     };
   }, [open, onScan]);
 
+  // iOS Safari puede rechazar el autoplay de la cámara en silencio (la
+  // librería lo trata como un warning y sigue, sin avisar) — un toque
+  // directo del usuario sí cuenta como gesto válido y casi siempre lo destraba
+  function forzarPlay() {
+    videoRef.current?.play().catch(() => {});
+  }
+
   return (
     <Modal open={open} onClose={onClose} title="Escanear código de barras" subtitle="Apuntá al código de barras del ticket (abajo del número de Picking Ticket)." size="md">
       <div className="space-y-4">
-        <div className="relative overflow-hidden rounded-2xl bg-black">
-          <video ref={videoRef} className="aspect-[4/3] w-full object-cover" muted playsInline />
+        <button
+          type="button"
+          onClick={forzarPlay}
+          className="relative block w-full overflow-hidden rounded-2xl bg-black"
+        >
+          <video
+            ref={videoRef}
+            className="aspect-[4/3] w-full object-cover"
+            muted
+            playsInline
+            autoPlay
+            onPlaying={() => setPlaying(true)}
+          />
           <div className="pointer-events-none absolute inset-x-8 top-1/2 h-px -translate-y-1/2 bg-rose-500/80" />
-        </div>
+          {!playing && !error && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-white">
+              <ScanLine size={28} />
+              <span className="text-sm font-extrabold">Tocá acá para activar la cámara</span>
+            </div>
+          )}
+        </button>
         <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
           <ScanLine size={14} /> Buscando código de barras…
         </div>
